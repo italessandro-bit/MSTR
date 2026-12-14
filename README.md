@@ -29,7 +29,7 @@ Cartelle principali:
 
 ## Configurazione (una sola volta)
 
-1. Nel progetto Supabase apri **SQL Editor**, incolla il contenuto di `supabase/migrations/0001_modulo1_fondamenta.sql` ed esegui.
+1. Nel progetto Supabase apri **SQL Editor** ed esegui, in ordine, i file di `supabase/migrations` (0001, 0002, …).
 2. In **Authentication → Sign In / Providers → Email** disattiva "Confirm email" (fase pilota).
 3. Importa il repository su Vercel: non servono variabili d'ambiente, i valori pubblici di Supabase sono in `src/lib/supabase/config.ts`.
 4. Apri l'app, crea il tuo account, configura società e squadra.
