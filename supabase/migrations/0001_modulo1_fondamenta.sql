@@ -3,6 +3,9 @@
 -- Da eseguire una sola volta nel SQL Editor di Supabase.
 -- =====================================================================
 
+-- Tutto in un'unica transazione: o va a buon fine tutto, o non cambia nulla.
+begin;
+
 create extension if not exists btree_gist;
 
 -- ---------------------------------------------------------------------
@@ -654,3 +657,5 @@ revoke execute on function public.aggiungi_alla_squadra(uuid, public.tipo_appart
 grant execute on function public.aggiungi_alla_squadra(uuid, public.tipo_appartenenza, uuid, text, text, date, date, integer, text, uuid, boolean, public.natura_appartenenza) to authenticated;
 revoke execute on function public.trasferisci(uuid, uuid, date) from public, anon;
 grant execute on function public.trasferisci(uuid, uuid, date) to authenticated;
+
+commit;
