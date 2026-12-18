@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Etichetta, Intestazione, Scheda, Vuoto, classiBottone } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { data, oggiIso } from "@/lib/formato";
+import { RUOLI, ordineRuolo } from "@/lib/ruoli";
 
 type Membro = {
   id: string;
@@ -13,9 +14,21 @@ type Membro = {
   data_fine: string | null;
   motivo_chiusura: string | null;
   numero_maglia: number | null;
-  ruolo_campo: string | null;
-  persona: { id: string; nome: string; cognome: string; data_nascita: string | null };
+  persona: {
+    id: string;
+    nome: string;
+    cognome: string;
+    data_nascita: string | null;
+    profilo_giocatore: { ruolo: string | null; posizioni: string[] } | null;
+  };
   ruolo_staff: { nome: string; ordine: number } | null;
+};
+
+const PLURALI: Record<string, string> = {
+  Portiere: "Portieri",
+  Difensore: "Difensori",
+  Centrocampista: "Centrocampisti",
+  Attaccante: "Attaccanti",
 };
 
 const VISTE = [
@@ -47,7 +60,7 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
   const { data: righe } = await ctx.supabase
     .from("appartenenza")
     .select(
-      "id, tipo, natura, responsabile, data_inizio, data_fine, motivo_chiusura, numero_maglia, ruolo_campo, persona (id, nome, cognome, data_nascita), ruolo_staff (nome, ordine)",
+      "id, tipo, natura, responsabile, data_inizio, data_fine, motivo_chiusura, numero_maglia, persona (id, nome, cognome, data_nascita, profilo_giocatore (ruolo, posizioni)), ruolo_staff (nome, ordine)",
     )
     .eq("squadra_id", id)
     .is("archiviato_il", null);
@@ -67,9 +80,14 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
     .filter((m) => m.tipo === "giocatore" && (attivo(m) || futuro(m)))
     .sort(
       (a, b) =>
+        ordineRuolo(a.persona.profilo_giocatore?.ruolo) - ordineRuolo(b.persona.profilo_giocatore?.ruolo) ||
         (a.numero_maglia ?? 999) - (b.numero_maglia ?? 999) ||
         a.persona.cognome.localeCompare(b.persona.cognome),
     );
+  const gruppiRosa = [...RUOLI, null].map((r) => ({
+    titolo: r ? PLURALI[r] : "Ruolo non indicato",
+    membri: rosa.filter((m) => (m.persona.profilo_giocatore?.ruolo ?? null) === r),
+  })).filter((g) => g.membri.length > 0);
   const staff = membri
     .filter((m) => m.tipo === "staff" && (attivo(m) || futuro(m)))
     .sort(
@@ -126,30 +144,41 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
           {rosa.length === 0 ? (
             <Vuoto>La rosa è vuota.</Vuoto>
           ) : (
-            <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-              {rosa.map((m) => (
-                <li key={m.id}>
-                  <Link href={`/persone/${m.persona.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-sm font-bold text-white">
-                      {m.numero_maglia ?? "–"}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold">
-                        {m.persona.cognome} {m.persona.nome}
-                      </span>
-                      <span className="block truncate text-sm text-slate-600">
-                        {m.ruolo_campo ?? "Ruolo non indicato"}
-                      </span>
-                    </span>
-                    <span className="flex flex-col items-end gap-1">
-                      {m.natura === "secondaria" ? <Etichetta>Secondaria</Etichetta> : null}
-                      {futuro(m) ? <Etichetta tono="ambra">Dal {data(m.data_inizio)}</Etichetta> : null}
-                      {fuoriQuota(m) ? <Etichetta tono="ambra">Fuori quota</Etichetta> : null}
-                    </span>
-                  </Link>
-                </li>
+            <div className="space-y-4">
+              {gruppiRosa.map((g) => (
+                <div key={g.titolo}>
+                  <h2 className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
+                    {g.titolo} ({g.membri.length})
+                  </h2>
+                  <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                    {g.membri.map((m) => (
+                    <li key={m.id}>
+                      <Link href={`/persone/${m.persona.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-sm font-bold text-white">
+                          {m.numero_maglia ?? "–"}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold">
+                            {m.persona.cognome} {m.persona.nome}
+                          </span>
+                          <span className="block truncate text-sm text-slate-600">
+                            {m.persona.profilo_giocatore?.posizioni?.length
+                              ? m.persona.profilo_giocatore.posizioni.join(" · ")
+                              : "Posizioni non indicate"}
+                          </span>
+                        </span>
+                        <span className="flex flex-col items-end gap-1">
+                          {m.natura === "secondaria" ? <Etichetta>Squadra in più</Etichetta> : null}
+                          {futuro(m) ? <Etichetta tono="ambra">Dal {data(m.data_inizio)}</Etichetta> : null}
+                          {fuoriQuota(m) ? <Etichetta tono="ambra">Fuori quota</Etichetta> : null}
+                        </span>
+                      </Link>
+                    </li>
+                    ))}
+                  </ul>
+                </div>
               ))}
-            </ul>
+            </div>
           )}
         </section>
       ) : null}

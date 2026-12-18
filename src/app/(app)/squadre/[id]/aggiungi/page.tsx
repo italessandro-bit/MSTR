@@ -5,6 +5,7 @@ import { Campo, Intestazione, Scelta, Scheda, classiBottone } from "@/components
 import { richiediSocieta } from "@/lib/contesto";
 import { data, oggiIso } from "@/lib/formato";
 import { aggiungiAllaSquadra } from "../../../azioni";
+import { CampiRuoloPosizioni, SceltaLegame } from "@/components/campi-giocatore";
 
 export default async function Aggiungi({ params, searchParams }: PageProps<"/squadre/[id]/aggiungi">) {
   const { id } = await params;
@@ -127,7 +128,8 @@ export default async function Aggiungi({ params, searchParams }: PageProps<"/squ
           ) : null}
 
           {tipo === "giocatore" ? (
-            <div className="grid grid-cols-2 gap-3">
+            <>
+              <CampiRuoloPosizioni />
               <Campo
                 etichetta="Numero di maglia"
                 name="numero_maglia"
@@ -137,8 +139,7 @@ export default async function Aggiungi({ params, searchParams }: PageProps<"/squ
                 max={99}
                 aiuto="Se vuoto, si assegna partita per partita"
               />
-              <Campo etichetta="Ruolo" name="ruolo_campo" placeholder="Es. Difensore" />
-            </div>
+            </>
           ) : (
             <>
               <Scelta etichetta="Ruolo nello staff" name="ruolo_staff" required defaultValue="">
@@ -158,13 +159,8 @@ export default async function Aggiungi({ params, searchParams }: PageProps<"/squ
             </>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <Campo etichetta="In squadra dal" name="data_inizio" type="date" defaultValue={oggiIso()} required />
-            <Scelta etichetta="Legame" name="natura" defaultValue="principale">
-              <option value="principale">Principale</option>
-              <option value="secondaria">{tipo === "staff" ? "Collaborazione" : "Secondaria"}</option>
-            </Scelta>
-          </div>
+          <Campo etichetta="In squadra dal" name="data_inizio" type="date" defaultValue={oggiIso()} required />
+          <SceltaLegame tipo={tipo} />
         </ModuloAzione>
       </Scheda>
     </>

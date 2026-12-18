@@ -6,6 +6,7 @@ import type { Esito } from "@/components/modulo-azione";
 import { caricaContesto, richiediSocieta } from "@/lib/contesto";
 import { messaggioErrore } from "@/lib/errori";
 import { intero, testo } from "@/lib/formato";
+import { posizioniValide, ruoloValido } from "@/lib/ruoli";
 
 function aggiorna() {
   revalidatePath("/", "layout");
@@ -95,7 +96,8 @@ export async function aggiungiAllaSquadra(
     p_data_nascita: testo(dati.get("data_nascita")),
     p_data_inizio: testo(dati.get("data_inizio")),
     p_numero_maglia: numero,
-    p_ruolo_campo: testo(dati.get("ruolo_campo")),
+    p_ruolo: tipo === "giocatore" ? ruoloValido(testo(dati.get("ruolo"))) : null,
+    p_posizioni: tipo === "giocatore" ? posizioniValide(dati.getAll("posizioni")) : null,
     p_ruolo_staff: ruoloStaff,
     p_responsabile: dati.get("responsabile") === "on",
     p_natura: testo(dati.get("natura")) ?? "principale",
@@ -132,14 +134,13 @@ export async function aggiornaPersona(personaId: string, _: Esito, dati: FormDat
     .eq("id", personaId);
   if (error) return { errore: messaggioErrore(error) };
 
-  const ruoloPreferito = testo(dati.get("ruolo_preferito"));
-  const piede = testo(dati.get("piede"));
-  if (dati.has("ruolo_preferito")) {
+  if (dati.has("ruolo")) {
     const { error: e2 } = await ctx.supabase.from("profilo_giocatore").upsert({
       persona_id: personaId,
       societa_id: ctx.societa.id,
-      ruolo_preferito: ruoloPreferito,
-      piede,
+      ruolo: ruoloValido(testo(dati.get("ruolo"))),
+      posizioni: posizioniValide(dati.getAll("posizioni")),
+      piede: testo(dati.get("piede")),
     });
     if (e2) return { errore: messaggioErrore(e2) };
   }
@@ -164,7 +165,6 @@ export async function correggiAppartenenza(
     natura: testo(dati.get("natura")) ?? "principale",
   };
   if (dati.has("numero_maglia")) aggiornamento.numero_maglia = numero;
-  if (dati.has("ruolo_campo")) aggiornamento.ruolo_campo = testo(dati.get("ruolo_campo"));
   if (dati.has("ruolo_staff")) aggiornamento.ruolo_staff_id = testo(dati.get("ruolo_staff"));
   if (dati.has("ruolo_staff")) aggiornamento.responsabile = dati.get("responsabile") === "on";
   if (!aggiornamento.data_inizio) return { errore: "La data di inizio è obbligatoria." };

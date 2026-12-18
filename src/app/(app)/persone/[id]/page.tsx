@@ -4,6 +4,7 @@ import { ModuloAzione } from "@/components/modulo-azione";
 import { AreaTesto, Campo, Etichetta, Intestazione, Scelta, Scheda } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { data, oggiIso } from "@/lib/formato";
+import { CampiRuoloPosizioni, SceltaLegame } from "@/components/campi-giocatore";
 import { aggiornaPersona, chiudiAppartenenza, correggiAppartenenza, trasferisci } from "../../azioni";
 
 type Appartenenza = {
@@ -15,7 +16,6 @@ type Appartenenza = {
   data_fine: string | null;
   motivo_chiusura: string | null;
   numero_maglia: number | null;
-  ruolo_campo: string | null;
   ruolo_staff_id: string | null;
   squadra: { id: string; nome: string };
   ruolo_staff: { nome: string } | null;
@@ -40,11 +40,11 @@ export default async function SchedaPersona({ params }: PageProps<"/persone/[id]
   if (!persona) notFound();
 
   const [{ data: profilo }, { data: righe }, { data: squadre }, { data: ruoliStaff }] = await Promise.all([
-    ctx.supabase.from("profilo_giocatore").select("ruolo_preferito, piede").eq("persona_id", id).maybeSingle(),
+    ctx.supabase.from("profilo_giocatore").select("ruolo, posizioni, piede").eq("persona_id", id).maybeSingle(),
     ctx.supabase
       .from("appartenenza")
       .select(
-        "id, tipo, natura, responsabile, data_inizio, data_fine, motivo_chiusura, numero_maglia, ruolo_campo, ruolo_staff_id, squadra (id, nome), ruolo_staff (nome)",
+        "id, tipo, natura, responsabile, data_inizio, data_fine, motivo_chiusura, numero_maglia, ruolo_staff_id, squadra (id, nome), ruolo_staff (nome)",
       )
       .eq("persona_id", id)
       .is("archiviato_il", null)
@@ -85,7 +85,7 @@ export default async function SchedaPersona({ params }: PageProps<"/persone/[id]
                   </Link>
                   <p className="text-sm text-slate-600">
                     {a.tipo === "giocatore"
-                      ? [a.numero_maglia !== null ? `n. ${a.numero_maglia}` : null, a.ruolo_campo ?? "Giocatore"]
+                      ? [a.numero_maglia !== null ? `n. ${a.numero_maglia}` : null, profilo?.ruolo ?? "Giocatore"]
                           .filter(Boolean)
                           .join(" · ")
                       : a.ruolo_staff?.nome}{" "}
@@ -95,7 +95,7 @@ export default async function SchedaPersona({ params }: PageProps<"/persone/[id]
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   {a.natura === "secondaria" ? (
-                    <Etichetta>{a.tipo === "staff" ? "Collaborazione" : "Secondaria"}</Etichetta>
+                    <Etichetta>{a.tipo === "staff" ? "Collaborazione" : "Squadra in più"}</Etichetta>
                   ) : (
                     <Etichetta tono="verde">Principale</Etichetta>
                   )}
@@ -112,17 +112,14 @@ export default async function SchedaPersona({ params }: PageProps<"/persone/[id]
                     </p>
                     <ModuloAzione azione={correggiAppartenenza.bind(null, a.id)} testoInvio="Salva correzione">
                       {a.tipo === "giocatore" ? (
-                        <div className="grid grid-cols-2 gap-3">
-                          <Campo
-                            etichetta="Numero di maglia"
-                            name="numero_maglia"
-                            type="number"
-                            min={0}
-                            max={99}
-                            defaultValue={a.numero_maglia ?? ""}
-                          />
-                          <Campo etichetta="Ruolo" name="ruolo_campo" defaultValue={a.ruolo_campo ?? ""} />
-                        </div>
+                        <Campo
+                          etichetta="Numero di maglia"
+                          name="numero_maglia"
+                          type="number"
+                          min={0}
+                          max={99}
+                          defaultValue={a.numero_maglia ?? ""}
+                        />
                       ) : (
                         <>
                           <Scelta etichetta="Ruolo nello staff" name="ruolo_staff" defaultValue={a.ruolo_staff_id ?? ""}>
@@ -143,13 +140,8 @@ export default async function SchedaPersona({ params }: PageProps<"/persone/[id]
                           </label>
                         </>
                       )}
-                      <div className="grid grid-cols-2 gap-3">
-                        <Campo etichetta="In squadra dal" name="data_inizio" type="date" defaultValue={a.data_inizio} required />
-                        <Scelta etichetta="Legame" name="natura" defaultValue={a.natura}>
-                          <option value="principale">Principale</option>
-                          <option value="secondaria">{a.tipo === "staff" ? "Collaborazione" : "Secondaria"}</option>
-                        </Scelta>
-                      </div>
+                      <Campo etichetta="In squadra dal" name="data_inizio" type="date" defaultValue={a.data_inizio} required />
+                      <SceltaLegame tipo={a.tipo} valore={a.natura} />
                     </ModuloAzione>
                   </Sezione>
 
@@ -259,15 +251,15 @@ export default async function SchedaPersona({ params }: PageProps<"/persone/[id]
               <Campo etichetta="Email" name="email" type="email" defaultValue={persona.email ?? ""} />
             </div>
             {giocatore ? (
-              <div className="grid grid-cols-2 gap-3">
-                <Campo etichetta="Ruolo preferito" name="ruolo_preferito" defaultValue={profilo?.ruolo_preferito ?? ""} />
+              <>
+                <CampiRuoloPosizioni ruolo={profilo?.ruolo} posizioni={profilo?.posizioni ?? []} />
                 <Scelta etichetta="Piede" name="piede" defaultValue={profilo?.piede ?? ""}>
                   <option value="">—</option>
                   <option value="destro">Destro</option>
                   <option value="sinistro">Sinistro</option>
                   <option value="ambidestro">Ambidestro</option>
                 </Scelta>
-              </div>
+              </>
             ) : null}
             <AreaTesto etichetta="Note" name="note" defaultValue={persona.note ?? ""} />
           </fieldset>
