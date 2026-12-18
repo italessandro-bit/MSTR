@@ -100,7 +100,7 @@ export async function aggiungiAllaSquadra(
     p_posizioni: tipo === "giocatore" ? posizioniValide(dati.getAll("posizioni")) : null,
     p_ruolo_staff: ruoloStaff,
     p_responsabile: dati.get("responsabile") === "on",
-    p_natura: testo(dati.get("natura")) ?? "principale",
+    p_natura: "principale",
   });
   if (error) return { errore: messaggioErrore(error) };
   aggiorna();
@@ -162,7 +162,6 @@ export async function correggiAppartenenza(
   const numero = intero(dati.get("numero_maglia"));
   const aggiornamento: Record<string, unknown> = {
     data_inizio: testo(dati.get("data_inizio")),
-    natura: testo(dati.get("natura")) ?? "principale",
   };
   if (dati.has("numero_maglia")) aggiornamento.numero_maglia = numero;
   if (dati.has("ruolo_staff")) aggiornamento.ruolo_staff_id = testo(dati.get("ruolo_staff"));
@@ -218,4 +217,63 @@ export async function trasferisci(
   if (error) return { errore: messaggioErrore(error) };
   aggiorna();
   return { messaggio: "Trasferimento registrato." };
+}
+
+// ---------------------------------------------------------------------
+// Nuovo giocatore dall'anagrafica, con la sua squadra
+// ---------------------------------------------------------------------
+export async function creaGiocatore(_: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const nome = testo(dati.get("nome"));
+  const cognome = testo(dati.get("cognome"));
+  const squadra = testo(dati.get("squadra"));
+  if (!nome || !cognome) return { errore: "Nome e cognome sono obbligatori." };
+  if (!squadra) return { errore: "Scegli la squadra del giocatore." };
+  const numero = intero(dati.get("numero_maglia"));
+  if (numero !== null && (numero < 0 || numero > 99))
+    return { errore: "Il numero di maglia deve essere tra 0 e 99." };
+
+  const { error } = await ctx.supabase.rpc("aggiungi_alla_squadra", {
+    p_squadra: squadra,
+    p_tipo: "giocatore",
+    p_persona: null,
+    p_nome: nome,
+    p_cognome: cognome,
+    p_data_nascita: testo(dati.get("data_nascita")),
+    p_data_inizio: testo(dati.get("data_inizio")),
+    p_numero_maglia: numero,
+    p_ruolo: ruoloValido(testo(dati.get("ruolo"))),
+    p_posizioni: posizioniValide(dati.getAll("posizioni")),
+    p_ruolo_staff: null,
+    p_responsabile: false,
+    p_natura: "principale",
+  });
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  redirect(`/squadre/${squadra}`);
+}
+
+// Assegna una squadra a una persona che al momento non ne ha
+export async function assegnaSquadra(personaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const squadra = testo(dati.get("squadra"));
+  if (!squadra) return { errore: "Scegli la squadra." };
+  const { error } = await ctx.supabase.rpc("aggiungi_alla_squadra", {
+    p_squadra: squadra,
+    p_tipo: "giocatore",
+    p_persona: personaId,
+    p_nome: null,
+    p_cognome: null,
+    p_data_nascita: null,
+    p_data_inizio: testo(dati.get("data_inizio")),
+    p_numero_maglia: intero(dati.get("numero_maglia")),
+    p_ruolo: null,
+    p_posizioni: null,
+    p_ruolo_staff: null,
+    p_responsabile: false,
+    p_natura: "principale",
+  });
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: "Squadra assegnata." };
 }

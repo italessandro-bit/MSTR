@@ -31,7 +31,17 @@ export default async function Persone({ searchParams }: PageProps<"/persone">) {
 
   return (
     <>
-      <Intestazione titolo="Persone" sottotitolo="Anagrafica della società" />
+      <Intestazione
+        titolo="Persone"
+        sottotitolo="Anagrafica della società"
+        azione={
+          ctx.puoGestire ? (
+            <Link href="/persone/nuovo" className={classiBottone.primario}>
+              + Giocatore
+            </Link>
+          ) : null
+        }
+      />
       <form className="mb-4 flex gap-2">
         <input
           name="q"
@@ -42,7 +52,7 @@ export default async function Persone({ searchParams }: PageProps<"/persone">) {
         <button className={classiBottone.secondario}>Cerca</button>
       </form>
       {(persone ?? []).length === 0 ? (
-        <Vuoto>Nessuna persona trovata. Le persone si aggiungono dalla rosa o dallo staff di una squadra.</Vuoto>
+        <Vuoto>Nessuna persona trovata. Usa &quot;+ Giocatore&quot; per inserire il primo.</Vuoto>
       ) : (
         <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
           {((persone ?? []) as unknown as Riga[]).map((p) => {

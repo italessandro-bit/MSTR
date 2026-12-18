@@ -50,19 +50,3 @@ export function CampiRuoloPosizioni({
   );
 }
 
-// Squadra principale o squadra in più, con la spiegazione sotto.
-export function SceltaLegame({ tipo, valore = "principale" }: { tipo: "giocatore" | "staff"; valore?: string }) {
-  return (
-    <div>
-      <Scelta etichetta="Questa squadra è…" name="natura" defaultValue={valore}>
-        <option value="principale">{tipo === "staff" ? "Il suo incarico principale" : "La sua squadra principale"}</option>
-        <option value="secondaria">{tipo === "staff" ? "Una collaborazione in più" : "Una squadra in più"}</option>
-      </Scelta>
-      <p className="mt-1 text-xs text-slate-500">
-        {tipo === "staff"
-          ? "Scegli \"collaborazione\" se dà una mano a questa squadra ma il suo incarico principale è altrove."
-          : "Di solito è la principale. Scegli \"squadra in più\" solo se fa parte stabilmente anche di questa squadra, mentre la sua squadra resta un'altra."}
-      </p>
-    </div>
-  );
-}

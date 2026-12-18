@@ -5,7 +5,7 @@ import { Campo, Intestazione, Scelta, Scheda, classiBottone } from "@/components
 import { richiediSocieta } from "@/lib/contesto";
 import { data, oggiIso } from "@/lib/formato";
 import { aggiungiAllaSquadra } from "../../../azioni";
-import { CampiRuoloPosizioni, SceltaLegame } from "@/components/campi-giocatore";
+import { CampiRuoloPosizioni } from "@/components/campi-giocatore";
 
 export default async function Aggiungi({ params, searchParams }: PageProps<"/squadre/[id]/aggiungi">) {
   const { id } = await params;
@@ -160,7 +160,6 @@ export default async function Aggiungi({ params, searchParams }: PageProps<"/squ
           )}
 
           <Campo etichetta="In squadra dal" name="data_inizio" type="date" defaultValue={oggiIso()} required />
-          <SceltaLegame tipo={tipo} />
         </ModuloAzione>
       </Scheda>
     </>

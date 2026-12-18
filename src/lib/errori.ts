@@ -6,7 +6,7 @@ export function messaggioErrore(errore: ErroreDb): string {
   const testo = `${errore.message ?? ""} ${errore.details ?? ""}`;
   switch (errore.code) {
     case "23P01":
-      return "Questo giocatore ha già una squadra principale in quel periodo. Scegli \"secondaria\" oppure usa il trasferimento.";
+      return "Questo giocatore appartiene già a un'altra squadra in quel periodo. Per spostarlo usa \"Trasferisci\" dalla sua scheda.";
     case "23505":
       if (testo.includes("squadra_nome")) return "Esiste già una squadra attiva con questo nome.";
       if (testo.includes("persona_cf")) return "Questo codice fiscale è già associato a un'altra persona.";

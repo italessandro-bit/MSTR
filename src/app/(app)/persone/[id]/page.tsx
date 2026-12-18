@@ -4,8 +4,8 @@ import { ModuloAzione } from "@/components/modulo-azione";
 import { AreaTesto, Campo, Etichetta, Intestazione, Scelta, Scheda } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { data, oggiIso } from "@/lib/formato";
-import { CampiRuoloPosizioni, SceltaLegame } from "@/components/campi-giocatore";
-import { aggiornaPersona, chiudiAppartenenza, correggiAppartenenza, trasferisci } from "../../azioni";
+import { CampiRuoloPosizioni } from "@/components/campi-giocatore";
+import { aggiornaPersona, assegnaSquadra, chiudiAppartenenza, correggiAppartenenza, trasferisci } from "../../azioni";
 
 type Appartenenza = {
   id: string;
@@ -73,7 +73,29 @@ export default async function SchedaPersona({ params }: PageProps<"/persone/[id]
 
       <h2 className="mb-2 mt-2 text-sm font-bold uppercase tracking-wide text-slate-500">Squadre attuali</h2>
       {aperte.length === 0 ? (
-        <p className="mb-4 text-sm text-slate-600">Al momento non fa parte di nessuna squadra.</p>
+        <Scheda className="mb-4">
+          <p className="text-sm text-slate-600">Al momento non fa parte di nessuna squadra.</p>
+          {ctx.puoGestire && giocatore ? (
+            <div className="mt-3">
+              <ModuloAzione azione={assegnaSquadra.bind(null, id)} testoInvio="Assegna alla squadra">
+                <Scelta etichetta="Squadra" name="squadra" required defaultValue="">
+                  <option value="" disabled>
+                    Scegli…
+                  </option>
+                  {(squadre ?? []).map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.nome}
+                    </option>
+                  ))}
+                </Scelta>
+                <div className="grid grid-cols-2 gap-3">
+                  <Campo etichetta="Dal giorno" name="data_inizio" type="date" defaultValue={oggi} required />
+                  <Campo etichetta="Numero di maglia" name="numero_maglia" type="number" min={0} max={99} />
+                </div>
+              </ModuloAzione>
+            </div>
+          ) : null}
+        </Scheda>
       ) : (
         <div className="mb-4 space-y-3">
           {aperte.map((a) => (
@@ -94,11 +116,6 @@ export default async function SchedaPersona({ params }: PageProps<"/persone/[id]
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-1">
-                  {a.natura === "secondaria" ? (
-                    <Etichetta>{a.tipo === "staff" ? "Collaborazione" : "Squadra in più"}</Etichetta>
-                  ) : (
-                    <Etichetta tono="verde">Principale</Etichetta>
-                  )}
                   {a.responsabile ? <Etichetta tono="verde">Responsabile</Etichetta> : null}
                 </div>
               </div>
@@ -141,7 +158,6 @@ export default async function SchedaPersona({ params }: PageProps<"/persone/[id]
                         </>
                       )}
                       <Campo etichetta="In squadra dal" name="data_inizio" type="date" defaultValue={a.data_inizio} required />
-                      <SceltaLegame tipo={a.tipo} valore={a.natura} />
                     </ModuloAzione>
                   </Sezione>
 
