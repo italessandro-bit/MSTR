@@ -44,7 +44,7 @@ export default async function SchedaPersona({ params }: PageProps<"/persone/[id]
     ctx.supabase
       .from("appartenenza")
       .select(
-        "id, tipo, natura, responsabile, data_inizio, data_fine, motivo_chiusura, numero_maglia, ruolo_campo, ruolo_staff_id, squadra:squadra_id (id, nome), ruolo_staff:ruolo_staff_id (nome)",
+        "id, tipo, natura, responsabile, data_inizio, data_fine, motivo_chiusura, numero_maglia, ruolo_campo, ruolo_staff_id, squadra (id, nome), ruolo_staff (nome)",
       )
       .eq("persona_id", id)
       .is("archiviato_il", null)

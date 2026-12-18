@@ -36,7 +36,17 @@ export default async function LayoutApp({ children }: LayoutProps<"/">) {
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-3xl px-4 py-5 pb-24">{children}</main>
+      <main className="mx-auto max-w-3xl px-4 py-5 pb-24">
+        {ctx.erroreDb ? (
+          <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+            <p className="font-semibold">L&apos;app non riesce a leggere i dati dal database.</p>
+            <p className="mt-1">Manda questo messaggio a chi segue lo sviluppo:</p>
+            <p className="mt-2 break-words font-mono text-xs">{ctx.erroreDb}</p>
+          </div>
+        ) : (
+          children
+        )}
+      </main>
     </div>
   );
 }

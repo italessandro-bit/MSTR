@@ -10,7 +10,7 @@ export default async function Persone({ searchParams }: PageProps<"/persone">) {
 
   let query = ctx.supabase
     .from("persona")
-    .select("id, nome, cognome, data_nascita, appartenenza (data_fine, tipo, squadra:squadra_id (nome))")
+    .select("id, nome, cognome, data_nascita, appartenenza (data_fine, tipo, squadra (nome))")
     .is("archiviato_il", null)
     .order("cognome")
     .order("nome")

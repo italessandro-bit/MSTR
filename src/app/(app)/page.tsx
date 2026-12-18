@@ -42,13 +42,13 @@ export default async function Home() {
   const { data: righe } = await ctx.supabase
     .from("squadra_stagione")
     .select(
-      "livello, fascia_eta, categoria:categoria_id (nome, ordine), squadra:squadra_id (id, nome, stato, anno_nascita_da, anno_nascita_a)",
+      "livello, fascia_eta, categoria (nome, ordine), squadra (id, nome, stato, anno_nascita_da, anno_nascita_a)",
     )
     .eq("stagione_id", ctx.stagione.id);
 
   const { data: appartenenze } = await ctx.supabase
     .from("appartenenza")
-    .select("squadra_id, tipo, responsabile, persona:persona_id (nome, cognome)")
+    .select("squadra_id, tipo, responsabile, persona (nome, cognome)")
     .is("data_fine", null)
     .is("archiviato_il", null);
 

@@ -30,6 +30,10 @@ export async function configuraSocieta(_: Esito, dati: FormData): Promise<Esito>
     p_inizio_stagione: inizio,
     p_fine_stagione: fine,
   });
+  if (error?.message?.includes("già collegato")) {
+    aggiorna();
+    redirect("/");
+  }
   if (error) return { errore: messaggioErrore(error) };
   aggiorna();
   redirect("/squadre/nuova");

@@ -39,7 +39,7 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
 
   const { data: config } = await ctx.supabase
     .from("squadra_stagione")
-    .select("livello, fascia_eta, categoria:categoria_id (nome)")
+    .select("livello, fascia_eta, categoria (nome)")
     .eq("squadra_id", id)
     .eq("stagione_id", ctx.stagione.id)
     .maybeSingle();
@@ -47,7 +47,7 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
   const { data: righe } = await ctx.supabase
     .from("appartenenza")
     .select(
-      "id, tipo, natura, responsabile, data_inizio, data_fine, motivo_chiusura, numero_maglia, ruolo_campo, persona:persona_id (id, nome, cognome, data_nascita), ruolo_staff:ruolo_staff_id (nome, ordine)",
+      "id, tipo, natura, responsabile, data_inizio, data_fine, motivo_chiusura, numero_maglia, ruolo_campo, persona (id, nome, cognome, data_nascita), ruolo_staff (nome, ordine)",
     )
     .eq("squadra_id", id)
     .is("archiviato_il", null);

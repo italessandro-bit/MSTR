@@ -9,7 +9,12 @@ export type Contesto = {
   societa: { id: string; nome: string } | null;
   stagione: { id: string; nome: string; data_inizio: string; data_fine: string } | null;
   puoGestire: boolean;
+  erroreDb: string | null;
 };
+
+function erroreLettura(cosa: string, e: { code?: string; message?: string }) {
+  return new Error(`Impossibile leggere ${cosa} (codice ${e.code ?? "?"}): ${e.message ?? ""}`);
+}
 
 // Chi è l'utente, a quale società appartiene e qual è la stagione attiva.
 export const caricaContesto = cache(async (): Promise<Contesto> => {
@@ -18,24 +23,37 @@ export const caricaContesto = cache(async (): Promise<Contesto> => {
   const claims = claimsData?.claims;
   if (!claims?.sub) redirect("/login");
 
-  const { data: ruoli } = await supabase
+  // Le letture sono separate (niente tabelle collegate nella stessa richiesta):
+  // ruolo_assegnato ha due collegamenti che passano da societa_id e la
+  // richiesta combinata risulterebbe ambigua.
+  try {
+  const { data: ruoli, error: erroreRuoli } = await supabase
     .from("ruolo_assegnato")
-    .select("ruolo, squadra_id, societa:societa_id (id, nome)")
+    .select("ruolo, squadra_id, societa_id")
     .eq("utente_id", claims.sub)
     .is("archiviato_il", null);
+  if (erroreRuoli) throw erroreLettura("i ruoli dell'utente", erroreRuoli);
 
-  const primo = ruoli?.[0];
-  const societa = (primo?.societa as unknown as { id: string; nome: string } | null) ?? null;
-
+  let societa: Contesto["societa"] = null;
   let stagione: Contesto["stagione"] = null;
-  if (societa) {
-    const { data: s } = await supabase
+  const societaId = ruoli?.[0]?.societa_id as string | undefined;
+  if (societaId) {
+    const { data: s, error: erroreSocieta } = await supabase
+      .from("societa")
+      .select("id, nome")
+      .eq("id", societaId)
+      .maybeSingle();
+    if (erroreSocieta) throw erroreLettura("la società", erroreSocieta);
+    societa = s;
+
+    const { data: st, error: erroreStagione } = await supabase
       .from("stagione")
       .select("id, nome, data_inizio, data_fine")
-      .eq("societa_id", societa.id)
+      .eq("societa_id", societaId)
       .eq("stato", "attiva")
       .maybeSingle();
-    stagione = s;
+    if (erroreStagione) throw erroreLettura("la stagione", erroreStagione);
+    stagione = st;
   }
 
   const puoGestire = (ruoli ?? []).some(
@@ -51,7 +69,19 @@ export const caricaContesto = cache(async (): Promise<Contesto> => {
     societa,
     stagione,
     puoGestire,
+    erroreDb: null,
   };
+  } catch (e) {
+    return {
+      supabase,
+      utenteId: claims.sub,
+      email: (claims.email as string | undefined) ?? null,
+      societa: null,
+      stagione: null,
+      puoGestire: false,
+      erroreDb: e instanceof Error ? e.message : String(e),
+    };
+  }
 });
 
 // Per le pagine che richiedono una società già configurata.
