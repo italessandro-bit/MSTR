@@ -44,38 +44,33 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
   const vista = VISTE.find((v) => v.id === vistaParam)?.id ?? "rosa";
   const ctx = await richiediSocieta();
 
-  const { data: squadra } = await ctx.supabase
-    .from("squadra")
-    .select("id, nome, stato, anno_nascita_da, anno_nascita_a")
-    .eq("id", id)
-    .maybeSingle();
-  if (!squadra) notFound();
-
-  const { data: config } = await ctx.supabase
-    .from("squadra_stagione")
-    .select("livello, fascia_eta, categoria (nome)")
-    .eq("squadra_id", id)
-    .eq("stagione_id", ctx.stagione.id)
-    .maybeSingle();
-
-  const { data: righe } = await ctx.supabase
-    .from("appartenenza")
-    .select(
-      "id, tipo, natura, responsabile, data_inizio, data_fine, motivo_chiusura, numero_maglia, persona (id, nome, cognome, data_nascita, profilo_giocatore (ruolo, posizioni)), ruolo_staff (nome, ordine)",
-    )
-    .eq("squadra_id", id)
-    .is("archiviato_il", null);
-
-  const { data: partiteRighe } =
+  const [{ data: squadra }, { data: config }, { data: righe }, { data: partiteRighe }] = await Promise.all([
+    ctx.supabase.from("squadra").select("id, nome, stato, anno_nascita_da, anno_nascita_a").eq("id", id).maybeSingle(),
+    ctx.supabase
+      .from("squadra_stagione")
+      .select("livello, fascia_eta, categoria (nome)")
+      .eq("squadra_id", id)
+      .eq("stagione_id", ctx.stagione.id)
+      .maybeSingle(),
+    ctx.supabase
+      .from("appartenenza")
+      .select(
+        "id, tipo, natura, responsabile, data_inizio, data_fine, motivo_chiusura, numero_maglia, persona (id, nome, cognome, data_nascita, profilo_giocatore (ruolo, posizioni)), ruolo_staff (nome, ordine)",
+      )
+      .eq("squadra_id", id)
+      .is("archiviato_il", null),
     vista === "partite"
-      ? await ctx.supabase
+      ? ctx.supabase
           .from("attivita")
           .select("id, data, ora, stato, partita (avversario, in_casa, competizione (nome))")
           .eq("squadra_id", id)
           .eq("tipo", "partita")
           .is("archiviato_il", null)
           .order("data", { ascending: true })
-      : { data: [] };
+      : Promise.resolve({ data: [] as unknown[] }),
+  ]);
+  if (!squadra) notFound();
+
   type RigaPartita = {
     id: string;
     data: string;
