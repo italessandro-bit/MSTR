@@ -55,7 +55,7 @@ export default async function PaginaBordocampo({ params }: PageProps<"/bordocamp
     };
   });
 
-  const partita = att.partita as unknown as {
+  const partita = uno(att.partita as unknown) as {
     avversario: string;
     in_casa: boolean;
     giocatori_per_parte: number;

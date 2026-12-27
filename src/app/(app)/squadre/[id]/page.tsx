@@ -4,7 +4,7 @@ import { Etichetta, Intestazione, Scheda, Vuoto, classiBottone } from "@/compone
 import { richiediSocieta } from "@/lib/contesto";
 import { data, oggiIso } from "@/lib/formato";
 import { RUOLI, ordineRuolo } from "@/lib/ruoli";
-import { conProfilo } from "@/lib/dati";
+import { conProfilo, uno } from "@/lib/dati";
 import { Avatar, Piedi } from "@/components/giocatore-icone";
 
 type Membro = {
@@ -257,7 +257,10 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
             </Link>
           ) : null}
           {(() => {
-            const tutte = (partiteRighe ?? []) as unknown as RigaPartita[];
+            const tutte = ((partiteRighe ?? []) as unknown as RigaPartita[]).map((p) => ({
+              ...p,
+              partita: uno(p.partita as unknown) as RigaPartita["partita"],
+            }));
             const prossime = tutte.filter((p) => p.data >= oggi);
             const passate = tutte.filter((p) => p.data < oggi).reverse();
             if (tutte.length === 0) return <Vuoto>Nessuna partita in calendario.</Vuoto>;

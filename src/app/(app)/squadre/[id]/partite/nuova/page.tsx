@@ -5,6 +5,7 @@ import { Intestazione, Scheda } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { oggiIso } from "@/lib/formato";
 import { creaPartita } from "../../../../azioni";
+import { uno } from "@/lib/dati";
 
 export default async function NuovaPartita({ params }: PageProps<"/squadre/[id]/partite/nuova">) {
   const { id } = await params;
@@ -25,7 +26,7 @@ export default async function NuovaPartita({ params }: PageProps<"/squadre/[id]/
       .maybeSingle(),
   ]);
   if (!squadra) notFound();
-  const formato = (ultima?.partita ?? {}) as Record<string, unknown>;
+  const formato = (uno(ultima?.partita as unknown) ?? {}) as Record<string, unknown>;
 
   return (
     <>

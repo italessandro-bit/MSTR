@@ -6,7 +6,7 @@ import { Etichetta, Intestazione, Scelta, Scheda } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { data as formattaData } from "@/lib/formato";
 import { RUOLI, ordineRuolo } from "@/lib/ruoli";
-import { conProfilo } from "@/lib/dati";
+import { conProfilo, uno } from "@/lib/dati";
 import {
   aggiornaPartita,
   aggiungiConvocatoEsterno,
@@ -67,7 +67,8 @@ export default async function SchedaPartita({ params, searchParams }: PageProps<
     max_sostituzioni: number | null;
     competizione: { nome: string; tipo: string } | null;
   };
-  const partita = att.partita as unknown as Partita;
+  const partita = uno(att.partita as unknown) as Partita;
+  if (!partita) notFound();
   const squadra = att.squadra as unknown as { id: string; nome: string };
 
   const [{ data: rosaRighe }, { data: partecipazioni }, { data: altri }] = await Promise.all([
