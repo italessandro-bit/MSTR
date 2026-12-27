@@ -277,3 +277,162 @@ export async function assegnaSquadra(personaId: string, _: Esito, dati: FormData
   aggiorna();
   return { messaggio: "Squadra assegnata." };
 }
+
+// ---------------------------------------------------------------------
+// Partite
+// ---------------------------------------------------------------------
+const TIPI_COMPETIZIONE = ["campionato", "torneo", "coppa", "amichevole"] as const;
+
+function datiFormato(dati: FormData) {
+  return {
+    giocatori: intero(dati.get("giocatori_per_parte")) ?? 11,
+    tempi: intero(dati.get("numero_tempi")) ?? 2,
+    durata: intero(dati.get("durata_tempo_min")) ?? 40,
+    rientri: dati.get("rientri_ammessi") === "on",
+    maxCambi: intero(dati.get("max_sostituzioni")),
+  };
+}
+
+function controllaFormato(f: ReturnType<typeof datiFormato>): string | null {
+  if (f.giocatori < 3 || f.giocatori > 11) return "I giocatori per parte devono essere tra 3 e 11.";
+  if (f.tempi < 1 || f.tempi > 6) return "I tempi devono essere tra 1 e 6.";
+  if (f.durata < 5 || f.durata > 60) return "La durata di un tempo deve essere tra 5 e 60 minuti.";
+  if (f.maxCambi !== null && (f.maxCambi < 0 || f.maxCambi > 30))
+    return "Il numero massimo di sostituzioni deve essere tra 0 e 30.";
+  return null;
+}
+
+export async function creaPartita(squadraId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const data = testo(dati.get("data"));
+  const avversario = testo(dati.get("avversario"));
+  if (!data || !avversario) return { errore: "Data e avversario sono obbligatori." };
+  const f = datiFormato(dati);
+  const problema = controllaFormato(f);
+  if (problema) return { errore: problema };
+  const tipoScelto = testo(dati.get("competizione_tipo"));
+  const tipo = TIPI_COMPETIZIONE.find((t) => t === tipoScelto) ?? "campionato";
+
+  const { data: id, error } = await ctx.supabase.rpc("crea_partita", {
+    p_squadra: squadraId,
+    p_data: data,
+    p_ora: testo(dati.get("ora")),
+    p_luogo: testo(dati.get("luogo")),
+    p_avversario: avversario,
+    p_in_casa: dati.get("in_casa") !== "trasferta",
+    p_competizione_nome: tipo === "amichevole" ? null : testo(dati.get("competizione")),
+    p_competizione_tipo: tipo,
+    p_giocatori_per_parte: f.giocatori,
+    p_numero_tempi: f.tempi,
+    p_durata_tempo_min: f.durata,
+    p_rientri_ammessi: f.rientri,
+    p_max_sostituzioni: f.maxCambi,
+  });
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  redirect(`/partite/${id}`);
+}
+
+export async function aggiornaPartita(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const data = testo(dati.get("data"));
+  const avversario = testo(dati.get("avversario"));
+  if (!data || !avversario) return { errore: "Data e avversario sono obbligatori." };
+  const f = datiFormato(dati);
+  const problema = controllaFormato(f);
+  if (problema) return { errore: problema };
+
+  const { error: e1 } = await ctx.supabase
+    .from("attivita")
+    .update({ data, ora: testo(dati.get("ora")), luogo: testo(dati.get("luogo")) })
+    .eq("id", attivitaId);
+  if (e1) return { errore: messaggioErrore(e1) };
+  const { error: e2 } = await ctx.supabase
+    .from("partita")
+    .update({
+      avversario,
+      in_casa: dati.get("in_casa") !== "trasferta",
+      giocatori_per_parte: f.giocatori,
+      numero_tempi: f.tempi,
+      durata_tempo_min: f.durata,
+      rientri_ammessi: f.rientri,
+      max_sostituzioni: f.maxCambi,
+    })
+    .eq("attivita_id", attivitaId);
+  if (e2) return { errore: messaggioErrore(e2) };
+  aggiorna();
+  return { messaggio: "Partita aggiornata." };
+}
+
+export async function annullaPartita(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const annulla = dati.get("annulla") === "si";
+  const { error } = await ctx.supabase
+    .from("attivita")
+    .update({ stato: annulla ? "annullata" : "programmata" })
+    .eq("id", attivitaId);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: annulla ? "Partita annullata." : "Partita ripristinata." };
+}
+
+// Salva l'elenco dei convocati e i numeri di maglia per la partita
+export async function salvaConvocati(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const scelti = new Set(dati.getAll("convocati").filter((v): v is string => typeof v === "string"));
+  const candidati = dati.getAll("candidati").filter((v): v is string => typeof v === "string");
+
+  const { data: esistenti, error: e0 } = await ctx.supabase
+    .from("partecipazione")
+    .select("persona_id")
+    .eq("attivita_id", attivitaId);
+  if (e0) return { errore: messaggioErrore(e0) };
+  const giaPresenti = new Set((esistenti ?? []).map((r) => r.persona_id as string));
+
+  const righe = candidati
+    .filter((id) => scelti.has(id) || giaPresenti.has(id))
+    .map((id) => {
+      const numero = intero(dati.get(`maglia_${id}`));
+      return {
+        societa_id: ctx.societa.id,
+        attivita_id: attivitaId,
+        persona_id: id,
+        convocato: scelti.has(id),
+        numero_maglia: numero !== null && numero >= 0 && numero <= 99 ? numero : null,
+      };
+    });
+
+  const doppi = righe
+    .filter((r) => r.convocato && r.numero_maglia !== null)
+    .map((r) => r.numero_maglia)
+    .filter((n, i, arr) => arr.indexOf(n) !== i);
+  if (doppi.length > 0)
+    return { errore: `Numero di maglia assegnato a più convocati: ${[...new Set(doppi)].join(", ")}.` };
+
+  if (righe.length > 0) {
+    const { error } = await ctx.supabase
+      .from("partecipazione")
+      .upsert(righe, { onConflict: "attivita_id,persona_id" });
+    if (error) return { errore: messaggioErrore(error) };
+  }
+  aggiorna();
+  return { messaggio: `Convocati salvati: ${scelti.size}.` };
+}
+
+// Aggiunge alla lista un giocatore di un'altra squadra (resta della sua squadra)
+export async function aggiungiConvocatoEsterno(
+  attivitaId: string,
+  _: Esito,
+  dati: FormData,
+): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const persona = testo(dati.get("persona"));
+  if (!persona) return { errore: "Scegli il giocatore." };
+  const { error } = await ctx.supabase.from("partecipazione").upsert(
+    { societa_id: ctx.societa.id, attivita_id: attivitaId, persona_id: persona, convocato: true },
+    { onConflict: "attivita_id,persona_id" },
+  );
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: "Giocatore aggiunto ai convocati." };
+}
