@@ -78,10 +78,14 @@ export default async function PaginaBordocampo({ params }: PageProps<"/bordocamp
     amichevole: "Amichevole",
   };
   const competizione = uno(partita.competizione as unknown) as { nome: string; tipo: string } | null;
-  const contesto = [
-    config?.categoria?.nome ?? squadra.nome,
-    competizione ? `${TIPI[competizione.tipo] ?? competizione.tipo} · ${competizione.nome}` : "Amichevole",
-  ].join(" · ");
+  const categoria = config?.categoria?.nome ?? squadra.nome;
+  const tipo = competizione ? (TIPI[competizione.tipo] ?? competizione.tipo) : "Amichevole";
+  // il nome della competizione si aggiunge solo se dice qualcosa in più
+  const nomeComp =
+    competizione && ![categoria, tipo].some((v) => v.toLowerCase() === competizione.nome.toLowerCase())
+      ? competizione.nome
+      : null;
+  const contesto = [categoria, tipo, nomeComp].filter(Boolean).join(" · ");
 
   if (convocati.length === 0) {
     return (
