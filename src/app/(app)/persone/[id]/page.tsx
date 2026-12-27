@@ -5,6 +5,7 @@ import { AreaTesto, Campo, Etichetta, Intestazione, Scelta, Scheda } from "@/com
 import { richiediSocieta } from "@/lib/contesto";
 import { data, oggiIso } from "@/lib/formato";
 import { CampiRuoloPosizioni } from "@/components/campi-giocatore";
+import { Avatar, Piedi } from "@/components/giocatore-icone";
 import { aggiornaPersona, assegnaSquadra, chiudiAppartenenza, correggiAppartenenza, trasferisci } from "../../azioni";
 
 type Appartenenza = {
@@ -32,15 +33,21 @@ function Sezione({ titolo, children }: { titolo: string; children: React.ReactNo
   );
 }
 
-export default async function SchedaPersona({ params }: PageProps<"/persone/[id]">) {
+export default async function SchedaPersona({ params, searchParams }: PageProps<"/persone/[id]">) {
   const { id } = await params;
+  const { da } = await searchParams;
+  // Torna da dove si è arrivati (solo percorsi interni conosciuti)
+  const ritorno =
+    typeof da === "string" && /^\/(squadre|partite)\/[0-9a-f-]+(\?vista=[a-z]+)?$/.test(da)
+      ? { href: da, testo: da.startsWith("/partite") ? "Partita" : "Squadra" }
+      : { href: "/persone", testo: "Persone" };
   const ctx = await richiediSocieta();
 
   const { data: persona } = await ctx.supabase.from("persona").select("*").eq("id", id).maybeSingle();
   if (!persona) notFound();
 
   const [{ data: profilo }, { data: righe }, { data: squadre }, { data: ruoliStaff }] = await Promise.all([
-    ctx.supabase.from("profilo_giocatore").select("ruolo, posizioni, piede").eq("persona_id", id).maybeSingle(),
+    ctx.supabase.from("profilo_giocatore").select("ruolo, posizioni, piede, modificato_il").eq("persona_id", id).maybeSingle(),
     ctx.supabase
       .from("appartenenza")
       .select(
@@ -68,8 +75,34 @@ export default async function SchedaPersona({ params }: PageProps<"/persone/[id]
       <Intestazione
         titolo={`${persona.nome} ${persona.cognome}`}
         sottotitolo={persona.data_nascita ? `Nato/a il ${data(persona.data_nascita)}` : undefined}
-        indietro={{ href: "/persone", testo: "Persone" }}
+        indietro={ritorno}
       />
+
+      {giocatore ? (
+        <Scheda className="mb-4 flex items-center gap-4">
+          <Avatar nome={`${persona.nome} ${persona.cognome}`} dimensione={64} />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-slate-700">{profilo?.ruolo ?? "Ruolo non indicato"}</p>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {(profilo?.posizioni ?? []).length > 0 ? (
+                (profilo?.posizioni ?? []).map((sigla: string, i: number) => (
+                  <span
+                    key={sigla}
+                    className={`rounded px-1.5 py-0.5 text-xs font-bold ${
+                      i === 0 ? "bg-emerald-700 text-white" : "bg-slate-100 text-slate-700"
+                    }`}
+                  >
+                    {sigla}
+                  </span>
+                ))
+              ) : (
+                <span className="text-xs text-slate-500">Posizioni non indicate</span>
+              )}
+            </div>
+          </div>
+          <Piedi piede={profilo?.piede} />
+        </Scheda>
+      ) : null}
 
       <h2 className="mb-2 mt-2 text-sm font-bold uppercase tracking-wide text-slate-500">Squadre attuali</h2>
       {aperte.length === 0 ? (

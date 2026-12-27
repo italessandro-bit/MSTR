@@ -4,6 +4,8 @@ import { Etichetta, Intestazione, Scheda, Vuoto, classiBottone } from "@/compone
 import { richiediSocieta } from "@/lib/contesto";
 import { data, oggiIso } from "@/lib/formato";
 import { RUOLI, ordineRuolo } from "@/lib/ruoli";
+import { conProfilo } from "@/lib/dati";
+import { Avatar, Piedi } from "@/components/giocatore-icone";
 
 type Membro = {
   id: string;
@@ -19,7 +21,7 @@ type Membro = {
     nome: string;
     cognome: string;
     data_nascita: string | null;
-    profilo_giocatore: { ruolo: string | null; posizioni: string[] } | null;
+    profilo_giocatore: { ruolo: string | null; posizioni: string[]; piede: string | null } | null;
   };
   ruolo_staff: { nome: string; ordine: number } | null;
 };
@@ -55,7 +57,7 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
     ctx.supabase
       .from("appartenenza")
       .select(
-        "id, tipo, natura, responsabile, data_inizio, data_fine, motivo_chiusura, numero_maglia, persona (id, nome, cognome, data_nascita, profilo_giocatore (ruolo, posizioni)), ruolo_staff (nome, ordine)",
+        "id, tipo, natura, responsabile, data_inizio, data_fine, motivo_chiusura, numero_maglia, persona (id, nome, cognome, data_nascita, profilo_giocatore (ruolo, posizioni, piede)), ruolo_staff (nome, ordine)",
       )
       .eq("squadra_id", id)
       .is("archiviato_il", null),
@@ -80,7 +82,7 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
   };
 
   const oggi = oggiIso();
-  const membri = (righe ?? []) as unknown as Membro[];
+  const membri = ((righe ?? []) as unknown as Membro[]).map((m) => ({ ...m, persona: conProfilo(m.persona) }));
   const attivo = (m: Membro) => m.data_inizio <= oggi && (!m.data_fine || m.data_fine >= oggi);
   const futuro = (m: Membro) => m.data_inizio > oggi;
 
@@ -167,25 +169,40 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
                   <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
                     {g.membri.map((m) => (
                     <li key={m.id}>
-                      <Link href={`/persone/${m.persona.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-sm font-bold text-white">
-                          {m.numero_maglia ?? "–"}
+                      <Link
+                        href={`/persone/${m.persona.id}?da=${encodeURIComponent(`/squadre/${id}`)}`}
+                        className="flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50"
+                      >
+                        <span className="relative">
+                          <Avatar nome={`${m.persona.nome} ${m.persona.cognome}`} dimensione={44} />
+                          <span className="absolute -bottom-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-700 px-1 text-[11px] font-bold text-white ring-2 ring-white">
+                            {m.numero_maglia ?? "–"}
+                          </span>
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-semibold">
                             {m.persona.cognome} {m.persona.nome}
                           </span>
-                          <span className="block truncate text-sm text-slate-600">
-                            {m.persona.profilo_giocatore?.posizioni?.length
-                              ? m.persona.profilo_giocatore.posizioni.join(" · ")
-                              : "Posizioni non indicate"}
+                          <span className="mt-0.5 flex flex-wrap gap-1">
+                            {m.persona.profilo_giocatore?.posizioni?.length ? (
+                              m.persona.profilo_giocatore.posizioni.map((sigla, i) => (
+                                <span
+                                  key={sigla}
+                                  className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${
+                                    i === 0 ? "bg-emerald-700 text-white" : "bg-slate-100 text-slate-700"
+                                  }`}
+                                >
+                                  {sigla}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-xs text-slate-500">Posizioni non indicate</span>
+                            )}
+                            {futuro(m) ? <Etichetta tono="ambra">Dal {data(m.data_inizio)}</Etichetta> : null}
+                            {fuoriQuota(m) ? <Etichetta tono="ambra">Fuori quota</Etichetta> : null}
                           </span>
                         </span>
-                        <span className="flex flex-col items-end gap-1">
-                          {m.natura === "secondaria" ? <Etichetta>Squadra in più</Etichetta> : null}
-                          {futuro(m) ? <Etichetta tono="ambra">Dal {data(m.data_inizio)}</Etichetta> : null}
-                          {fuoriQuota(m) ? <Etichetta tono="ambra">Fuori quota</Etichetta> : null}
-                        </span>
+                        <Piedi piede={m.persona.profilo_giocatore?.piede} />
                       </Link>
                     </li>
                     ))}
@@ -215,7 +232,7 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
             <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
               {staff.map((m) => (
                 <li key={m.id}>
-                  <Link href={`/persone/${m.persona.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
+                  <Link href={`/persone/${m.persona.id}?da=${encodeURIComponent(`/squadre/${id}?vista=staff`)}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">
                         {m.persona.nome} {m.persona.cognome}
@@ -290,7 +307,7 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
               {storico.map((m) => (
                 <li key={m.id}>
                   <Scheda>
-                    <Link href={`/persone/${m.persona.id}`} className="font-semibold">
+                    <Link href={`/persone/${m.persona.id}?da=${encodeURIComponent(`/squadre/${id}?vista=storico`)}`} className="font-semibold">
                       {m.persona.nome} {m.persona.cognome}
                     </Link>
                     <p className="text-sm text-slate-600">

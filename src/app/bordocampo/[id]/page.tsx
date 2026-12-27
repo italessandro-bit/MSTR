@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Bordocampo, type Convocato } from "@/components/bordocampo/bordocampo";
 import { richiediSocieta } from "@/lib/contesto";
 import type { Evento } from "@/lib/bordocampo/stato";
+import { uno } from "@/lib/dati";
 
 export const metadata = { title: "Bordocampo · MSTR" };
 
@@ -42,14 +43,17 @@ export default async function PaginaBordocampo({ params }: PageProps<"/bordocamp
       profilo_giocatore: { ruolo: string | null; posizioni: string[] } | null;
     };
   };
-  const convocati: Convocato[] = ((partecipazioni ?? []) as unknown as Riga[]).map((r) => ({
-    id: r.persona.id,
-    nome: r.persona.nome,
-    cognome: r.persona.cognome,
-    numero: r.numero_maglia,
-    ruolo: r.persona.profilo_giocatore?.ruolo ?? null,
-    posizioni: r.persona.profilo_giocatore?.posizioni ?? [],
-  }));
+  const convocati: Convocato[] = ((partecipazioni ?? []) as unknown as Riga[]).map((r) => {
+    const profilo = uno(r.persona.profilo_giocatore);
+    return {
+      id: r.persona.id,
+      nome: r.persona.nome,
+      cognome: r.persona.cognome,
+      numero: r.numero_maglia,
+      ruolo: profilo?.ruolo ?? null,
+      posizioni: profilo?.posizioni ?? [],
+    };
+  });
 
   const partita = att.partita as unknown as {
     avversario: string;

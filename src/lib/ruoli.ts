@@ -41,9 +41,14 @@ export function ruoloValido(valore: string | null): Ruolo | null {
   return RUOLI.find((r) => r === valore) ?? null;
 }
 
+// Mantiene l'ordine di preferenza scelto, toglie doppioni e valori estranei.
 export function posizioniValide(valori: FormDataEntryValue[]): string[] {
-  const scelte = new Set(valori.filter((v): v is string => typeof v === "string"));
-  return SIGLE.filter((s) => scelte.has(s)); // ordine fisso, nessun valore estraneo
+  const valide = new Set(SIGLE);
+  const risultato: string[] = [];
+  for (const v of valori) {
+    if (typeof v === "string" && valide.has(v) && !risultato.includes(v)) risultato.push(v);
+  }
+  return risultato;
 }
 
 export function ordineRuolo(ruolo: string | null | undefined): number {

@@ -6,6 +6,7 @@ import { Etichetta, Intestazione, Scelta, Scheda } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { data as formattaData } from "@/lib/formato";
 import { RUOLI, ordineRuolo } from "@/lib/ruoli";
+import { conProfilo } from "@/lib/dati";
 import {
   aggiornaPartita,
   aggiungiConvocatoEsterno,
@@ -101,9 +102,15 @@ export default async function SchedaPartita({ params, searchParams }: PageProps<
     squadra: { id: string; nome: string } | null;
     persona: Persona;
   };
-  const parts = (partecipazioni ?? []) as unknown as Partecipazione[];
+  const parts = ((partecipazioni ?? []) as unknown as Partecipazione[]).map((p) => ({
+    ...p,
+    persona: conProfilo(p.persona),
+  }));
   const perPersona = new Map(parts.map((p) => [p.persona_id, p]));
-  const rosa = (rosaRighe ?? []) as unknown as { numero_maglia: number | null; persona: Persona }[];
+  const rosa = ((rosaRighe ?? []) as unknown as { numero_maglia: number | null; persona: Persona }[]).map((r) => ({
+    ...r,
+    persona: conProfilo(r.persona),
+  }));
   const selezionaTutti = tutti === "1";
 
   const candidati: Candidato[] = [
