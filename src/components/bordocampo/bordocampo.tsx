@@ -797,8 +797,12 @@ function Preparazione({
 }) {
   const moduli = moduliPer(partita.giocatori_per_parte);
   const [modulo, setModulo] = useState<Modulo>(() => moduli.find((m) => m.nome === moduloSalvato) ?? moduli[0]);
+  // Una formazione salvata si riusa solo se ha il numero giusto di posti
+  // (il formato della partita potrebbe essere cambiato nel frattempo).
   const [posti, setPosti] = useState<PostoInCampo[]>(() =>
-    postiSalvati.length > 0 ? postiSalvati : modulo.posti.map((p) => ({ ...p, persona_id: null })),
+    postiSalvati.length === partita.giocatori_per_parte
+      ? postiSalvati
+      : modulo.posti.map((p, i) => ({ ...p, persona_id: postiSalvati[i]?.persona_id ?? null })),
   );
   const [scelto, setScelto] = useState<number | null>(null);
   const perId = new Map(convocati.map((c) => [c.id, c]));
