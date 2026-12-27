@@ -9,11 +9,13 @@ export function Campo({
   posti,
   info,
   selezionato,
+  compatto,
   onTocca,
 }: {
-  posti: PostoInCampo[];
+  posti: (PostoInCampo | null)[]; // null = posizione nascosta
   info: (id: string) => InfoGiocatore | undefined;
   selezionato?: number | null;
+  compatto?: boolean; // posizioni vuote più piccole, per il modulo libero
   onTocca: (indice: number) => void;
 }) {
   return (
@@ -26,7 +28,21 @@ export function Campo({
       <div className="pointer-events-none absolute bottom-2 left-1/2 h-[15%] w-[56%] -translate-x-1/2 border-2 border-b-0 border-white/40" />
 
       {posti.map((p, i) => {
+        if (!p) return null;
         const g = p.persona_id ? info(p.persona_id) : undefined;
+        if (!g && compatto) {
+          return (
+            <button
+              key={i}
+              type="button"
+              onClick={() => onTocca(i)}
+              style={{ left: `${p.x}%`, top: `${p.y}%` }}
+              className="absolute flex h-9 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-dashed border-white/70 bg-emerald-800/50 text-[10px] font-bold text-white/90"
+            >
+              {p.sigla}
+            </button>
+          );
+        }
         const attivo = selezionato === i;
         return (
           <button

@@ -14,7 +14,7 @@ export default async function PaginaBordocampo({ params }: PageProps<"/bordocamp
   const { data: att } = await ctx.supabase
     .from("attivita")
     .select(
-      "id, data, squadra (id, nome), partita (avversario, in_casa, giocatori_per_parte, numero_tempi, durata_tempo_min, rientri_ammessi, max_sostituzioni)",
+      "id, data, squadra (id, nome, squadra_stagione (stagione_id, livello, categoria (nome))), partita (avversario, in_casa, giocatori_per_parte, numero_tempi, durata_tempo_min, rientri_ammessi, max_sostituzioni, competizione (nome, tipo))",
     )
     .eq("id", id)
     .eq("tipo", "partita")
@@ -63,8 +63,25 @@ export default async function PaginaBordocampo({ params }: PageProps<"/bordocamp
     durata_tempo_min: number;
     rientri_ammessi: boolean;
     max_sostituzioni: number | null;
+    competizione: { nome: string; tipo: string } | null;
   };
-  const squadra = att.squadra as unknown as { id: string; nome: string };
+  const squadra = att.squadra as unknown as {
+    id: string;
+    nome: string;
+    squadra_stagione: { stagione_id: string; livello: string | null; categoria: { nome: string } | null }[];
+  };
+  const config = squadra.squadra_stagione?.find((c) => c.stagione_id === ctx.stagione.id);
+  const TIPI: Record<string, string> = {
+    campionato: "Campionato",
+    torneo: "Torneo",
+    coppa: "Coppa",
+    amichevole: "Amichevole",
+  };
+  const competizione = uno(partita.competizione as unknown) as { nome: string; tipo: string } | null;
+  const contesto = [
+    config?.categoria?.nome ?? squadra.nome,
+    competizione ? `${TIPI[competizione.tipo] ?? competizione.tipo} · ${competizione.nome}` : "Amichevole",
+  ].join(" · ");
 
   if (convocati.length === 0) {
     return (
@@ -82,7 +99,8 @@ export default async function PaginaBordocampo({ params }: PageProps<"/bordocamp
     <Bordocampo
       attivitaId={id}
       societaId={ctx.societa.id}
-      squadra={squadra.nome}
+      societa={ctx.societa.nome}
+      contesto={contesto}
       partita={partita}
       convocati={convocati}
       eventiIniziali={(eventi ?? []) as unknown as Evento[]}

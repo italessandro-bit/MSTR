@@ -211,3 +211,72 @@ function moduloGenerico(giocatori: number): Modulo {
 export function moduliPer(giocatori: number): Modulo[] {
   return MODULI[giocatori] ?? [moduloGenerico(giocatori)];
 }
+
+// Tutte le posizioni possibili, per costruire un modulo libero da zero.
+export const GRIGLIA_LIBERA: Posto[] = [
+  { sigla: "POR", x: 50, y: 91 },
+  // difesa
+  { sigla: "TS", x: 11, y: 73 },
+  { sigla: "DC", x: 31, y: 77 },
+  { sigla: "DC", x: 50, y: 78 },
+  { sigla: "DC", x: 69, y: 77 },
+  { sigla: "TD", x: 89, y: 73 },
+  { sigla: "TSA", x: 9, y: 59 },
+  { sigla: "TDA", x: 91, y: 59 },
+  // centrocampo difensivo
+  { sigla: "CDC", x: 31, y: 62 },
+  { sigla: "CDC", x: 50, y: 63 },
+  { sigla: "CDC", x: 69, y: 62 },
+  // centrocampo
+  { sigla: "ES", x: 11, y: 46 },
+  { sigla: "CC", x: 31, y: 50 },
+  { sigla: "CC", x: 50, y: 49 },
+  { sigla: "CC", x: 69, y: 50 },
+  { sigla: "ED", x: 89, y: 46 },
+  // trequarti
+  { sigla: "COC", x: 31, y: 36 },
+  { sigla: "COC", x: 50, y: 37 },
+  { sigla: "COC", x: 69, y: 36 },
+  // attacco
+  { sigla: "AS", x: 13, y: 27 },
+  { sigla: "SP", x: 50, y: 26 },
+  { sigla: "AD", x: 87, y: 27 },
+  { sigla: "AT", x: 31, y: 17 },
+  { sigla: "AT", x: 50, y: 15 },
+  { sigla: "AT", x: 69, y: 17 },
+];
+
+const LINEA: Record<string, "D" | "C" | "A"> = {
+  TS: "D", DC: "D", TD: "D", TSA: "D", TDA: "D",
+  CDC: "C", ES: "C", CC: "C", ED: "C", COC: "C",
+  AS: "A", SP: "A", AD: "A", AT: "A",
+};
+
+// Nome del modulo ricavato dai giocatori messi in campo (es. "4-3-3").
+export function nomeModuloLibero(sigle: string[]): string {
+  const conta = { D: 0, C: 0, A: 0 };
+  for (const s of sigle) {
+    const linea = LINEA[s];
+    if (linea) conta[linea] += 1;
+  }
+  return [conta.D, conta.C, conta.A].join("-");
+}
+
+type ConSigla = { sigla: string; x: number; y: number; persona_id: string | null };
+
+// Sposta i giocatori già schierati su una nuova serie di posti, cercando
+// per ciascuno il posto libero più vicino con la stessa sigla (o il più vicino).
+export function ricollocaGiocatori<T extends ConSigla>(da: T[], verso: Posto[]): (Posto & { persona_id: string | null })[] {
+  const risultato = verso.map((p) => ({ ...p, persona_id: null as string | null }));
+  const pieni = da.filter((p) => p.persona_id);
+  const distanza = (a: { x: number; y: number }, b: { x: number; y: number }) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+  for (const g of pieni) {
+    const liberi = risultato.map((p, i) => ({ p, i })).filter(({ p }) => !p.persona_id);
+    if (liberi.length === 0) break;
+    const stessi = liberi.filter(({ p }) => p.sigla === g.sigla);
+    const candidati = stessi.length > 0 ? stessi : liberi;
+    candidati.sort((a, b) => distanza(a.p, g) - distanza(b.p, g));
+    risultato[candidati[0].i].persona_id = g.persona_id;
+  }
+  return risultato;
+}

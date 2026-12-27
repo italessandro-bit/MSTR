@@ -42,3 +42,17 @@ assert.deepEqual(disponibiliPerEntrare(s, ids, false), ["p12", "p13"]);
 assert.deepEqual(disponibiliPerEntrare(s, ids, true), ["p10", "p12", "p13"]);
 for (const g of [3, 4, 5, 6, 7, 8, 9, 10, 11]) for (const m of moduliPer(g)) assert.equal(m.posti.length, g, `${m.nome} ha ${g} posti`);
 console.log("TUTTI I TEST OK");
+
+import { GRIGLIA_LIBERA, nomeModuloLibero, ricollocaGiocatori } from "../src/lib/bordocampo/moduli.ts";
+{
+  const preset = moduliPer(11)[1]; // 4-3-3
+  const pieni = preset.posti.map((p, i) => ({ ...p, persona_id: `g${i}` }));
+  const libero = ricollocaGiocatori(pieni, GRIGLIA_LIBERA);
+  const usati = libero.filter((p) => p.persona_id);
+  assert.equal(usati.length, 11, "tutti gli 11 passano al modulo libero");
+  assert.equal(nomeModuloLibero(usati.map((p) => p.sigla)), "4-3-3");
+  assert.equal(usati.find((p) => p.persona_id === "g0")?.sigla, "POR", "il portiere resta in porta");
+  const ritorno = ricollocaGiocatori(usati, moduliPer(11)[0].posti); // al 4-4-2
+  assert.equal(ritorno.filter((p) => p.persona_id).length, 11);
+  console.log("TEST MODULO LIBERO OK");
+}

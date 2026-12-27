@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Campo, type InfoGiocatore } from "./campo";
 import { BottoneGrande, Foglio } from "./foglio";
 import { useEventi } from "./usa-eventi";
-import { moduliPer, type Modulo } from "@/lib/bordocampo/moduli";
+import { GRIGLIA_LIBERA, moduliPer, nomeModuloLibero, ricollocaGiocatori } from "@/lib/bordocampo/moduli";
 import {
   calcolaStato,
   disponibiliPerEntrare,
@@ -57,7 +57,8 @@ const MODALITA_GOL = ["Destro", "Sinistro", "Testa", "Altro"];
 export function Bordocampo({
   attivitaId,
   societaId,
-  squadra,
+  societa,
+  contesto,
   partita,
   convocati,
   eventiIniziali,
@@ -65,7 +66,8 @@ export function Bordocampo({
 }: {
   attivitaId: string;
   societaId: string;
-  squadra: string;
+  societa: string;
+  contesto: string; // categoria e tipo di partita, es. "Allievi · Campionato"
   partita: Partita;
   convocati: Convocato[];
   eventiIniziali: Evento[];
@@ -121,7 +123,7 @@ export function Bordocampo({
   };
 
   const ospiti = !partita.in_casa;
-  const nomeNoi = squadra;
+  const nomeNoi = societa;
   const titoloPunteggio = ospiti
     ? `${partita.avversario} ${stato.loro} – ${stato.noi} ${nomeNoi}`
     : `${nomeNoi} ${stato.noi} – ${stato.loro} ${partita.avversario}`;
@@ -156,6 +158,7 @@ export function Bordocampo({
             }, 20);
           }}
           titolo={titoloPunteggio}
+          contesto={contesto}
         />
       </Guscio>
     );
@@ -170,6 +173,7 @@ export function Bordocampo({
       <Guscio attivitaId={attivitaId} inAttesa={inAttesa} errore={errore}>
         <Riepilogo
           titolo={titoloPunteggio}
+          contesto={contesto}
           eventi={stato.validi}
           nome={nome}
           minuti={convocati
@@ -214,7 +218,8 @@ export function Bordocampo({
     <Guscio attivitaId={attivitaId} inAttesa={inAttesa} errore={errore}>
       {/* Punteggio e cronometro */}
       <div className="sticky top-0 z-20 -mx-3 mb-3 bg-slate-900 px-3 py-3 text-white">
-        <p className="truncate text-center text-sm text-slate-300">{titoloPunteggio.replace(/ \d+ – \d+ /, " – ")}</p>
+        <p className="truncate text-center text-[11px] uppercase tracking-wide text-slate-400">{contesto}</p>
+        <p className="truncate text-center text-sm text-slate-200">{titoloPunteggio.replace(/ \d+ – \d+ /, " – ")}</p>
         <div className="flex items-center justify-between gap-3">
           <p className="text-4xl font-black tabular-nums">
             {ospiti ? stato.loro : stato.noi}
@@ -750,11 +755,13 @@ function TabellaMinuti({
 
 function Riepilogo({
   titolo,
+  contesto,
   eventi,
   nome,
   minuti,
 }: {
   titolo: string;
+  contesto: string;
   eventi: Evento[];
   nome: (id: string | null) => string;
   minuti: { id: string; minuti: number }[];
@@ -762,7 +769,7 @@ function Riepilogo({
   return (
     <div>
       <div className="rounded-2xl bg-slate-900 p-4 text-center text-white">
-        <p className="text-xs uppercase tracking-wide text-slate-400">Partita conclusa</p>
+        <p className="text-xs uppercase tracking-wide text-slate-400">{contesto} · conclusa</p>
         <p className="mt-1 text-xl font-black">{titolo}</p>
       </div>
       <h2 className="mb-1 mt-5 text-xs font-bold uppercase tracking-wide text-slate-500">Cronaca</h2>
@@ -779,7 +786,12 @@ function Riepilogo({
 
 // ---------------------------------------------------------------------
 // Preparazione della formazione
+// Due modi: un modulo predefinito, oppure "Libero", con tutte le posizioni
+// possibili sul campo da riempire a piacere. Si passa dall'uno all'altro
+// senza perdere i giocatori già schierati.
 // ---------------------------------------------------------------------
+const LIBERO = "Libero";
+
 function Preparazione({
   partita,
   convocati,
@@ -787,6 +799,7 @@ function Preparazione({
   moduloSalvato,
   onInizia,
   titolo,
+  contesto,
 }: {
   partita: Partita;
   convocati: Convocato[];
@@ -794,27 +807,47 @@ function Preparazione({
   moduloSalvato: string | null;
   onInizia: (modulo: string, posti: PostoInCampo[]) => void;
   titolo: string;
+  contesto: string;
 }) {
-  const moduli = moduliPer(partita.giocatori_per_parte);
-  const [modulo, setModulo] = useState<Modulo>(() => moduli.find((m) => m.nome === moduloSalvato) ?? moduli[0]);
-  // Una formazione salvata si riusa solo se ha il numero giusto di posti
-  // (il formato della partita potrebbe essere cambiato nel frattempo).
-  const [posti, setPosti] = useState<PostoInCampo[]>(() =>
-    postiSalvati.length === partita.giocatori_per_parte
-      ? postiSalvati
-      : modulo.posti.map((p, i) => ({ ...p, persona_id: postiSalvati[i]?.persona_id ?? null })),
+  const massimo = partita.giocatori_per_parte;
+  const moduli = moduliPer(massimo);
+  const salvatoLibero = moduloSalvato?.startsWith(LIBERO) ?? false;
+  const [scelta, setScelta] = useState<string>(() =>
+    salvatoLibero ? LIBERO : (moduli.find((m) => m.nome === moduloSalvato)?.nome ?? moduli[0].nome),
   );
+  const [posti, setPosti] = useState<PostoInCampo[]>(() => {
+    if (salvatoLibero) return ricollocaGiocatori(postiSalvati, GRIGLIA_LIBERA);
+    const modulo = moduli.find((m) => m.nome === moduloSalvato) ?? moduli[0];
+    // Una formazione salvata si riusa solo se ha il numero giusto di posti
+    if (postiSalvati.length === massimo) return postiSalvati;
+    return modulo.posti.map((p, i) => ({ ...p, persona_id: postiSalvati[i]?.persona_id ?? null }));
+  });
   const [scelto, setScelto] = useState<number | null>(null);
+  const [avviso, setAvviso] = useState<string | null>(null);
   const perId = new Map(convocati.map((c) => [c.id, c]));
+  const libero = scelta === LIBERO;
 
-  const cambiaModulo = (m: Modulo) => {
-    // conserva i giocatori già messi, nello stesso ordine dei posti
-    const giocatori = posti.map((p) => p.persona_id);
-    setModulo(m);
-    setPosti(m.posti.map((p, i) => ({ ...p, persona_id: giocatori[i] ?? null })));
+  const cambiaModulo = (nome: string) => {
+    setAvviso(null);
+    if (nome === LIBERO) {
+      setPosti(ricollocaGiocatori(posti, GRIGLIA_LIBERA));
+    } else {
+      const m = moduli.find((x) => x.nome === nome);
+      if (m) setPosti(ricollocaGiocatori(posti, m.posti));
+    }
+    setScelta(nome);
   };
 
+  const pieni = posti.filter((p) => p.persona_id).length;
+
   const assegna = (indice: number, persona: string | null) => {
+    const giaInCampo = persona ? posti.some((p) => p.persona_id === persona) : false;
+    if (libero && persona && !posti[indice].persona_id && !giaInCampo && pieni >= massimo) {
+      setAvviso(`In campo ci sono già ${massimo} giocatori: togline uno prima di aggiungerne un altro.`);
+      setScelto(null);
+      return;
+    }
+    setAvviso(null);
     setPosti((attuali) =>
       attuali.map((p, i) => {
         if (i === indice) return { ...p, persona_id: persona };
@@ -828,21 +861,28 @@ function Preparazione({
   const compila = () => {
     const usati = new Set(posti.map((p) => p.persona_id).filter(Boolean) as string[]);
     const nuovi = posti.map((p) => ({ ...p }));
+    let inCampoOra = usati.size;
     for (const p of nuovi) {
-      if (p.persona_id) continue;
+      if (p.persona_id || inCampoOra >= massimo) continue;
+      // nel modulo libero si riempiono solo i posti adatti a qualcuno
       const adatto =
+        convocati.find((c) => !usati.has(c.id) && c.posizioni[0] === p.sigla) ??
         convocati.find((c) => !usati.has(c.id) && c.posizioni.includes(p.sigla)) ??
-        convocati.find((c) => !usati.has(c.id) && c.ruolo === ruoloDaSigla(p.sigla)) ??
-        convocati.find((c) => !usati.has(c.id) && (p.sigla === "POR" ? c.ruolo === "Portiere" : c.ruolo !== "Portiere"));
+        (libero
+          ? undefined
+          : (convocati.find((c) => !usati.has(c.id) && c.ruolo === ruoloDaSigla(p.sigla)) ??
+            convocati.find(
+              (c) => !usati.has(c.id) && (p.sigla === "POR" ? c.ruolo === "Portiere" : c.ruolo !== "Portiere"),
+            )));
       if (adatto) {
         p.persona_id = adatto.id;
         usati.add(adatto.id);
+        inCampoOra += 1;
       }
     }
     setPosti(nuovi);
   };
 
-  const pieni = posti.filter((p) => p.persona_id).length;
   const info = (id: string) => {
     const c = perId.get(id);
     return c ? { numero: c.numero, cognome: c.cognome, gialli: 0 } : undefined;
@@ -852,30 +892,43 @@ function Preparazione({
   const suggeriti = postoScelto
     ? [...convocati].sort((a, b) => punteggio(b, postoScelto.sigla) - punteggio(a, postoScelto.sigla))
     : [];
+  const nomeModulo = libero ? `${LIBERO} ${nomeModuloLibero(posti.filter((p) => p.persona_id).map((p) => p.sigla))}` : scelta;
+  // nel modulo libero, a squadra completa, i posti vuoti spariscono per pulizia
+  const postiVisibili = libero && pieni >= massimo ? posti.map((p) => (p.persona_id ? p : null)) : posti;
 
   return (
     <div>
       <div className="mb-3 rounded-2xl bg-slate-900 p-3 text-center text-white">
-        <p className="text-xs uppercase tracking-wide text-slate-400">Formazione iniziale</p>
+        <p className="text-[11px] uppercase tracking-wide text-slate-400">{contesto}</p>
         <p className="font-bold">{titolo.replace(/ \d+ – \d+ /, " – ")}</p>
+        <p className="mt-0.5 text-xs text-slate-300">Formazione iniziale · {nomeModulo}</p>
       </div>
 
       <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
-        {moduli.map((m) => (
-          <Chip key={m.nome} attivo={m.nome === modulo.nome} onClick={() => cambiaModulo(m)}>
-            {m.nome}
+        {[...moduli.map((m) => m.nome), LIBERO].map((nome) => (
+          <Chip key={nome} attivo={nome === scelta} onClick={() => cambiaModulo(nome)}>
+            {nome === LIBERO ? "Libero ✎" : nome}
           </Chip>
         ))}
       </div>
 
-      <Campo posti={posti} info={info} selezionato={scelto} onTocca={(i) => setScelto(i)} />
-      <p className="mt-2 text-center text-xs text-slate-500">Tocca un posto per scegliere il giocatore.</p>
+      <Campo
+        posti={postiVisibili}
+        info={info}
+        selezionato={scelto}
+        compatto={libero}
+        onTocca={(i) => setScelto(i)}
+      />
+      <p className="mt-2 text-center text-xs text-slate-500">
+        {libero
+          ? `Modulo libero: tocca qualsiasi posizione per metterci un giocatore (${pieni}/${massimo}).`
+          : "Tocca un posto per scegliere il giocatore. Con \"Libero\" puoi usare qualsiasi posizione."}
+      </p>
+      {avviso ? <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-center text-xs text-amber-900">{avviso}</p> : null}
 
       <div className="mt-3 grid grid-cols-2 gap-2">
         <BottoneGrande onClick={compila}>Compila da sola</BottoneGrande>
-        <BottoneGrande
-          onClick={() => setPosti((attuali) => attuali.map((p) => ({ ...p, persona_id: null })))}
-        >
+        <BottoneGrande onClick={() => setPosti((attuali) => attuali.map((p) => ({ ...p, persona_id: null })))}>
           Svuota
         </BottoneGrande>
       </div>
@@ -884,20 +937,18 @@ function Preparazione({
           tono="verde"
           disabled={pieni === 0}
           onClick={() => {
-            const mancano = posti.length - pieni;
+            const mancano = massimo - pieni;
             if (mancano > 0 && !confirm(`Mancano ${mancano} giocatori in campo. Iniziare comunque?`)) return;
-            onInizia(modulo.nome, posti);
+            // nel modulo libero si salvano solo le posizioni occupate
+            onInizia(nomeModulo, libero ? posti.filter((p) => p.persona_id) : posti);
           }}
         >
-          Inizia 1° tempo ({pieni}/{posti.length})
+          Inizia 1° tempo ({pieni}/{massimo})
         </BottoneGrande>
       </div>
 
       {postoScelto && scelto !== null ? (
-        <Foglio
-          titolo={`Posto ${postoScelto.sigla || scelto + 1}: chi gioca?`}
-          onChiudi={() => setScelto(null)}
-        >
+        <Foglio titolo={`Posizione ${postoScelto.sigla || scelto + 1}: chi gioca?`} onChiudi={() => setScelto(null)}>
           <div className="grid grid-cols-2 gap-2">
             {suggeriti.map((c) => (
               <button
@@ -916,7 +967,7 @@ function Preparazione({
                 {c.cognome}
                 <span className="block text-[11px] font-normal text-slate-500">
                   {c.posizioni.join(" · ") || c.ruolo || ""}
-                  {inCampoOra.has(c.id) && postoScelto.persona_id !== c.id ? " · già in campo" : ""}
+                  {inCampoOra.has(c.id) && postoScelto.persona_id !== c.id ? " · già in campo (si scambiano)" : ""}
                 </span>
               </button>
             ))}
@@ -927,7 +978,7 @@ function Preparazione({
               onClick={() => assegna(scelto, null)}
               className="mt-3 w-full rounded-xl border border-slate-300 py-3 text-sm font-semibold"
             >
-              Libera il posto
+              Libera la posizione
             </button>
           ) : null}
         </Foglio>
