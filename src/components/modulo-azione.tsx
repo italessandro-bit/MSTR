@@ -1,22 +1,15 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
-import { useFormStatus } from "react-dom";
+import { startTransition, useActionState, type FormEvent, type ReactNode } from "react";
 import { classiBottone } from "@/components/ui";
 
 export type Esito = { errore?: string; messaggio?: string } | undefined;
 export type Azione = (stato: Esito, dati: FormData) => Promise<Esito>;
 
-function Invia({ testo, variante }: { testo: string; variante: keyof typeof classiBottone }) {
-  const { pending } = useFormStatus();
-  return (
-    <button type="submit" disabled={pending} className={`${classiBottone[variante]} w-full`}>
-      {pending ? "Attendere…" : testo}
-    </button>
-  );
-}
-
 // Modulo che invia i dati al server e mostra eventuali errori.
+// L'invio passa da onSubmit (e non da action) di proposito: con action React
+// riporta il modulo ai valori iniziali dopo il salvataggio, e i campi
+// mostrerebbero di nuovo i dati vecchi finché non si ricarica la pagina.
 export function ModuloAzione({
   azione,
   children,
@@ -30,21 +23,30 @@ export function ModuloAzione({
   variante?: keyof typeof classiBottone;
   className?: string;
 }) {
-  const [stato, esegui] = useActionState(azione, undefined);
+  const [stato, esegui, inCorso] = useActionState(azione, undefined);
+
+  function invia(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    const dati = new FormData(evento.currentTarget);
+    startTransition(() => esegui(dati));
+  }
+
   return (
-    <form action={esegui} className={className}>
+    <form onSubmit={invia} className={className}>
       {children}
       {stato?.errore ? (
         <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">
           {stato.errore}
         </p>
       ) : null}
-      {stato?.messaggio ? (
+      {stato?.messaggio && !inCorso ? (
         <p role="status" className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
           {stato.messaggio}
         </p>
       ) : null}
-      <Invia testo={testoInvio} variante={variante} />
+      <button type="submit" disabled={inCorso} className={`${classiBottone[variante]} w-full`}>
+        {inCorso ? "Attendere…" : testoInvio}
+      </button>
     </form>
   );
 }
