@@ -67,6 +67,70 @@ export const MODULI: Record<number, Modulo[]> = {
       ],
     },
     {
+      nome: "4-3-1-2",
+      posti: [
+        POR,
+        ...difesa4,
+        { sigla: "CC", x: 27, y: 55 },
+        { sigla: "CDC", x: 50, y: 60 },
+        { sigla: "CC", x: 73, y: 55 },
+        { sigla: "COC", x: 50, y: 37 },
+        ...punte2,
+      ],
+    },
+    {
+      nome: "4-4-1-1",
+      posti: [
+        POR,
+        ...difesa4,
+        { sigla: "ES", x: 14, y: 49 },
+        { sigla: "CC", x: 38, y: 53 },
+        { sigla: "CC", x: 62, y: 53 },
+        { sigla: "ED", x: 86, y: 49 },
+        { sigla: "SP", x: 50, y: 32 },
+        { sigla: "AT", x: 50, y: 17 },
+      ],
+    },
+    {
+      nome: "4-1-4-1",
+      posti: [
+        POR,
+        ...difesa4,
+        { sigla: "CDC", x: 50, y: 61 },
+        { sigla: "ES", x: 14, y: 44 },
+        { sigla: "CC", x: 37, y: 46 },
+        { sigla: "CC", x: 63, y: 46 },
+        { sigla: "ED", x: 86, y: 44 },
+        { sigla: "AT", x: 50, y: 17 },
+      ],
+    },
+    {
+      nome: "4-3-2-1",
+      posti: [
+        POR,
+        ...difesa4,
+        { sigla: "CC", x: 26, y: 55 },
+        { sigla: "CDC", x: 50, y: 60 },
+        { sigla: "CC", x: 74, y: 55 },
+        { sigla: "COC", x: 34, y: 35 },
+        { sigla: "COC", x: 66, y: 35 },
+        { sigla: "AT", x: 50, y: 17 },
+      ],
+    },
+    {
+      nome: "4-5-1",
+      posti: [
+        POR,
+        ...difesa4,
+        { sigla: "ES", x: 12, y: 45 },
+        { sigla: "CC", x: 32, y: 50 },
+        { sigla: "CDC", x: 50, y: 56 },
+        { sigla: "CC", x: 68, y: 50 },
+        { sigla: "ED", x: 88, y: 45 },
+        { sigla: "AT", x: 50, y: 18 },
+      ],
+    },
+    {
       nome: "3-5-2",
       posti: [
         POR,
@@ -92,6 +156,33 @@ export const MODULI: Record<number, Modulo[]> = {
       ],
     },
     {
+      nome: "3-4-1-2",
+      posti: [
+        POR,
+        ...difesa3,
+        { sigla: "ES", x: 12, y: 50 },
+        { sigla: "CC", x: 38, y: 54 },
+        { sigla: "CC", x: 62, y: 54 },
+        { sigla: "ED", x: 88, y: 50 },
+        { sigla: "COC", x: 50, y: 36 },
+        ...punte2,
+      ],
+    },
+    {
+      nome: "3-4-2-1",
+      posti: [
+        POR,
+        ...difesa3,
+        { sigla: "ES", x: 12, y: 51 },
+        { sigla: "CC", x: 38, y: 55 },
+        { sigla: "CC", x: 62, y: 55 },
+        { sigla: "ED", x: 88, y: 51 },
+        { sigla: "COC", x: 34, y: 34 },
+        { sigla: "COC", x: 66, y: 34 },
+        { sigla: "AT", x: 50, y: 17 },
+      ],
+    },
+    {
       nome: "5-3-2",
       posti: [
         POR,
@@ -102,6 +193,20 @@ export const MODULI: Record<number, Modulo[]> = {
         { sigla: "CDC", x: 50, y: 54 },
         { sigla: "CC", x: 72, y: 48 },
         ...punte2,
+      ],
+    },
+    {
+      nome: "5-4-1",
+      posti: [
+        POR,
+        { sigla: "TSA", x: 9, y: 64 },
+        ...difesa3,
+        { sigla: "TDA", x: 91, y: 64 },
+        { sigla: "ES", x: 14, y: 46 },
+        { sigla: "CC", x: 38, y: 49 },
+        { sigla: "CC", x: 62, y: 49 },
+        { sigla: "ED", x: 86, y: 46 },
+        { sigla: "AT", x: 50, y: 18 },
       ],
     },
   ],
@@ -138,6 +243,22 @@ export const MODULI: Record<number, Modulo[]> = {
         { sigla: "AT", x: 50, y: 20 },
       ],
     },
+    {
+      nome: "3-4-1",
+      posti: [
+        POR,
+        ...difesa3,
+        { sigla: "ES", x: 14, y: 50 },
+        { sigla: "CC", x: 38, y: 53 },
+        { sigla: "CC", x: 62, y: 53 },
+        { sigla: "ED", x: 86, y: 50 },
+        { sigla: "AT", x: 50, y: 20 },
+      ],
+    },
+    {
+      nome: "4-2-2",
+      posti: [POR, ...difesa4, { sigla: "CC", x: 35, y: 51 }, { sigla: "CC", x: 65, y: 51 }, ...punte2],
+    },
   ],
   7: [
     {
@@ -165,6 +286,18 @@ export const MODULI: Record<number, Modulo[]> = {
     {
       nome: "3-1-2",
       posti: [POR, ...difesa3, { sigla: "CC", x: 50, y: 51 }, ...punte2],
+    },
+    {
+      nome: "2-2-2",
+      posti: [
+        POR,
+        { sigla: "DC", x: 32, y: 73 },
+        { sigla: "DC", x: 68, y: 73 },
+        { sigla: "CC", x: 32, y: 50 },
+        { sigla: "CC", x: 68, y: 50 },
+        { sigla: "AT", x: 35, y: 22 },
+        { sigla: "AT", x: 65, y: 22 },
+      ],
     },
   ],
   5: [

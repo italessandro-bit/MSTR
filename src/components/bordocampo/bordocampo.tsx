@@ -905,7 +905,7 @@ function Preparazione({
       </div>
 
       <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
-        {[...moduli.map((m) => m.nome), LIBERO].map((nome) => (
+        {[LIBERO, ...moduli.map((m) => m.nome)].map((nome) => (
           <Chip key={nome} attivo={nome === scelta} onClick={() => cambiaModulo(nome)}>
             {nome === LIBERO ? "Libero ✎" : nome}
           </Chip>
