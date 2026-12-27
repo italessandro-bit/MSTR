@@ -904,12 +904,44 @@ function Preparazione({
         <p className="mt-0.5 text-xs text-slate-300">Formazione iniziale · {nomeModulo}</p>
       </div>
 
-      <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
-        {[LIBERO, ...moduli.map((m) => m.nome)].map((nome) => (
-          <Chip key={nome} attivo={nome === scelta} onClick={() => cambiaModulo(nome)}>
-            {nome === LIBERO ? "Libero ✎" : nome}
-          </Chip>
-        ))}
+      {/* Scelta del modulo: "Libero" a sinistra, moduli raggruppati per difesa */}
+      <div className="mb-3 flex items-stretch gap-2">
+        <button
+          type="button"
+          onClick={() => cambiaModulo(LIBERO)}
+          aria-pressed={libero}
+          className={`flex w-11 shrink-0 items-center justify-center rounded-2xl border text-sm font-bold ${
+            libero ? "border-emerald-700 bg-emerald-700 text-white" : "border-slate-300 bg-white text-slate-700"
+          }`}
+        >
+          <span className="rotate-180 whitespace-nowrap [writing-mode:vertical-rl]">Libero ✎</span>
+        </button>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          {gruppiModuli(moduli.map((m) => m.nome)).map((g) => (
+            <div key={g.titolo} className="flex items-center gap-2">
+              <span className="w-12 shrink-0 text-[10px] font-bold uppercase leading-tight text-slate-500">
+                {g.titolo}
+              </span>
+              <div className="flex min-w-0 gap-1.5 overflow-x-auto py-0.5">
+                {g.nomi.map((nome) => (
+                  <button
+                    key={nome}
+                    type="button"
+                    onClick={() => cambiaModulo(nome)}
+                    aria-pressed={nome === scelta}
+                    className={`min-h-9 shrink-0 whitespace-nowrap rounded-full border px-2.5 text-sm font-semibold ${
+                      nome === scelta
+                        ? "border-emerald-700 bg-emerald-700 text-white"
+                        : "border-slate-300 bg-white text-slate-700"
+                    }`}
+                  >
+                    {nome}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       <Campo
@@ -985,6 +1017,19 @@ function Preparazione({
       ) : null}
     </div>
   );
+}
+
+// Raggruppa i moduli per numero di difensori (la prima cifra del nome).
+function gruppiModuli(nomi: string[]): { titolo: string; nomi: string[] }[] {
+  const gruppi = new Map<string, string[]>();
+  for (const nome of nomi) {
+    const difensori = /^\d+-/.test(nome) ? nome.split("-")[0] : null;
+    const titolo = difensori ? `Difesa a ${difensori}` : "Moduli";
+    gruppi.set(titolo, [...(gruppi.get(titolo) ?? []), nome]);
+  }
+  return [...gruppi.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([titolo, elenco]) => ({ titolo, nomi: elenco }));
 }
 
 function ruoloDaSigla(sigla: string): string | null {
