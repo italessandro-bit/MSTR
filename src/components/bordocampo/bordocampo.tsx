@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Campo, type InfoGiocatore } from "./campo";
 import { BottoneGrande, Foglio } from "./foglio";
 import { useEventi } from "./usa-eventi";
-import { GRIGLIA_LIBERA, moduliPer, nomeModuloLibero, ricollocaGiocatori } from "@/lib/bordocampo/moduli";
+import { GRIGLIA_LIBERA, moduliPer, nomeModuloLibero, ricollocaGiocatori, type Posto } from "@/lib/bordocampo/moduli";
 import {
   calcolaStato,
   disponibiliPerEntrare,
@@ -59,6 +59,8 @@ export function Bordocampo({
   societaId,
   societa,
   contesto,
+  squadraId,
+  preferiti,
   partita,
   convocati,
   eventiIniziali,
@@ -68,6 +70,8 @@ export function Bordocampo({
   societaId: string;
   societa: string;
   contesto: string; // categoria e tipo di partita, es. "Allievi · Campionato"
+  squadraId: string;
+  preferiti: Preferito[];
   partita: Partita;
   convocati: Convocato[];
   eventiIniziali: Evento[];
@@ -159,6 +163,9 @@ export function Bordocampo({
           }}
           titolo={titoloPunteggio}
           contesto={contesto}
+          preferitiIniziali={preferiti}
+          societaId={societaId}
+          squadraId={squadraId}
         />
       </Guscio>
     );
@@ -800,6 +807,9 @@ function Preparazione({
   onInizia,
   titolo,
   contesto,
+  preferitiIniziali,
+  societaId,
+  squadraId,
 }: {
   partita: Partita;
   convocati: Convocato[];
@@ -808,14 +818,26 @@ function Preparazione({
   onInizia: (modulo: string, posti: PostoInCampo[]) => void;
   titolo: string;
   contesto: string;
+  preferitiIniziali: Preferito[];
+  societaId: string;
+  squadraId: string;
 }) {
   const massimo = partita.giocatori_per_parte;
   const moduli = moduliPer(massimo);
+  const [preferiti, setPreferiti] = useState<Preferito[]>(preferitiIniziali);
+  const [pannelloPreferiti, setPannelloPreferiti] = useState(false);
+  const [nomeNuovo, setNomeNuovo] = useState("");
   const salvatoLibero = moduloSalvato?.startsWith(LIBERO) ?? false;
+  const prefSalvato = preferitiIniziali.find((p) => p.nome === moduloSalvato && p.posti);
   const [scelta, setScelta] = useState<string>(() =>
-    salvatoLibero ? LIBERO : (moduli.find((m) => m.nome === moduloSalvato)?.nome ?? moduli[0].nome),
+    prefSalvato
+      ? `pref:${prefSalvato.id}`
+      : salvatoLibero
+        ? LIBERO
+        : (moduli.find((m) => m.nome === moduloSalvato)?.nome ?? moduli[0].nome),
   );
   const [posti, setPosti] = useState<PostoInCampo[]>(() => {
+    if (prefSalvato?.posti && postiSalvati.length > 0) return postiSalvati;
     if (salvatoLibero) return ricollocaGiocatori(postiSalvati, GRIGLIA_LIBERA);
     const modulo = moduli.find((m) => m.nome === moduloSalvato) ?? moduli[0];
     // Una formazione salvata si riusa solo se ha il numero giusto di posti
@@ -829,7 +851,13 @@ function Preparazione({
 
   const cambiaModulo = (nome: string) => {
     setAvviso(null);
-    if (nome === LIBERO) {
+    const pref = nome.startsWith("pref:") ? preferiti.find((p) => `pref:${p.id}` === nome) : undefined;
+    if (pref?.posti) {
+      setPosti(ricollocaGiocatori(posti, pref.posti));
+    } else if (pref) {
+      const m = moduli.find((x) => x.nome === pref.nome);
+      if (m) setPosti(ricollocaGiocatori(posti, m.posti));
+    } else if (nome === LIBERO) {
       setPosti(ricollocaGiocatori(posti, GRIGLIA_LIBERA));
     } else {
       const m = moduli.find((x) => x.nome === nome);
@@ -892,7 +920,59 @@ function Preparazione({
   const suggeriti = postoScelto
     ? [...convocati].sort((a, b) => punteggio(b, postoScelto.sigla) - punteggio(a, postoScelto.sigla))
     : [];
-  const nomeModulo = libero ? `${LIBERO} ${nomeModuloLibero(posti.filter((p) => p.persona_id).map((p) => p.sigla))}` : scelta;
+  const prefScelto = scelta.startsWith("pref:") ? preferiti.find((p) => `pref:${p.id}` === scelta) : undefined;
+  const sigleInCampo = posti.filter((p) => p.persona_id).map((p) => p.sigla);
+  const nomeModulo = libero
+    ? `${LIBERO} ${nomeModuloLibero(sigleInCampo)}`
+    : (prefScelto?.nome ?? scelta);
+  const attivo = (nome: string) =>
+    nome === scelta || (prefScelto && !prefScelto.posti && prefScelto.nome === nome) || false;
+
+  const aggiungiPreferito = async (nome: string, postiPref: Posto[] | null) => {
+    const { data, error } = await clientBrowser()
+      .from("modulo_preferito")
+      .insert({
+        societa_id: societaId,
+        squadra_id: squadraId,
+        giocatori_per_parte: massimo,
+        nome,
+        posti: postiPref,
+        ordine: preferiti.length,
+      })
+      .select("id, nome, posti")
+      .single();
+    if (error || !data) {
+      setAvviso("Non sono riuscito a salvare il preferito. Riprova.");
+      return null;
+    }
+    const nuovo = data as Preferito;
+    setPreferiti((attuali) => [...attuali, nuovo]);
+    return nuovo;
+  };
+
+  const rimuoviPreferito = async (id: string) => {
+    const { error } = await clientBrowser()
+      .from("modulo_preferito")
+      .update({ archiviato_il: new Date().toISOString() })
+      .eq("id", id);
+    if (error) {
+      setAvviso("Non sono riuscito a togliere il preferito. Riprova.");
+      return;
+    }
+    setPreferiti((attuali) => attuali.filter((p) => p.id !== id));
+    if (scelta === `pref:${id}`) setScelta(LIBERO);
+  };
+
+  const salvaLiberoNeiPreferiti = async () => {
+    const nome = nomeNuovo.trim() || nomeModuloLibero(sigleInCampo);
+    const postiPref = posti.filter((p) => p.persona_id).map(({ sigla, x, y }) => ({ sigla, x, y }));
+    const nuovo = await aggiungiPreferito(nome, postiPref);
+    if (nuovo) {
+      setNomeNuovo("");
+      setPosti(ricollocaGiocatori(posti, postiPref));
+      setScelta(`pref:${nuovo.id}`);
+    }
+  };
   // nel modulo libero, a squadra completa, i posti vuoti spariscono per pulizia
   const postiVisibili = libero && pieni >= massimo ? posti.map((p) => (p.persona_id ? p : null)) : posti;
 
@@ -904,44 +984,34 @@ function Preparazione({
         <p className="mt-0.5 text-xs text-slate-300">Formazione iniziale · {nomeModulo}</p>
       </div>
 
-      {/* Scelta del modulo: "Libero" a sinistra, moduli raggruppati per difesa */}
-      <div className="mb-3 flex items-stretch gap-2">
-        <button
-          type="button"
-          onClick={() => cambiaModulo(LIBERO)}
-          aria-pressed={libero}
-          className={`flex w-11 shrink-0 items-center justify-center rounded-2xl border text-sm font-bold ${
-            libero ? "border-emerald-700 bg-emerald-700 text-white" : "border-slate-300 bg-white text-slate-700"
-          }`}
-        >
-          <span className="rotate-180 whitespace-nowrap [writing-mode:vertical-rl]">Libero ✎</span>
-        </button>
-        <div className="min-w-0 flex-1 space-y-1.5">
-          {gruppiModuli(moduli.map((m) => m.nome)).map((g) => (
-            <div key={g.titolo} className="flex items-center gap-2">
-              <span className="w-12 shrink-0 text-[10px] font-bold uppercase leading-tight text-slate-500">
-                {g.titolo}
-              </span>
-              <div className="flex min-w-0 gap-1.5 overflow-x-auto py-0.5">
-                {g.nomi.map((nome) => (
-                  <button
-                    key={nome}
-                    type="button"
-                    onClick={() => cambiaModulo(nome)}
-                    aria-pressed={nome === scelta}
-                    className={`min-h-9 shrink-0 whitespace-nowrap rounded-full border px-2.5 text-sm font-semibold ${
-                      nome === scelta
-                        ? "border-emerald-700 bg-emerald-700 text-white"
-                        : "border-slate-300 bg-white text-slate-700"
-                    }`}
-                  >
-                    {nome}
-                  </button>
-                ))}
-              </div>
-            </div>
+      {/* Scelta del modulo: preferiti in cima, poi i moduli per numero di difensori */}
+      <div className="mb-3 space-y-1.5">
+        <RigaModuli titolo="Preferiti">
+          <button
+            type="button"
+            onClick={() => setPannelloPreferiti(true)}
+            className="min-h-9 shrink-0 whitespace-nowrap rounded-full border border-dashed border-emerald-700 bg-emerald-50 px-3 text-sm font-bold text-emerald-800"
+          >
+            + Nuovo
+          </button>
+          {libero ? <TastoModulo nome="Libero" attivo onClick={() => undefined} /> : null}
+          {preferiti.map((p) => (
+            <TastoModulo
+              key={p.id}
+              nome={p.nome}
+              stella
+              attivo={scelta === `pref:${p.id}`}
+              onClick={() => cambiaModulo(`pref:${p.id}`)}
+            />
           ))}
-        </div>
+        </RigaModuli>
+        {gruppiModuli(moduli.map((m) => m.nome)).map((g) => (
+          <RigaModuli key={g.titolo} titolo={g.titolo}>
+            {g.nomi.map((nome) => (
+              <TastoModulo key={nome} nome={nome} attivo={attivo(nome)} onClick={() => cambiaModulo(nome)} />
+            ))}
+          </RigaModuli>
+        ))}
       </div>
 
       <Campo
@@ -954,8 +1024,30 @@ function Preparazione({
       <p className="mt-2 text-center text-xs text-slate-500">
         {libero
           ? `Modulo libero: tocca qualsiasi posizione per metterci un giocatore (${pieni}/${massimo}).`
-          : "Tocca un posto per scegliere il giocatore. Con \"Libero\" puoi usare qualsiasi posizione."}
+          : "Tocca un posto per scegliere il giocatore. Con \"+ Nuovo\" crei un modulo tuo."}
       </p>
+      {libero && pieni > 0 ? (
+        <div className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3">
+          <p className="mb-2 text-sm font-semibold text-emerald-900">Salva questo modulo nei preferiti</p>
+          <div className="flex gap-2">
+            <input
+              value={nomeNuovo}
+              onChange={(e) => setNomeNuovo(e.target.value)}
+              placeholder={nomeModuloLibero(sigleInCampo)}
+              aria-label="Nome del modulo"
+              className="min-w-0 flex-1 rounded-xl border border-emerald-300 bg-white px-3 py-2 text-base"
+            />
+            <button
+              type="button"
+              onClick={() => void salvaLiberoNeiPreferiti()}
+              className="shrink-0 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white"
+            >
+              Salva
+            </button>
+          </div>
+          <p className="mt-1.5 text-xs text-emerald-900/80">Si salvano le posizioni, non i giocatori.</p>
+        </div>
+      ) : null}
       {avviso ? <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-center text-xs text-amber-900">{avviso}</p> : null}
 
       <div className="mt-3 grid grid-cols-2 gap-2">
@@ -978,6 +1070,63 @@ function Preparazione({
           Inizia 1° tempo ({pieni}/{massimo})
         </BottoneGrande>
       </div>
+
+      {pannelloPreferiti ? (
+        <Foglio titolo="Nuovo preferito" onChiudi={() => setPannelloPreferiti(false)}>
+          <p className="mb-2 text-sm font-semibold text-slate-700">Crea un modulo da zero</p>
+          <BottoneGrande
+            tono="verde"
+            onClick={() => {
+              cambiaModulo(LIBERO);
+              setPannelloPreferiti(false);
+            }}
+          >
+            Costruisci sul campo
+          </BottoneGrande>
+          <p className="mt-1.5 text-xs text-slate-500">
+            Metti i giocatori in qualsiasi posizione, poi salva il modulo con un nome.
+          </p>
+
+          <p className="mb-2 mt-5 text-sm font-semibold text-slate-700">Aggiungi un modulo esistente</p>
+          <div className="flex flex-wrap gap-1.5">
+            {moduli
+              .filter((m) => !preferiti.some((p) => !p.posti && p.nome === m.nome))
+              .map((m) => (
+                <TastoModulo
+                  key={m.nome}
+                  nome={`+ ${m.nome}`}
+                  attivo={false}
+                  onClick={() => void aggiungiPreferito(m.nome, null)}
+                />
+              ))}
+          </div>
+
+          {preferiti.length > 0 ? (
+            <>
+              <p className="mb-1 mt-5 text-sm font-semibold text-slate-700">I preferiti della squadra</p>
+              <ul className="divide-y divide-slate-100">
+                {preferiti.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between py-2 text-sm">
+                    <span className="font-semibold">
+                      ★ {p.nome}
+                      <span className="ml-2 text-xs font-normal text-slate-500">
+                        {p.posti ? "costruito da zero" : "modulo standard"}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void rimuoviPreferito(p.id)}
+                      className="text-xs font-semibold text-red-700"
+                    >
+                      Togli
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </Foglio>
+      ) : null}
 
       {postoScelto && scelto !== null ? (
         <Foglio titolo={`Posizione ${postoScelto.sigla || scelto + 1}: chi gioca?`} onChiudi={() => setScelto(null)}>
@@ -1019,12 +1168,51 @@ function Preparazione({
   );
 }
 
+export type Preferito = { id: string; nome: string; posti: Posto[] | null };
+
+function RigaModuli({ titolo, children }: { titolo: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-[4.5rem] shrink-0 whitespace-nowrap text-[10px] font-bold uppercase text-slate-500">
+        {titolo}
+      </span>
+      <div className="flex min-w-0 gap-1.5 overflow-x-auto py-0.5">{children}</div>
+    </div>
+  );
+}
+
+function TastoModulo({
+  nome,
+  attivo,
+  stella,
+  onClick,
+}: {
+  nome: string;
+  attivo: boolean;
+  stella?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={attivo}
+      className={`min-h-9 shrink-0 whitespace-nowrap rounded-full border px-2.5 text-sm font-semibold ${
+        attivo ? "border-emerald-700 bg-emerald-700 text-white" : "border-slate-300 bg-white text-slate-700"
+      }`}
+    >
+      {stella ? <span className={attivo ? "text-amber-300" : "text-amber-500"}>★ </span> : null}
+      {nome}
+    </button>
+  );
+}
+
 // Raggruppa i moduli per numero di difensori (la prima cifra del nome).
 function gruppiModuli(nomi: string[]): { titolo: string; nomi: string[] }[] {
   const gruppi = new Map<string, string[]>();
   for (const nome of nomi) {
     const difensori = /^\d+-/.test(nome) ? nome.split("-")[0] : null;
-    const titolo = difensori ? `Difesa a ${difensori}` : "Moduli";
+    const titolo = difensori ? `Dif a ${difensori}` : "Moduli";
     gruppi.set(titolo, [...(gruppi.get(titolo) ?? []), nome]);
   }
   return [...gruppi.entries()]

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Bordocampo, type Convocato } from "@/components/bordocampo/bordocampo";
+import { Bordocampo, type Convocato, type Preferito } from "@/components/bordocampo/bordocampo";
 import { richiediSocieta } from "@/lib/contesto";
 import type { Evento } from "@/lib/bordocampo/stato";
 import { uno } from "@/lib/dati";
@@ -77,6 +77,14 @@ export default async function PaginaBordocampo({ params }: PageProps<"/bordocamp
     coppa: "Coppa",
     amichevole: "Amichevole",
   };
+  const { data: preferiti } = await ctx.supabase
+    .from("modulo_preferito")
+    .select("id, nome, posti")
+    .eq("squadra_id", squadra.id)
+    .eq("giocatori_per_parte", partita.giocatori_per_parte)
+    .is("archiviato_il", null)
+    .order("ordine")
+    .order("creato_il");
   const competizione = uno(partita.competizione as unknown) as { nome: string; tipo: string } | null;
   const categoria = config?.categoria?.nome ?? squadra.nome;
   const tipo = competizione ? (TIPI[competizione.tipo] ?? competizione.tipo) : "Amichevole";
@@ -104,6 +112,8 @@ export default async function PaginaBordocampo({ params }: PageProps<"/bordocamp
       attivitaId={id}
       societaId={ctx.societa.id}
       societa={ctx.societa.nome}
+      squadraId={squadra.id}
+      preferiti={(preferiti ?? []) as unknown as Preferito[]}
       contesto={contesto}
       partita={partita}
       convocati={convocati}
