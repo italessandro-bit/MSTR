@@ -181,13 +181,18 @@ export default async function SchedaPartita({ params, searchParams }: PageProps<
         {partita.max_sostituzioni !== null ? <Etichetta>Max {partita.max_sostituzioni} cambi</Etichetta> : null}
       </div>
 
-      <button
-        type="button"
-        disabled
-        className="mb-5 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-slate-200 text-sm font-semibold text-slate-500"
+      <Link
+        href={`/bordocampo/${id}`}
+        className={`mb-5 inline-flex min-h-12 w-full items-center justify-center rounded-xl text-base font-bold ${
+          att.stato === "conclusa" ? "border border-slate-300 bg-white text-slate-800" : "bg-slate-900 text-white"
+        }`}
       >
-        Bordocampo · in arrivo nel prossimo passo
-      </button>
+        {att.stato === "conclusa"
+          ? "Riepilogo della partita"
+          : att.stato === "in_corso"
+            ? "Torna al Bordocampo"
+            : "Apri il Bordocampo"}
+      </Link>
 
       <div className="mb-2 flex items-end justify-between">
         <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Convocati ({convocati})</h2>

@@ -1,0 +1,88 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Bordocampo, type Convocato } from "@/components/bordocampo/bordocampo";
+import { richiediSocieta } from "@/lib/contesto";
+import type { Evento } from "@/lib/bordocampo/stato";
+
+export const metadata = { title: "Bordocampo · MSTR" };
+
+export default async function PaginaBordocampo({ params }: PageProps<"/bordocampo/[id]">) {
+  const { id } = await params;
+  const ctx = await richiediSocieta();
+
+  const { data: att } = await ctx.supabase
+    .from("attivita")
+    .select(
+      "id, data, squadra (id, nome), partita (avversario, in_casa, giocatori_per_parte, numero_tempi, durata_tempo_min, rientri_ammessi, max_sostituzioni)",
+    )
+    .eq("id", id)
+    .eq("tipo", "partita")
+    .maybeSingle();
+  if (!att) notFound();
+
+  const [{ data: partecipazioni }, { data: eventi }] = await Promise.all([
+    ctx.supabase
+      .from("partecipazione")
+      .select("numero_maglia, persona (id, nome, cognome, profilo_giocatore (ruolo, posizioni))")
+      .eq("attivita_id", id)
+      .eq("convocato", true),
+    ctx.supabase
+      .from("evento_partita")
+      .select("id, tipo, tempo, minuto, istante, persona_id, persona2_id, dettagli, annullato")
+      .eq("attivita_id", id)
+      .order("istante"),
+  ]);
+
+  type Riga = {
+    numero_maglia: number | null;
+    persona: {
+      id: string;
+      nome: string;
+      cognome: string;
+      profilo_giocatore: { ruolo: string | null; posizioni: string[] } | null;
+    };
+  };
+  const convocati: Convocato[] = ((partecipazioni ?? []) as unknown as Riga[]).map((r) => ({
+    id: r.persona.id,
+    nome: r.persona.nome,
+    cognome: r.persona.cognome,
+    numero: r.numero_maglia,
+    ruolo: r.persona.profilo_giocatore?.ruolo ?? null,
+    posizioni: r.persona.profilo_giocatore?.posizioni ?? [],
+  }));
+
+  const partita = att.partita as unknown as {
+    avversario: string;
+    in_casa: boolean;
+    giocatori_per_parte: number;
+    numero_tempi: number;
+    durata_tempo_min: number;
+    rientri_ammessi: boolean;
+    max_sostituzioni: number | null;
+  };
+  const squadra = att.squadra as unknown as { id: string; nome: string };
+
+  if (convocati.length === 0) {
+    return (
+      <main className="mx-auto max-w-md px-4 py-10 text-center">
+        <p className="text-lg font-bold">Nessun convocato</p>
+        <p className="mt-2 text-sm text-slate-600">Prima di aprire il Bordocampo, indica i convocati della partita.</p>
+        <Link href={`/partite/${id}`} className="mt-4 inline-block font-semibold text-emerald-700">
+          ← Torna alla partita
+        </Link>
+      </main>
+    );
+  }
+
+  return (
+    <Bordocampo
+      attivitaId={id}
+      societaId={ctx.societa.id}
+      squadra={squadra.nome}
+      partita={partita}
+      convocati={convocati}
+      eventiIniziali={(eventi ?? []) as unknown as Evento[]}
+      puoModificare={ctx.puoGestire}
+    />
+  );
+}
