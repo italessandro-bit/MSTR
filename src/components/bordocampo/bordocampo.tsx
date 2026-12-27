@@ -1173,7 +1173,7 @@ export type Preferito = { id: string; nome: string; posti: Posto[] | null };
 function RigaModuli({ titolo, children }: { titolo: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="w-[4.5rem] shrink-0 whitespace-nowrap text-[10px] font-bold uppercase text-slate-500">
+      <span className="w-[4.75rem] shrink-0 whitespace-nowrap text-[10px] font-bold uppercase tracking-tight text-slate-500">
         {titolo}
       </span>
       <div className="flex min-w-0 gap-1.5 overflow-x-auto py-0.5">{children}</div>
@@ -1212,7 +1212,7 @@ function gruppiModuli(nomi: string[]): { titolo: string; nomi: string[] }[] {
   const gruppi = new Map<string, string[]>();
   for (const nome of nomi) {
     const difensori = /^\d+-/.test(nome) ? nome.split("-")[0] : null;
-    const titolo = difensori ? `Dif a ${difensori}` : "Moduli";
+    const titolo = difensori ? `Difesa a ${difensori}` : "Moduli";
     gruppi.set(titolo, [...(gruppi.get(titolo) ?? []), nome]);
   }
   return [...gruppi.entries()]
