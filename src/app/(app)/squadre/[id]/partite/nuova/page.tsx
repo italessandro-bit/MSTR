@@ -10,7 +10,7 @@ import { uno } from "@/lib/dati";
 export default async function NuovaPartita({ params }: PageProps<"/squadre/[id]/partite/nuova">) {
   const { id } = await params;
   const ctx = await richiediSocieta();
-  if (!ctx.puoGestire) redirect(`/squadre/${id}?vista=partite`);
+  if (!ctx.puoGestire) redirect(`/squadre/${id}/partite`);
 
   const [{ data: squadra }, { data: competizioni }, { data: ultima }] = await Promise.all([
     ctx.supabase.from("squadra").select("id, nome").eq("id", id).maybeSingle(),
@@ -33,7 +33,7 @@ export default async function NuovaPartita({ params }: PageProps<"/squadre/[id]/
       <Intestazione
         titolo="Nuova partita"
         sottotitolo={squadra.nome}
-        indietro={{ href: `/squadre/${id}?vista=partite`, testo: squadra.nome }}
+        indietro={{ href: `/squadre/${id}/partite`, testo: squadra.nome }}
       />
       <Scheda>
         <ModuloAzione azione={creaPartita.bind(null, id)} testoInvio="Crea partita">

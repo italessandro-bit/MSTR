@@ -4,7 +4,7 @@ import { Etichetta, Intestazione, Scheda, Vuoto, classiBottone } from "@/compone
 import { richiediSocieta } from "@/lib/contesto";
 import { data, oggiIso } from "@/lib/formato";
 import { RUOLI, ordineRuolo } from "@/lib/ruoli";
-import { conProfilo, uno } from "@/lib/dati";
+import { conProfilo } from "@/lib/dati";
 import { Avatar, Piedi } from "@/components/giocatore-icone";
 
 type Membro = {
@@ -36,7 +36,6 @@ const PLURALI: Record<string, string> = {
 const VISTE = [
   { id: "rosa", testo: "Rosa" },
   { id: "staff", testo: "Staff" },
-  { id: "partite", testo: "Partite" },
   { id: "storico", testo: "Storico" },
 ] as const;
 
@@ -46,7 +45,7 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
   const vista = VISTE.find((v) => v.id === vistaParam)?.id ?? "rosa";
   const ctx = await richiediSocieta();
 
-  const [{ data: squadra }, { data: config }, { data: righe }, { data: partiteRighe }] = await Promise.all([
+  const [{ data: squadra }, { data: config }, { data: righe }] = await Promise.all([
     ctx.supabase.from("squadra").select("id, nome, stato, anno_nascita_da, anno_nascita_a").eq("id", id).maybeSingle(),
     ctx.supabase
       .from("squadra_stagione")
@@ -61,25 +60,10 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
       )
       .eq("squadra_id", id)
       .is("archiviato_il", null),
-    vista === "partite"
-      ? ctx.supabase
-          .from("attivita")
-          .select("id, data, ora, stato, partita (avversario, in_casa, competizione (nome))")
-          .eq("squadra_id", id)
-          .eq("tipo", "partita")
-          .is("archiviato_il", null)
-          .order("data", { ascending: true })
-      : Promise.resolve({ data: [] as unknown[] }),
   ]);
   if (!squadra) notFound();
 
-  type RigaPartita = {
-    id: string;
-    data: string;
-    ora: string | null;
-    stato: string;
-    partita: { avversario: string; in_casa: boolean; competizione: { nome: string } | null } | null;
-  };
+
 
   const oggi = oggiIso();
   const membri = ((righe ?? []) as unknown as Membro[]).map((m) => ({ ...m, persona: conProfilo(m.persona) }));
@@ -130,7 +114,7 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
     <>
       <Intestazione titolo={squadra.nome} sottotitolo={sottotitolo} indietro={{ href: "/", testo: "Squadre" }} />
 
-      <div className="mb-4 grid grid-cols-4 rounded-xl bg-slate-200/70 p-1 text-sm font-semibold">
+      <div className="mb-4 grid grid-cols-3 rounded-xl bg-slate-200/70 p-1 text-sm font-semibold">
         {VISTE.map((v) => (
           <Link
             key={v.id}
@@ -246,58 +230,6 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
               ))}
             </ul>
           )}
-        </section>
-      ) : null}
-
-      {vista === "partite" ? (
-        <section className="space-y-3">
-          {ctx.puoGestire ? (
-            <Link href={`/squadre/${id}/partite/nuova`} className={`${classiBottone.primario} w-full`}>
-              + Nuova partita
-            </Link>
-          ) : null}
-          {(() => {
-            const tutte = ((partiteRighe ?? []) as unknown as RigaPartita[]).map((p) => ({
-              ...p,
-              partita: uno(p.partita as unknown) as RigaPartita["partita"],
-            }));
-            const prossime = tutte.filter((p) => p.data >= oggi);
-            const passate = tutte.filter((p) => p.data < oggi).reverse();
-            if (tutte.length === 0) return <Vuoto>Nessuna partita in calendario.</Vuoto>;
-            const elenco = (righe: RigaPartita[], titolo: string) =>
-              righe.length === 0 ? null : (
-                <div>
-                  <h2 className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">{titolo}</h2>
-                  <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                    {righe.map((p) => (
-                      <li key={p.id}>
-                        <Link href={`/partite/${p.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
-                          <span className="w-14 shrink-0 text-center">
-                            <span className="block text-sm font-bold">{data(p.data).slice(0, 5)}</span>
-                            <span className="block text-xs text-slate-500">{p.ora ? p.ora.slice(0, 5) : ""}</span>
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate font-semibold">
-                              {p.partita?.in_casa ? "vs" : "@"} {p.partita?.avversario}
-                            </span>
-                            <span className="block truncate text-sm text-slate-600">
-                              {p.partita?.competizione?.nome ?? "Amichevole"}
-                            </span>
-                          </span>
-                          {p.stato === "annullata" ? <Etichetta tono="ambra">Annullata</Etichetta> : null}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            return (
-              <div className="space-y-4">
-                {elenco(prossime, "Prossime")}
-                {elenco(passate, "Giocate")}
-              </div>
-            );
-          })()}
         </section>
       ) : null}
 
