@@ -125,6 +125,7 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
       <Intestazione titolo={squadra.nome} sottotitolo={sottotitolo} indietro={{ href: "/", testo: "Squadre" }} />
 
       <SettimanaSquadra
+        societa={ctx.societa.nome}
         giorni={giorni}
         attivita={(settimana ?? []).map((a) => {
           const p = uno(a.partita as unknown) as {

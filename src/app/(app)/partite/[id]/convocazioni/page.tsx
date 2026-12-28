@@ -6,6 +6,7 @@ import { richiediSocieta } from "@/lib/contesto";
 import { data as formattaData } from "@/lib/formato";
 import { RUOLI, ordineRuolo } from "@/lib/ruoli";
 import { conProfilo, uno } from "@/lib/dati";
+import { titoloPartita } from "@/components/partita-ui";
 import { aggiungiConvocatoEsterno, salvaConvocati } from "../../../azioni";
 
 type Persona = {
@@ -48,6 +49,7 @@ export default async function Convocazioni({ params, searchParams }: PageProps<"
     )
     .eq("id", id)
     .eq("tipo", "partita")
+    .is("archiviato_il", null)
     .maybeSingle();
   if (!att) notFound();
 
@@ -152,9 +154,7 @@ export default async function Convocazioni({ params, searchParams }: PageProps<"
         a.squadra.nome.localeCompare(b.squadra.nome) || a.persona.cognome.localeCompare(b.persona.cognome),
     );
 
-  const titolo = partita.in_casa
-    ? `${squadra.nome} – ${partita.avversario}`
-    : `${partita.avversario} – ${squadra.nome}`;
+  const titolo = titoloPartita(ctx.societa.nome, partita.avversario, partita.in_casa);
   const sottotitolo = [
     formattaData(att.data) + (att.ora ? ` · ore ${String(att.ora).slice(0, 5)}` : ""),
     partita.competizione ? partita.competizione.nome : NOMI_TIPO.amichevole,

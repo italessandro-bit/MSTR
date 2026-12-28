@@ -21,6 +21,7 @@ export default async function NuovaPartita({ params }: PageProps<"/squadre/[id]/
       .select("partita (giocatori_per_parte, numero_tempi, durata_tempo_min, rientri_ammessi, max_sostituzioni)")
       .eq("squadra_id", id)
       .eq("tipo", "partita")
+    .is("archiviato_il", null)
       .order("data", { ascending: false })
       .limit(1)
       .maybeSingle(),

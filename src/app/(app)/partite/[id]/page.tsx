@@ -6,7 +6,8 @@ import { Etichetta, Intestazione } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { data as formattaData } from "@/lib/formato";
 import { uno } from "@/lib/dati";
-import { aggiornaPartita, annullaPartita } from "../../azioni";
+import { titoloPartita } from "@/components/partita-ui";
+import { aggiornaPartita, annullaPartita, eliminaPartita } from "../../azioni";
 
 const NOMI_TIPO: Record<string, string> = {
   campionato: "Campionato",
@@ -26,6 +27,7 @@ export default async function SchedaPartita({ params }: PageProps<"/partite/[id]
     )
     .eq("id", id)
     .eq("tipo", "partita")
+    .is("archiviato_il", null)
     .maybeSingle();
   if (!att) notFound();
 
@@ -51,9 +53,7 @@ export default async function SchedaPartita({ params }: PageProps<"/partite/[id]
   const convocati = count ?? 0;
 
   const annullata = att.stato === "annullata";
-  const titolo = partita.in_casa
-    ? `${squadra.nome} – ${partita.avversario}`
-    : `${partita.avversario} – ${squadra.nome}`;
+  const titolo = titoloPartita(ctx.societa.nome, partita.avversario, partita.in_casa);
   const sottotitolo = [
     formattaData(att.data) + (att.ora ? ` · ore ${String(att.ora).slice(0, 5)}` : ""),
     partita.competizione ? partita.competizione.nome : NOMI_TIPO.amichevole,
@@ -138,6 +138,27 @@ export default async function SchedaPartita({ params }: PageProps<"/partite/[id]
               variante={annullata ? "secondario" : "pericolo"}
             >
               <input type="hidden" name="annulla" value={annullata ? "no" : "si"} />
+            </ModuloAzione>
+          </div>
+        </details>
+      ) : null}
+
+      {ctx.puoGestire ? (
+        <details className="mb-4 rounded-2xl border border-red-200 bg-white">
+          <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-red-700">
+            Elimina la partita
+          </summary>
+          <div className="border-t border-red-100 p-4">
+            <ModuloAzione azione={eliminaPartita.bind(null, id)} testoInvio="Elimina definitivamente dal calendario" variante="pericolo">
+              <p className="text-sm text-slate-600">
+                La partita sparisce dal calendario e dagli elenchi, insieme a convocazioni ed eventi del Bordocampo.
+                Usalo per partite inserite per errore; per una partita rinviata o non disputata usa invece
+                &quot;Segna come annullata&quot;.
+              </p>
+              <label className="flex items-center gap-2 text-sm font-semibold">
+                <input type="checkbox" name="conferma" required className="h-5 w-5 accent-red-600" />
+                Sì, voglio eliminare questa partita
+              </label>
             </ModuloAzione>
           </div>
         </details>

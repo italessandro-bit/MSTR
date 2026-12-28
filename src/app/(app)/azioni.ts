@@ -635,3 +635,20 @@ export async function annullaAttivita(attivitaId: string, _: Esito, dati: FormDa
   aggiorna();
   return { messaggio: annulla ? "Annullato." : "Ripristinato." };
 }
+
+// Elimina una partita dal calendario: viene archiviata (non cancellata),
+// sparisce da elenchi e calendari ma resta recuperabile.
+export async function eliminaPartita(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  if (dati.get("conferma") !== "on") return { errore: "Spunta la conferma per eliminare la partita." };
+  const { data: att, error } = await ctx.supabase
+    .from("attivita")
+    .update({ archiviato_il: new Date().toISOString() })
+    .eq("id", attivitaId)
+    .eq("tipo", "partita")
+    .select("squadra_id")
+    .single();
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  redirect(`/squadre/${att.squadra_id}/partite`);
+}

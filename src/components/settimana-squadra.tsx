@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CasaTrasferta, titoloPartita } from "@/components/partita-ui";
 
 export type AttivitaSettimana = {
   id: string;
@@ -26,7 +27,9 @@ export function prossimiSetteGiorni(oggi: string): string[] {
 export function SettimanaSquadra({
   giorni,
   attivita,
+  societa,
 }: {
+  societa: string;
   giorni: string[];
   attivita: AttivitaSettimana[];
 }) {
@@ -56,7 +59,7 @@ export function SettimanaSquadra({
                 {delGiorno.length === 0 ? (
                   <p className="py-1 text-sm text-slate-400">—</p>
                 ) : (
-                  delGiorno.map((a) => <Voce key={a.id} a={a} />)
+                  delGiorno.map((a) => <Voce key={a.id} a={a} societa={societa} />)
                 )}
               </div>
             </li>
@@ -67,7 +70,7 @@ export function SettimanaSquadra({
   );
 }
 
-function Voce({ a }: { a: AttivitaSettimana }) {
+function Voce({ a, societa }: { a: AttivitaSettimana; societa: string }) {
   const partita = a.tipo === "partita";
   const href = partita ? `/partite/${a.id}` : `/allenamenti/${a.id}`;
   const annullata = a.stato === "annullata";
@@ -78,27 +81,19 @@ function Voce({ a }: { a: AttivitaSettimana }) {
         partita ? "border-slate-800 bg-slate-900 text-white" : "border-sky-200 bg-sky-50 text-sky-950"
       } ${annullata ? "opacity-50" : ""}`}
     >
-      <span
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-          partita ? "bg-emerald-500 text-slate-900" : "bg-sky-600 text-white"
-        }`}
-        aria-hidden="true"
-      >
-        {partita ? (
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="12" cy="12" r="9" />
-            <path d="m12 7.5 4 2.9-1.5 4.6h-5L8 10.4Z" strokeLinejoin="round" />
-          </svg>
-        ) : (
+      {partita ? (
+        <CasaTrasferta inCasa={a.in_casa !== false} scuro />
+      ) : (
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-600 text-white" aria-hidden="true">
           <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M10 3h4l4.5 15h-13Z" strokeLinejoin="round" />
             <path d="M3 21h18" strokeLinecap="round" />
           </svg>
-        )}
-      </span>
+        </span>
+      )}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold">
-          {partita ? `${a.in_casa === false ? "@" : "vs"} ${a.avversario ?? "Partita"}` : "Allenamento"}
+          {partita ? titoloPartita(societa, a.avversario ?? "Avversario", a.in_casa !== false) : "Allenamento"}
         </span>
         <span className={`block truncate text-xs ${partita ? "text-slate-300" : "text-sky-800"}`}>
           {[

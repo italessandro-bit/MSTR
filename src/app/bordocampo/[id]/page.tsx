@@ -18,6 +18,7 @@ export default async function PaginaBordocampo({ params }: PageProps<"/bordocamp
     )
     .eq("id", id)
     .eq("tipo", "partita")
+    .is("archiviato_il", null)
     .maybeSingle();
   if (!att) notFound();
 
