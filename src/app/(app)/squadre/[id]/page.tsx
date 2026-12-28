@@ -4,7 +4,8 @@ import { Etichetta, Intestazione, Scheda, Vuoto, classiBottone } from "@/compone
 import { richiediSocieta } from "@/lib/contesto";
 import { data, oggiIso } from "@/lib/formato";
 import { RUOLI, ordineRuolo } from "@/lib/ruoli";
-import { conProfilo } from "@/lib/dati";
+import { conProfilo, uno } from "@/lib/dati";
+import { SettimanaSquadra, prossimiSetteGiorni, type AttivitaSettimana } from "@/components/settimana-squadra";
 import { Avatar, Piedi } from "@/components/giocatore-icone";
 
 type Membro = {
@@ -45,7 +46,9 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
   const vista = VISTE.find((v) => v.id === vistaParam)?.id ?? "rosa";
   const ctx = await richiediSocieta();
 
-  const [{ data: squadra }, { data: config }, { data: righe }] = await Promise.all([
+  const oggi = oggiIso();
+  const giorni = prossimiSetteGiorni(oggi);
+  const [{ data: squadra }, { data: config }, { data: righe }, { data: settimana }] = await Promise.all([
     ctx.supabase.from("squadra").select("id, nome, stato, anno_nascita_da, anno_nascita_a").eq("id", id).maybeSingle(),
     ctx.supabase
       .from("squadra_stagione")
@@ -60,12 +63,18 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
       )
       .eq("squadra_id", id)
       .is("archiviato_il", null),
+    ctx.supabase
+      .from("attivita")
+      .select("id, tipo, data, ora, stato, luogo, partita (avversario, in_casa, competizione (nome))")
+      .eq("squadra_id", id)
+      .is("archiviato_il", null)
+      .gte("data", giorni[0])
+      .lte("data", giorni[6]),
   ]);
   if (!squadra) notFound();
 
 
 
-  const oggi = oggiIso();
   const membri = ((righe ?? []) as unknown as Membro[]).map((m) => ({ ...m, persona: conProfilo(m.persona) }));
   const attivo = (m: Membro) => m.data_inizio <= oggi && (!m.data_fine || m.data_fine >= oggi);
   const futuro = (m: Membro) => m.data_inizio > oggi;
@@ -113,6 +122,29 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
   return (
     <>
       <Intestazione titolo={squadra.nome} sottotitolo={sottotitolo} indietro={{ href: "/", testo: "Squadre" }} />
+
+      <SettimanaSquadra
+        giorni={giorni}
+        squadraId={id}
+        attivita={(settimana ?? []).map((a) => {
+          const p = uno(a.partita as unknown) as {
+            avversario: string;
+            in_casa: boolean;
+            competizione: { nome: string } | null;
+          } | null;
+          return {
+            id: a.id as string,
+            tipo: a.tipo as AttivitaSettimana["tipo"],
+            data: a.data as string,
+            ora: a.ora as string | null,
+            stato: a.stato as string,
+            luogo: a.luogo as string | null,
+            avversario: p?.avversario ?? null,
+            in_casa: p?.in_casa ?? null,
+            competizione: uno(p?.competizione as unknown as { nome: string } | null)?.nome ?? null,
+          };
+        })}
+      />
 
       <div className="mb-4 grid grid-cols-3 rounded-xl bg-slate-200/70 p-1 text-sm font-semibold">
         {VISTE.map((v) => (

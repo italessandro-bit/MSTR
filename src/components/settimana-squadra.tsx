@@ -1,0 +1,112 @@
+import Link from "next/link";
+
+export type AttivitaSettimana = {
+  id: string;
+  tipo: "partita" | "allenamento" | "evento";
+  data: string; // AAAA-MM-GG
+  ora: string | null;
+  stato: string;
+  luogo: string | null;
+  avversario?: string | null;
+  in_casa?: boolean | null;
+  competizione?: string | null;
+};
+
+const giorno = new Intl.DateTimeFormat("it-IT", { weekday: "short", timeZone: "UTC" });
+const numero = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "short", timeZone: "UTC" });
+
+// I 7 giorni a partire da oggi, in formato AAAA-MM-GG.
+export function prossimiSetteGiorni(oggi: string): string[] {
+  const base = Date.parse(`${oggi}T00:00:00Z`);
+  return Array.from({ length: 7 }, (_, i) => new Date(base + i * 86400000).toISOString().slice(0, 10));
+}
+
+// Calendario dei prossimi 7 giorni di lavoro della squadra.
+export function SettimanaSquadra({
+  giorni,
+  attivita,
+  squadraId,
+}: {
+  giorni: string[];
+  attivita: AttivitaSettimana[];
+  squadraId: string;
+}) {
+  const totale = attivita.length;
+  return (
+    <section className="mb-5">
+      <div className="mb-2 flex items-end justify-between">
+        <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Prossimi 7 giorni</h2>
+        <span className="text-xs text-slate-500">
+          {totale === 0 ? "Nessuna attività" : `${totale} ${totale === 1 ? "attività" : "attività"}`}
+        </span>
+      </div>
+      <ol className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        {giorni.map((g, i) => {
+          const delGiorno = attivita
+            .filter((a) => a.data === g)
+            .sort((a, b) => (a.ora ?? "99").localeCompare(b.ora ?? "99"));
+          const d = new Date(`${g}T00:00:00Z`);
+          const etichetta = i === 0 ? "Oggi" : i === 1 ? "Domani" : giorno.format(d);
+          return (
+            <li key={g} className={`flex gap-3 px-3 py-2.5 ${i > 0 ? "border-t border-slate-100" : ""}`}>
+              <div className={`w-14 shrink-0 ${i === 0 ? "text-emerald-700" : "text-slate-700"}`}>
+                <p className="text-sm font-bold capitalize leading-tight">{etichetta}</p>
+                <p className="text-xs text-slate-500">{numero.format(d)}</p>
+              </div>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                {delGiorno.length === 0 ? (
+                  <p className="py-1 text-sm text-slate-400">—</p>
+                ) : (
+                  delGiorno.map((a) => <Voce key={a.id} a={a} squadraId={squadraId} />)
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+function Voce({ a, squadraId }: { a: AttivitaSettimana; squadraId: string }) {
+  const partita = a.tipo === "partita";
+  const href = partita ? `/partite/${a.id}` : `/squadre/${squadraId}/allenamenti`;
+  const annullata = a.stato === "annullata";
+  return (
+    <Link
+      href={href}
+      className={`flex items-center gap-2.5 rounded-xl border px-2.5 py-2 active:scale-[0.99] ${
+        partita ? "border-slate-800 bg-slate-900 text-white" : "border-sky-200 bg-sky-50 text-sky-950"
+      } ${annullata ? "opacity-50" : ""}`}
+    >
+      <span
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+          partita ? "bg-emerald-500 text-slate-900" : "bg-sky-600 text-white"
+        }`}
+        aria-hidden="true"
+      >
+        {partita ? (
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="12" cy="12" r="9" />
+            <path d="m12 7.5 4 2.9-1.5 4.6h-5L8 10.4Z" strokeLinejoin="round" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M10 3h4l4.5 15h-13Z" strokeLinejoin="round" />
+            <path d="M3 21h18" strokeLinecap="round" />
+          </svg>
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-semibold">
+          {partita ? `${a.in_casa === false ? "@" : "vs"} ${a.avversario ?? "Partita"}` : "Allenamento"}
+        </span>
+        <span className={`block truncate text-xs ${partita ? "text-slate-300" : "text-sky-800"}`}>
+          {[a.ora?.slice(0, 5), partita ? (a.competizione ?? "Amichevole") : null, a.luogo, annullata ? "annullata" : null]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+      </span>
+    </Link>
+  );
+}
