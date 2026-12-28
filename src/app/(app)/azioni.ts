@@ -436,3 +436,202 @@ export async function aggiungiConvocatoEsterno(
   aggiorna();
   return { messaggio: "Giocatore aggiunto ai convocati." };
 }
+
+// ---------------------------------------------------------------------
+// Società: luoghi e campi
+// ---------------------------------------------------------------------
+const TIPI_LUOGO = ["centro_sportivo", "stadio", "oratorio", "palestra", "altro"] as const;
+const FONDI = ["erba_naturale", "erba_sintetica", "terra", "altro"] as const;
+
+export async function creaLuogo(_: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const nome = testo(dati.get("nome"));
+  if (!nome) return { errore: "Il nome del luogo è obbligatorio." };
+  const tipo = TIPI_LUOGO.find((t) => t === testo(dati.get("tipo"))) ?? "centro_sportivo";
+  const { data, error } = await ctx.supabase
+    .from("luogo")
+    .insert({ societa_id: ctx.societa.id, nome, tipo, indirizzo: testo(dati.get("indirizzo")) })
+    .select("id")
+    .single();
+  if (error) {
+    if (error.code === "23505") return { errore: "Esiste già un luogo con questo nome." };
+    return { errore: messaggioErrore(error) };
+  }
+  aggiorna();
+  redirect(`/societa/luoghi/${data.id}`);
+}
+
+export async function aggiornaLuogo(luogoId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const nome = testo(dati.get("nome"));
+  if (!nome) return { errore: "Il nome del luogo è obbligatorio." };
+  const tipo = TIPI_LUOGO.find((t) => t === testo(dati.get("tipo"))) ?? "centro_sportivo";
+  const { error } = await ctx.supabase
+    .from("luogo")
+    .update({ nome, tipo, indirizzo: testo(dati.get("indirizzo")), note: testo(dati.get("note")) })
+    .eq("id", luogoId);
+  if (error) {
+    if (error.code === "23505") return { errore: "Esiste già un luogo con questo nome." };
+    return { errore: messaggioErrore(error) };
+  }
+  aggiorna();
+  return { messaggio: "Luogo aggiornato." };
+}
+
+function datiCampo(dati: FormData) {
+  return {
+    nome: testo(dati.get("nome")),
+    fondo: FONDI.find((f) => f === testo(dati.get("fondo"))) ?? null,
+    formato_massimo: intero(dati.get("formato_massimo")),
+    note: testo(dati.get("note")),
+  };
+}
+
+export async function creaCampo(luogoId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const campo = datiCampo(dati);
+  if (!campo.nome) return { errore: "Il nome del campo è obbligatorio." };
+  const { error } = await ctx.supabase
+    .from("campo")
+    .insert({ societa_id: ctx.societa.id, luogo_id: luogoId, ...campo });
+  if (error) {
+    if (error.code === "23505") return { errore: "In questo luogo esiste già un campo con questo nome." };
+    return { errore: messaggioErrore(error) };
+  }
+  aggiorna();
+  return { messaggio: `Campo "${campo.nome}" aggiunto.` };
+}
+
+export async function aggiornaCampo(campoId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const campo = datiCampo(dati);
+  if (!campo.nome) return { errore: "Il nome del campo è obbligatorio." };
+  const { error } = await ctx.supabase.from("campo").update(campo).eq("id", campoId);
+  if (error) {
+    if (error.code === "23505") return { errore: "In questo luogo esiste già un campo con questo nome." };
+    return { errore: messaggioErrore(error) };
+  }
+  aggiorna();
+  return { messaggio: "Campo aggiornato." };
+}
+
+// ---------------------------------------------------------------------
+// Allenamenti
+// ---------------------------------------------------------------------
+function orari(dati: FormData): { inizio: string | null; fine: string | null; errore?: string } {
+  const inizio = testo(dati.get("ora"));
+  const fine = testo(dati.get("ora_fine"));
+  if (!inizio || !fine) return { inizio, fine, errore: "Indica l'orario di inizio e di fine." };
+  if (fine <= inizio) return { inizio, fine, errore: "L'orario di fine deve essere dopo quello di inizio." };
+  return { inizio, fine };
+}
+
+export async function creaProgramma(squadraId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const giorni = [
+    ...new Set(
+      dati
+        .getAll("giorni")
+        .map((g) => Number(g))
+        .filter((g) => Number.isInteger(g) && g >= 1 && g <= 7),
+    ),
+  ].sort();
+  if (giorni.length === 0) return { errore: "Scegli almeno un giorno della settimana." };
+  const o = orari(dati);
+  if (o.errore) return { errore: o.errore };
+  const campo = testo(dati.get("campo"));
+  if (!campo) return { errore: "Scegli il campo." };
+  const dal = testo(dati.get("dal"));
+  const al = testo(dati.get("al"));
+  if (!dal || !al) return { errore: "Indica il periodo." };
+  if (al < dal) return { errore: "La data di fine deve essere dopo quella di inizio." };
+
+  const { data: create, error } = await ctx.supabase.rpc("crea_programma_allenamenti", {
+    p_squadra: squadraId,
+    p_giorni: giorni,
+    p_ora_inizio: o.inizio,
+    p_ora_fine: o.fine,
+    p_campo: campo,
+    p_dal: dal,
+    p_al: al,
+    p_note: testo(dati.get("note")),
+  });
+  if (error) {
+    if (testo(error.message)?.includes("data_fine")) return { errore: "Il periodo può durare al massimo circa un anno." };
+    return { errore: messaggioErrore(error) };
+  }
+  aggiorna();
+  return { messaggio: `Programma creato: ${create} allenamenti in calendario.` };
+}
+
+export async function creaAllenamento(squadraId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const data = testo(dati.get("data"));
+  if (!data) return { errore: "Indica la data." };
+  const o = orari(dati);
+  if (o.errore) return { errore: o.errore };
+  const campo = testo(dati.get("campo"));
+  if (!campo) return { errore: "Scegli il campo." };
+  const { data: creato, error } = await ctx.supabase
+    .from("attivita")
+    .insert({
+      societa_id: ctx.societa.id,
+      squadra_id: squadraId,
+      tipo: "allenamento",
+      data,
+      ora: o.inizio,
+      ora_fine: o.fine,
+      campo_id: campo,
+      note: testo(dati.get("note")),
+    })
+    .select("id")
+    .single();
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  redirect(`/allenamenti/${creato.id}`);
+}
+
+export async function interrompiProgramma(programmaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const dal = testo(dati.get("dal"));
+  if (!dal) return { errore: "Indica da quando interrompere." };
+  const { data: annullate, error } = await ctx.supabase.rpc("interrompi_programma_allenamenti", {
+    p_programma: programmaId,
+    p_dal: dal,
+  });
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: `Programma interrotto: ${annullate} allenamenti annullati.` };
+}
+
+// Modifica o sposta una singola seduta (data, orario, campo, note)
+export async function aggiornaAllenamento(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const data = testo(dati.get("data"));
+  if (!data) return { errore: "Indica la data." };
+  const o = orari(dati);
+  if (o.errore) return { errore: o.errore };
+  const campo = testo(dati.get("campo"));
+  if (!campo) return { errore: "Scegli il campo." };
+  const { error } = await ctx.supabase
+    .from("attivita")
+    .update({ data, ora: o.inizio, ora_fine: o.fine, campo_id: campo, note: testo(dati.get("note")) })
+    .eq("id", attivitaId)
+    .eq("tipo", "allenamento");
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: "Allenamento aggiornato." };
+}
+
+// Annulla o ripristina una qualsiasi attività (allenamento o partita)
+export async function annullaAttivita(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const annulla = dati.get("annulla") === "si";
+  const { error } = await ctx.supabase
+    .from("attivita")
+    .update({ stato: annulla ? "annullata" : "programmata" })
+    .eq("id", attivitaId);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: annulla ? "Annullato." : "Ripristinato." };
+}

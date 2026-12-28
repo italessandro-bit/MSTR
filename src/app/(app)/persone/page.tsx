@@ -34,6 +34,7 @@ export default async function Persone({ searchParams }: PageProps<"/persone">) {
       <Intestazione
         titolo="Persone"
         sottotitolo="Anagrafica della società"
+        indietro={{ href: "/societa", testo: "Società" }}
         azione={
           ctx.puoGestire ? (
             <Link href="/persone/nuovo" className={classiBottone.primario}>

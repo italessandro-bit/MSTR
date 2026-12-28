@@ -5,6 +5,7 @@ export type AttivitaSettimana = {
   tipo: "partita" | "allenamento" | "evento";
   data: string; // AAAA-MM-GG
   ora: string | null;
+  ora_fine?: string | null;
   stato: string;
   luogo: string | null;
   avversario?: string | null;
@@ -25,11 +26,9 @@ export function prossimiSetteGiorni(oggi: string): string[] {
 export function SettimanaSquadra({
   giorni,
   attivita,
-  squadraId,
 }: {
   giorni: string[];
   attivita: AttivitaSettimana[];
-  squadraId: string;
 }) {
   const totale = attivita.length;
   return (
@@ -57,7 +56,7 @@ export function SettimanaSquadra({
                 {delGiorno.length === 0 ? (
                   <p className="py-1 text-sm text-slate-400">—</p>
                 ) : (
-                  delGiorno.map((a) => <Voce key={a.id} a={a} squadraId={squadraId} />)
+                  delGiorno.map((a) => <Voce key={a.id} a={a} />)
                 )}
               </div>
             </li>
@@ -68,9 +67,9 @@ export function SettimanaSquadra({
   );
 }
 
-function Voce({ a, squadraId }: { a: AttivitaSettimana; squadraId: string }) {
+function Voce({ a }: { a: AttivitaSettimana }) {
   const partita = a.tipo === "partita";
-  const href = partita ? `/partite/${a.id}` : `/squadre/${squadraId}/allenamenti`;
+  const href = partita ? `/partite/${a.id}` : `/allenamenti/${a.id}`;
   const annullata = a.stato === "annullata";
   return (
     <Link
@@ -102,7 +101,12 @@ function Voce({ a, squadraId }: { a: AttivitaSettimana; squadraId: string }) {
           {partita ? `${a.in_casa === false ? "@" : "vs"} ${a.avversario ?? "Partita"}` : "Allenamento"}
         </span>
         <span className={`block truncate text-xs ${partita ? "text-slate-300" : "text-sky-800"}`}>
-          {[a.ora?.slice(0, 5), partita ? (a.competizione ?? "Amichevole") : null, a.luogo, annullata ? "annullata" : null]
+          {[
+            a.ora_fine ? `${a.ora?.slice(0, 5)}–${a.ora_fine.slice(0, 5)}` : a.ora?.slice(0, 5),
+            partita ? (a.competizione ?? "Amichevole") : null,
+            a.luogo,
+            annullata ? "annullato" : null,
+          ]
             .filter(Boolean)
             .join(" · ")}
         </span>

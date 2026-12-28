@@ -5,6 +5,7 @@ import { richiediSocieta } from "@/lib/contesto";
 import { data, oggiIso } from "@/lib/formato";
 import { RUOLI, ordineRuolo } from "@/lib/ruoli";
 import { conProfilo, uno } from "@/lib/dati";
+import { nomeCampo } from "@/lib/luoghi";
 import { SettimanaSquadra, prossimiSetteGiorni, type AttivitaSettimana } from "@/components/settimana-squadra";
 import { Avatar, Piedi } from "@/components/giocatore-icone";
 
@@ -65,7 +66,7 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
       .is("archiviato_il", null),
     ctx.supabase
       .from("attivita")
-      .select("id, tipo, data, ora, stato, luogo, partita (avversario, in_casa, competizione (nome))")
+      .select("id, tipo, data, ora, ora_fine, stato, luogo, campo (nome, luogo (nome)), partita (avversario, in_casa, competizione (nome))")
       .eq("squadra_id", id)
       .is("archiviato_il", null)
       .gte("data", giorni[0])
@@ -125,7 +126,6 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
 
       <SettimanaSquadra
         giorni={giorni}
-        squadraId={id}
         attivita={(settimana ?? []).map((a) => {
           const p = uno(a.partita as unknown) as {
             avversario: string;
@@ -137,8 +137,9 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
             tipo: a.tipo as AttivitaSettimana["tipo"],
             data: a.data as string,
             ora: a.ora as string | null,
+            ora_fine: a.ora_fine as string | null,
             stato: a.stato as string,
-            luogo: a.luogo as string | null,
+            luogo: a.campo ? nomeCampo(a.campo as unknown as { nome: string; luogo: { nome: string } | null }) : (a.luogo as string | null),
             avversario: p?.avversario ?? null,
             in_casa: p?.in_casa ?? null,
             competizione: uno(p?.competizione as unknown as { nome: string } | null)?.nome ?? null,
