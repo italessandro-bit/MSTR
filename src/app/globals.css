@@ -1,5 +1,164 @@
 @import "tailwindcss";
 
-body {
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+/*
+ * Tema MSTR (docs/LINEE-GUIDA-GRAFICHE.md).
+ * Qui non c'è nessun codice colore: i valori sono calcolati in src/lib/tema.ts
+ * e arrivano come variabili --mstr-*. Questi nomi diventano classi Tailwind:
+ * bg-accento, text-testo-2, border-linea, …
+ */
+@theme inline {
+  --font-sans: var(--font-barlow), "Arial Narrow", system-ui, sans-serif;
+
+  --color-sfondo: var(--mstr-sfondo);
+  --color-testo: var(--mstr-testo);
+  --color-testo-2: var(--mstr-testo-2);
+  --color-linea: var(--mstr-linea);
+  --color-accento: var(--mstr-accento);
+  --color-accento-testo: var(--mstr-accento-testo);
+  --color-su-accento: var(--mstr-su-accento);
+  --color-testata: var(--mstr-testata);
+  --color-su-testata: var(--mstr-su-testata);
+  --color-filetto: var(--mstr-filetto);
+  --color-barra: var(--mstr-barra);
+  --color-su-barra: var(--mstr-su-barra);
+  --color-barra-attiva: var(--mstr-barra-attiva);
+  --color-tenue: var(--mstr-tenue);
+  --color-campo: var(--mstr-campo);
+  --color-linee-campo: var(--mstr-linee-campo);
+  --color-maglia: var(--mstr-maglia);
+  --color-su-maglia: var(--mstr-su-maglia);
+  --color-bordo-maglia: var(--mstr-bordo-maglia);
+  --color-segno: var(--mstr-segno);
+  --color-giallo: var(--mstr-giallo);
+  --color-rosso: var(--mstr-rosso);
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    font-weight: 600;
+    font-size: 1rem;
+    background-color: var(--mstr-sfondo);
+    color: var(--mstr-testo);
+  }
+
+  /* Contorno da tastiera sempre visibile */
+  :focus-visible {
+    outline: 3px solid var(--mstr-accento-testo);
+    outline-offset: 2px;
+  }
+}
+
+/* Titoli, punteggi, numeri di maglia: 800 corsivo maiuscolo */
+@utility titolo {
+  font-weight: 800;
+  font-style: italic;
+  text-transform: uppercase;
+  line-height: 0.95;
+  letter-spacing: 0.005em;
+}
+
+/* Testata con taglio obliquo */
+@utility taglio-testata {
+  clip-path: polygon(0 0, 100% 0, 100% 82%, 0 100%);
+}
+
+/* Giocatore in campo a forma di maglia (46 × 46 px) */
+@utility forma-maglia {
+  clip-path: polygon(22% 0, 35% 0, 50% 12%, 65% 0, 78% 0, 100% 20%, 86% 40%, 80% 34%, 80% 100%, 20% 100%, 20% 34%, 14% 40%, 0 20%);
+}
+
+/* Blocco della prossima attività: barra obliqua spessa a sinistra */
+@utility blocco-prossimo {
+  position: relative;
+  padding-left: 1.75rem;
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0.375rem;
+    width: 0.5rem;
+    background: var(--mstr-segno);
+    transform: skewX(-6deg);
+  }
+}
+
+/*
+ * Pulsanti di azione a parallelogramma.
+ * La forma è disegnata da ::before (bordo) e ::after (fondo): il pulsante stesso
+ * non è ritagliato, così il contorno da tastiera resta visibile per intero.
+ */
+@layer components {
+  .pulsante {
+    --pulsante-forma: polygon(7% 0, 100% 0, 93% 100%, 0 100%);
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 3rem;
+    padding: 0.375rem 1.75rem;
+    font-size: 22px;
+    font-weight: 800;
+    font-style: italic;
+    line-height: 1;
+    text-transform: uppercase;
+    text-align: center;
+    color: var(--pulsante-testo);
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+  .pulsante::before,
+  .pulsante::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    clip-path: var(--pulsante-forma);
+  }
+  .pulsante::before {
+    inset: 0;
+    background: var(--pulsante-bordo);
+  }
+  .pulsante::after {
+    inset: var(--pulsante-spessore, 0);
+    background: var(--pulsante-fondo);
+  }
+  .pulsante:hover::after {
+    filter: brightness(0.92);
+  }
+  .pulsante:focus-visible {
+    outline: 3px solid var(--mstr-testo);
+    outline-offset: 3px;
+  }
+  .pulsante:disabled,
+  .pulsante[aria-disabled="true"] {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .pulsante-primario {
+    --pulsante-fondo: var(--mstr-accento);
+    --pulsante-bordo: var(--mstr-accento);
+    --pulsante-testo: var(--mstr-su-accento);
+  }
+  .pulsante-forte {
+    --pulsante-fondo: var(--mstr-barra);
+    --pulsante-bordo: var(--mstr-barra);
+    --pulsante-testo: var(--mstr-su-barra);
+  }
+  .pulsante-secondario {
+    --pulsante-fondo: var(--mstr-tenue);
+    --pulsante-bordo: var(--mstr-tenue);
+    --pulsante-testo: var(--mstr-testo);
+  }
+  /* Eliminazioni: mai pieno, solo contorno e testo rosso */
+  .pulsante-pericolo {
+    --pulsante-fondo: var(--mstr-sfondo);
+    --pulsante-bordo: var(--mstr-rosso);
+    --pulsante-testo: var(--mstr-rosso);
+    --pulsante-spessore: 2px;
+  }
 }

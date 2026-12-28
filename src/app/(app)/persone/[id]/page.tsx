@@ -149,7 +149,7 @@ export default async function SchedaPersona({ params, searchParams }: PageProps<
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-1">
-                  {a.responsabile ? <Etichetta tono="verde">Responsabile</Etichetta> : null}
+                  {a.responsabile ? <Etichetta tono="accento">Responsabile</Etichetta> : null}
                 </div>
               </div>
 

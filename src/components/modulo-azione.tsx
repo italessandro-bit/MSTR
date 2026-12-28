@@ -35,12 +35,14 @@ export function ModuloAzione({
     <form onSubmit={invia} className={className}>
       {children}
       {stato?.errore ? (
-        <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p role="alert" className="border-2 border-rosso px-3 py-2 text-base text-rosso">
+          <span aria-hidden="true">✕ </span>
           {stato.errore}
         </p>
       ) : null}
       {stato?.messaggio && !inCorso ? (
-        <p role="status" className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+        <p role="status" className="bg-tenue px-3 py-2 text-base text-testo">
+          <span aria-hidden="true">✓ </span>
           {stato.messaggio}
         </p>
       ) : null}

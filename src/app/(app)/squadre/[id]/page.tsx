@@ -216,8 +216,8 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
                             ) : (
                               <span className="text-xs text-slate-500">Posizioni non indicate</span>
                             )}
-                            {futuro(m) ? <Etichetta tono="ambra">Dal {data(m.data_inizio)}</Etichetta> : null}
-                            {fuoriQuota(m) ? <Etichetta tono="ambra">Fuori quota</Etichetta> : null}
+                            {futuro(m) ? <Etichetta tono="avviso">Dal {data(m.data_inizio)}</Etichetta> : null}
+                            {fuoriQuota(m) ? <Etichetta tono="avviso">Fuori quota</Etichetta> : null}
                           </span>
                         </span>
                         <Piedi piede={m.persona.profilo_giocatore?.piede} />
@@ -257,7 +257,7 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
                       </span>
                       <span className="block truncate text-sm text-slate-600">{m.ruolo_staff?.nome}</span>
                     </span>
-                    {m.responsabile ? <Etichetta tono="verde">Responsabile</Etichetta> : null}
+                    {m.responsabile ? <Etichetta tono="accento">Responsabile</Etichetta> : null}
                     {m.natura === "secondaria" ? <Etichetta>Collaborazione</Etichetta> : null}
                   </Link>
                 </li>

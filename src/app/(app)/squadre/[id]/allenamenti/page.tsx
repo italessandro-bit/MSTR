@@ -129,7 +129,7 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
                   </span>
                   <span className="block truncate text-xs text-slate-600">{nomeCampo(s.campo)}</span>
                 </span>
-                {s.stato === "annullata" ? <Etichetta tono="ambra">Annullato</Etichetta> : null}
+                {s.stato === "annullata" ? <Etichetta tono="avviso">Annullato</Etichetta> : null}
                 {s.stato !== "annullata" && !s.programma_id ? <Etichetta>Singolo</Etichetta> : null}
               </Link>
             </li>

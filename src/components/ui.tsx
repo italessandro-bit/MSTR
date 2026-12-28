@@ -1,17 +1,24 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 
+// Componenti di base del tema MSTR (docs/LINEE-GUIDA-GRAFICHE.md).
+// Colori solo dai nomi del tema (src/app/globals.css), mai codici colore.
+
+/** Pulsanti di azione a parallelogramma. Le forme sono in globals.css (.pulsante). */
 export const classiBottone = {
-  primario:
-    "inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60",
-  secondario:
-    "inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60",
-  pericolo:
-    "inline-flex min-h-11 items-center justify-center rounded-xl border border-red-300 bg-white px-4 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60",
+  /** Azione principale, nel colore di accento. Uno solo per schermata o modulo. */
+  primario: "pulsante pulsante-primario",
+  /** Secondo pulsante forte, nel colore scuro della barra in basso. */
+  forte: "pulsante pulsante-forte",
+  secondario: "pulsante pulsante-secondario",
+  /** Eliminazioni: mai pieno, testo e contorno rossi. Chiedere sempre conferma. */
+  pericolo: "pulsante pulsante-pericolo",
 };
 
 const classiCampo =
-  "mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20";
+  "mt-1 block min-h-12 w-full rounded-none border-2 border-testo-2 bg-sfondo px-3 py-2 text-base text-testo focus:border-accento";
+
+const classiEtichettaCampo = "text-base text-testo";
 
 export function Campo({
   etichetta,
@@ -20,9 +27,9 @@ export function Campo({
 }: ComponentProps<"input"> & { etichetta: string; aiuto?: string }) {
   return (
     <label className="block">
-      <span className="text-sm font-medium text-slate-700">{etichetta}</span>
+      <span className={classiEtichettaCampo}>{etichetta}</span>
       <input className={classiCampo} {...props} />
-      {aiuto ? <span className="mt-1 block text-xs text-slate-500">{aiuto}</span> : null}
+      {aiuto ? <span className="mt-1 block text-sm text-testo-2">{aiuto}</span> : null}
     </label>
   );
 }
@@ -34,7 +41,7 @@ export function Scelta({
 }: ComponentProps<"select"> & { etichetta: string }) {
   return (
     <label className="block">
-      <span className="text-sm font-medium text-slate-700">{etichetta}</span>
+      <span className={classiEtichettaCampo}>{etichetta}</span>
       <select className={classiCampo} {...props}>
         {children}
       </select>
@@ -45,18 +52,15 @@ export function Scelta({
 export function AreaTesto({ etichetta, ...props }: ComponentProps<"textarea"> & { etichetta: string }) {
   return (
     <label className="block">
-      <span className="text-sm font-medium text-slate-700">{etichetta}</span>
+      <span className={classiEtichettaCampo}>{etichetta}</span>
       <textarea className={classiCampo} rows={3} {...props} />
     </label>
   );
 }
 
+/** Riquadro sobrio per i moduli: angoli vivi, nessuna ombra. */
 export function Scheda({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return (
-    <div className={`rounded-2xl border border-slate-200 bg-white p-4 shadow-sm ${className}`}>
-      {children}
-    </div>
-  );
+  return <div className={`border border-linea bg-sfondo p-4 ${className}`}>{children}</div>;
 }
 
 export function Intestazione({
@@ -71,16 +75,19 @@ export function Intestazione({
   azione?: ReactNode;
 }) {
   return (
-    <div className="mb-4">
+    <div className="mb-5">
       {indietro ? (
-        <Link href={indietro.href} className="text-sm font-medium text-emerald-700">
+        <Link
+          href={indietro.href}
+          className="inline-flex min-h-12 items-center text-base text-accento-testo underline-offset-4 hover:underline"
+        >
           ← {indietro.testo}
         </Link>
       ) : null}
-      <div className="mt-1 flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">{titolo}</h1>
-          {sottotitolo ? <p className="mt-0.5 text-sm text-slate-600">{sottotitolo}</p> : null}
+      <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="titolo text-[40px] break-words text-testo">{titolo}</h1>
+          {sottotitolo ? <p className="mt-1 text-base break-words text-testo-2">{sottotitolo}</p> : null}
         </div>
         {azione}
       </div>
@@ -90,21 +97,37 @@ export function Intestazione({
 
 export function Vuoto({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600">
-      {children}
-    </div>
+    <div className="border-2 border-dashed border-linea p-6 text-center text-base text-testo-2">{children}</div>
   );
 }
 
-export function Etichetta({ children, tono = "neutro" }: { children: ReactNode; tono?: "neutro" | "verde" | "ambra" }) {
+/** Etichetta breve. Il significato è sempre nella parola, mai nel solo colore. */
+export function Etichetta({
+  children,
+  tono = "neutro",
+}: {
+  children: ReactNode;
+  tono?: "neutro" | "accento" | "avviso";
+}) {
   const toni = {
-    neutro: "bg-slate-100 text-slate-700",
-    verde: "bg-emerald-100 text-emerald-800",
-    ambra: "bg-amber-100 text-amber-800",
+    neutro: "border border-linea text-testo-2",
+    accento: "border border-tenue bg-tenue text-testo",
+    avviso: "border border-testo text-testo",
   };
+  return <span className={`inline-flex items-center px-2 py-0.5 text-sm ${toni[tono]}`}>{children}</span>;
+}
+
+/** Marchio MSTR: due barre inclinate seguite da "MSTR" in 800 corsivo. Prende il colore del testo. */
+export function Marchio({ className = "" }: { className?: string }) {
   return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${toni[tono]}`}>
-      {children}
+    <span role="img" aria-label="MSTR" className={`inline-flex items-center gap-[0.3em] ${className}`}>
+      <span aria-hidden="true" className="flex gap-[0.12em]">
+        <span className="block h-[0.8em] w-[0.2em] -skew-x-[18deg] bg-current" />
+        <span className="block h-[0.8em] w-[0.2em] -skew-x-[18deg] bg-current" />
+      </span>
+      <span aria-hidden="true" className="titolo">
+        MSTR
+      </span>
     </span>
   );
 }

@@ -47,7 +47,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
         </p>
         <p className="mt-1 text-sm text-slate-600">{nomeCampo(campo)}</p>
         <div className="mt-2 flex flex-wrap gap-2">
-          {annullato ? <Etichetta tono="ambra">Annullato</Etichetta> : null}
+          {annullato ? <Etichetta tono="avviso">Annullato</Etichetta> : null}
           <Etichetta>{att.programma_id ? "Da programma ricorrente" : "Allenamento singolo"}</Etichetta>
         </div>
         {att.note ? <p className="mt-2 text-sm text-slate-700">{att.note}</p> : null}

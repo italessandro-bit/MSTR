@@ -150,9 +150,9 @@ export default async function PartiteSquadra({ params, searchParams }: PageProps
                     </span>
                   </span>
                   {ris ? <BadgeRisultato r={ris} /> : null}
-                  {p.stato === "annullata" ? <Etichetta tono="ambra">Annullata</Etichetta> : null}
-                  {p.stato === "in_corso" ? <Etichetta tono="verde">In corso</Etichetta> : null}
-                  {prossima ? <Etichetta tono="verde">Prossima</Etichetta> : null}
+                  {p.stato === "annullata" ? <Etichetta tono="avviso">Annullata</Etichetta> : null}
+                  {p.stato === "in_corso" ? <Etichetta tono="accento">In corso</Etichetta> : null}
+                  {prossima ? <Etichetta tono="accento">Prossima</Etichetta> : null}
                 </Link>
               </li>
             );

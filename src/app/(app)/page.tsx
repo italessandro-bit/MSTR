@@ -109,7 +109,7 @@ export default async function Home() {
                             "Categoria da definire"}
                         </p>
                       </div>
-                      <Etichetta tono="verde">{giocatori} giocatori</Etichetta>
+                      <Etichetta tono="accento">{giocatori} giocatori</Etichetta>
                     </div>
                     <p className="mt-2 text-sm text-slate-600">
                       Allenatore: {resp ? `${resp.nome} ${resp.cognome}` : "non indicato"}

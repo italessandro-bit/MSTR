@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node tests/stato-bordocampo.test.ts"
+    "test": "node tests/stato-bordocampo.test.ts && node tests/tema.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

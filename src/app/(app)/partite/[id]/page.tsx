@@ -71,7 +71,7 @@ export default async function SchedaPartita({ params }: PageProps<"/partite/[id]
       />
 
       <div className="mb-4 flex flex-wrap gap-2">
-        {annullata ? <Etichetta tono="ambra">Annullata</Etichetta> : null}
+        {annullata ? <Etichetta tono="avviso">Annullata</Etichetta> : null}
         <Etichetta>{partita.in_casa ? "In casa" : "In trasferta"}</Etichetta>
         <Etichetta>{partita.giocatori_per_parte} contro {partita.giocatori_per_parte}</Etichetta>
         <Etichetta>
