@@ -15,9 +15,10 @@ type RigaPartita = {
   partita: {
     avversario: string;
     in_casa: boolean;
-    competizione: { nome: string; tipo: string } | null;
+    competizione: Competizione | null;
   } | null;
 };
+type Competizione = { id: string; nome: string; tipo: string };
 
 const FILTRI = [
   { id: "tutte", testo: "Tutte" },
@@ -33,13 +34,14 @@ export default async function PartiteSquadra({ params, searchParams }: PageProps
   const sp = await searchParams;
   const filtro = FILTRI.find((f) => f.id === sp.tipo)?.id ?? "tutte";
   const giocate = sp.vista === "giocate";
+  const gironeRichiesto = typeof sp.girone === "string" ? sp.girone : null;
   const ctx = await richiediSocieta();
 
   const [{ data: squadra }, { data: righe }] = await Promise.all([
     ctx.supabase.from("squadra").select("id, nome").eq("id", id).maybeSingle(),
     ctx.supabase
       .from("attivita")
-      .select("id, data, ora, stato, note, partita (avversario, in_casa, competizione (nome, tipo))")
+      .select("id, data, ora, stato, note, partita (avversario, in_casa, competizione (id, nome, tipo))")
       .eq("squadra_id", id)
       .eq("tipo", "partita")
       .is("archiviato_il", null)
@@ -52,13 +54,25 @@ export default async function PartiteSquadra({ params, searchParams }: PageProps
   const tutte = ((righe ?? []) as unknown as RigaPartita[])
     .map((p) => {
       const partita = uno(p.partita as unknown) as RigaPartita["partita"];
-      return partita ? { ...p, partita: { ...partita, competizione: uno(partita.competizione as unknown) as { nome: string; tipo: string } | null } } : null;
+      return partita ? { ...p, partita: { ...partita, competizione: uno(partita.competizione as unknown) as Competizione | null } } : null;
     })
     .filter((p): p is RigaPartita & { partita: NonNullable<RigaPartita["partita"]> } => Boolean(p));
 
+  // Campionati della squadra (gironi), nell'ordine in cui si giocano
+  const campionati: (Competizione & { partite: number })[] = [];
+  for (const p of tutte) {
+    const c = p.partita.competizione;
+    if (c?.tipo !== "campionato") continue;
+    const gia = campionati.find((x) => x.id === c.id);
+    if (gia) gia.partite++;
+    else campionati.push({ ...c, partite: 1 });
+  }
+  const girone =
+    filtro === "campionato" && campionati.length > 1 ? campionati.find((c) => c.id === gironeRichiesto) ?? null : null;
+
   const perTipo = tutte.filter((p) => {
     const tipo = p.partita.competizione?.tipo ?? "amichevole";
-    if (filtro === "campionato") return tipo === "campionato";
+    if (filtro === "campionato") return tipo === "campionato" && (!girone || p.partita.competizione?.id === girone.id);
     if (filtro === "amichevoli") return tipo === "amichevole";
     return true;
   });
@@ -67,11 +81,14 @@ export default async function PartiteSquadra({ params, searchParams }: PageProps
   const giocateElenco = perTipo.filter(giocata).reverse();
   const elenco = giocate ? giocateElenco : daGiocare;
 
-  const link = (cambi: { tipo?: string; vista?: string }) => {
+  const link = (cambi: { tipo?: string; vista?: string; girone?: string | null }) => {
     const q = new URLSearchParams();
     const tipo = cambi.tipo ?? filtro;
     const vista = cambi.vista ?? (giocate ? "giocate" : "");
+    // il girone scelto resta finché si rimane su Campionato
+    const gironeId = cambi.girone !== undefined ? cambi.girone : cambi.tipo ? null : (girone?.id ?? null);
     if (tipo !== "tutte") q.set("tipo", tipo);
+    if (tipo === "campionato" && gironeId) q.set("girone", gironeId);
     if (vista === "giocate") q.set("vista", "giocate");
     const s = q.toString();
     return `/squadre/${id}/partite${s ? `?${s}` : ""}`;
@@ -103,6 +120,29 @@ export default async function PartiteSquadra({ params, searchParams }: PageProps
           </Link>
         ))}
       </div>
+      {/* Campionati / gironi: si aprono solo se la squadra ne gioca più di uno */}
+      {filtro === "campionato" && campionati.length > 1 ? (
+        <div className="-mx-4 mb-2 overflow-x-auto px-4">
+          <div className="flex w-max gap-2 pb-1 text-sm font-semibold">
+            <Link
+              href={link({ girone: null })}
+              className={`rounded-lg border px-3 py-1.5 ${!girone ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white text-slate-700"}`}
+            >
+              Tutti i campionati
+            </Link>
+            {campionati.map((c) => (
+              <Link
+                key={c.id}
+                href={link({ girone: c.id })}
+                className={`max-w-[16rem] truncate rounded-lg border px-3 py-1.5 ${girone?.id === c.id ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white text-slate-700"}`}
+              >
+                {c.nome}
+              </Link>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       {/* Da giocare / giocate */}
       <div className="mb-4 flex gap-2 text-sm font-semibold">
         <Link
@@ -144,8 +184,7 @@ export default async function PartiteSquadra({ params, searchParams }: PageProps
                     <span className="block truncate text-xs text-slate-600">
                       <span className="capitalize">{giorno.format(d)}</span> {giornoMese.format(d)}
                       {p.ora ? ` · ${p.ora.slice(0, 5)}` : ""}
-                      {" · "}
-                      {p.partita.competizione?.nome ?? "Amichevole"}
+                      {girone ? "" : ` · ${p.partita.competizione?.nome ?? "Amichevole"}`}
                       {giornata ? ` · G${giornata}` : ""}
                     </span>
                   </span>

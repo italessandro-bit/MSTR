@@ -4,37 +4,34 @@ export function titoloPartita(societa: string, avversario: string, inCasa: boole
   return inCasa ? `${societa} – ${avversario}` : `${avversario} – ${societa}`;
 }
 
-// Casa: icona della casa verde. Trasferta: icona del pullman arancio.
+// Casa: icona della casa verde. Trasferta: icona dell'aereo arancio. Nessuna scritta.
 export function CasaTrasferta({ inCasa, scuro = false }: { inCasa: boolean; scuro?: boolean }) {
   const etichetta = inCasa ? "In casa" : "In trasferta";
   return (
     <span
       title={etichetta}
       aria-label={etichetta}
-      className={`flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl ${
+      role="img"
+      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
         inCasa
           ? scuro
             ? "bg-emerald-500 text-slate-900"
-            : "bg-emerald-100 text-emerald-800"
+            : "bg-emerald-100 text-emerald-700"
           : scuro
             ? "bg-amber-400 text-slate-900"
-            : "bg-amber-100 text-amber-800"
+            : "bg-amber-100 text-amber-700"
       }`}
     >
       {inCasa ? (
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <path d="M3 10.5 12 3l9 7.5" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M5.5 9v11h13V9" strokeLinejoin="round" />
+        <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
         </svg>
       ) : (
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <rect x="4" y="4" width="16" height="13" rx="2.5" />
-          <path d="M4 11h16M8 4v7M16 4v7" />
-          <circle cx="8" cy="19.5" r="1.5" />
-          <circle cx="16" cy="19.5" r="1.5" />
+        <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z" />
         </svg>
       )}
-      <span className="text-[8px] font-bold uppercase leading-none">{inCasa ? "Casa" : "Fuori"}</span>
     </span>
   );
 }
