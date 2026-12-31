@@ -652,3 +652,50 @@ export async function eliminaPartita(attivitaId: string, _: Esito, dati: FormDat
   aggiorna();
   redirect(`/squadre/${att.squadra_id}/partite`);
 }
+
+// ---------------------------------------------------------------------
+// Assenze preavvisate
+// ---------------------------------------------------------------------
+const MOTIVI_VALIDI = ["malattia", "infortunio", "scuola", "famiglia", "vacanza", "altro"];
+const SEGNALAZIONI_VALIDE = ["famiglia", "giocatore", "staff", "altro"];
+
+export async function segnaAssenza(personaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const inizio = testo(dati.get("data_inizio"));
+  const fine = testo(dati.get("data_fine")) ?? inizio;
+  const motivo = testo(dati.get("motivo")) ?? "altro";
+  const segnalataDa = testo(dati.get("segnalata_da")) ?? "staff";
+  if (!inizio || !fine) return { errore: "Indica il giorno dell'assenza." };
+  if (fine < inizio) return { errore: "Il giorno di fine non può essere prima di quello di inizio." };
+  if (!MOTIVI_VALIDI.includes(motivo) || !SEGNALAZIONI_VALIDE.includes(segnalataDa))
+    return { errore: "Scegli motivo e chi l'ha segnalata." };
+
+  const { error } = await ctx.supabase.from("assenza").insert({
+    societa_id: ctx.societa.id,
+    persona_id: personaId,
+    data_inizio: inizio,
+    data_fine: fine,
+    motivo,
+    segnalata_da: segnalataDa,
+    note: testo(dati.get("note")),
+  });
+  if (error) {
+    if (error.code === "23514") return { errore: "Periodo non valido (al massimo un anno)." };
+    return { errore: messaggioErrore(error) };
+  }
+  aggiorna();
+  return { messaggio: "Assenza segnata." };
+}
+
+// Toglie un'assenza (archiviata, resta nel registro modifiche)
+export async function togliAssenza(assenzaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const { error } = await ctx.supabase
+    .from("assenza")
+    .update({ archiviato_il: new Date().toISOString() })
+    .eq("id", assenzaId);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: "Assenza tolta." };
+}

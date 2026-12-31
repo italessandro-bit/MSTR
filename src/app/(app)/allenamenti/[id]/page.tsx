@@ -5,6 +5,7 @@ import { ModuloAzione } from "@/components/modulo-azione";
 import { AreaTesto, Campo, Etichetta, Intestazione, Scheda } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { caricaCampi, nomeCampo } from "@/lib/luoghi";
+import { lunediDi } from "@/lib/assenze";
 import { aggiornaAllenamento, annullaAttivita } from "../../azioni";
 
 const dataLunga = new Intl.DateTimeFormat("it-IT", {
@@ -54,10 +55,13 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
       </Scheda>
 
       <div className="mb-5 grid grid-cols-2 gap-3">
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-4">
+        <Link
+          href={`/squadre/${squadra.id}/presenze?dal=${lunediDi(att.data as string)}`}
+          className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm active:scale-[0.99]"
+        >
           <p className="font-bold">Presenze</p>
-          <p className="text-sm text-slate-500">In arrivo</p>
-        </div>
+          <p className="text-sm text-slate-500">Assenze preavvisate ›</p>
+        </Link>
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-4">
           <p className="font-bold">Seduta</p>
           <p className="text-sm text-slate-500">In arrivo</p>
