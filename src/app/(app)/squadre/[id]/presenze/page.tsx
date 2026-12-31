@@ -227,25 +227,7 @@ export default async function Presenze({ params, searchParams }: PageProps<"/squ
               {giocatori.map((p) => (
                 rigaPersona(p)
               ))}
-              {/* Disponibili nei giorni di attività */}
-              <tr>
-                <td className="sticky left-0 z-10 border-b border-r border-t-2 border-slate-200 border-t-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-600">
-                  Disponibili
-                </td>
-                {giorni.map((g, i) => {
-                  const atts = attDelGiorno(g);
-                  const inRosa = giocatori.filter((p) => inSquadra(p, g));
-                  const disp = inRosa.filter((p) => !assenzaDel(p.id, g)).length;
-                  return (
-                    <td
-                      key={g}
-                      className={`border-b border-t-2 border-slate-200 border-t-slate-300 text-center text-xs font-bold tabular-nums ${i % 7 === 0 && i > 0 ? "border-l-2 border-l-slate-300" : ""} ${atts.length ? "bg-slate-50 text-slate-800" : "bg-slate-50 text-slate-300"}`}
-                    >
-                      {atts.length ? disp : ""}
-                    </td>
-                  );
-                })}
-              </tr>
+              {rigaConteggio("Disponibili", giocatori)}
               {mister.length > 0 ? (
                 <tr>
                   <td
@@ -259,6 +241,7 @@ export default async function Presenze({ params, searchParams }: PageProps<"/squ
               {mister.map((p) => (
                 rigaPersona(p)
               ))}
+              {mister.length > 0 ? rigaConteggio("Presenti", mister) : null}
             </tbody>
           </table>
         </div>
@@ -286,6 +269,30 @@ export default async function Presenze({ params, searchParams }: PageProps<"/squ
       ) : null}
     </>
   );
+
+  // Numero di persone in squadra e non assenti, nei giorni con attività
+  function rigaConteggio(titolo: string, gruppo: Persona[]) {
+    return (
+      <tr>
+        <td className="sticky left-0 z-10 border-b border-r border-t-2 border-slate-200 border-t-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-600">
+          {titolo}
+        </td>
+        {giorni.map((g, i) => {
+          const atts = attDelGiorno(g);
+          const inRosa = gruppo.filter((p) => inSquadra(p, g));
+          const disp = inRosa.filter((p) => !assenzaDel(p.id, g)).length;
+          return (
+            <td
+              key={g}
+              className={`border-b border-t-2 border-slate-200 border-t-slate-300 bg-slate-50 text-center text-xs font-bold tabular-nums ${i % 7 === 0 && i > 0 ? "border-l-2 border-l-slate-300" : ""} ${disp < inRosa.length ? "text-amber-700" : "text-slate-800"}`}
+            >
+              {atts.length ? disp : ""}
+            </td>
+          );
+        })}
+      </tr>
+    );
+  }
 
   function rigaPersona(p: Persona) {
     const attiva = p.id === personaScelta;

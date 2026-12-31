@@ -74,6 +74,32 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
   ]);
   if (!squadra) notFound();
 
+  // Assenze preavvisate dei prossimi 7 giorni, per contare i disponibili
+  const idPersone = [...new Set(((righe ?? []) as unknown as Membro[]).map((m) => m.persona.id))];
+  const { data: assenze } = idPersone.length
+    ? await ctx.supabase
+        .from("assenza")
+        .select("persona_id, data_inizio, data_fine")
+        .in("persona_id", idPersone)
+        .is("archiviato_il", null)
+        .lte("data_inizio", giorni[6])
+        .gte("data_fine", giorni[0])
+    : { data: [] };
+  const disponibiliIl = (g: string) => {
+    const nelGiorno = ((righe ?? []) as unknown as Membro[]).filter(
+      (m) => m.data_inizio <= g && (!m.data_fine || m.data_fine >= g),
+    );
+    const assente = (pid: string) =>
+      (assenze ?? []).some((a) => a.persona_id === pid && a.data_inizio <= g && a.data_fine >= g);
+    const conta = (tipo: Membro["tipo"]) => {
+      const persone = [...new Set(nelGiorno.filter((m) => m.tipo === tipo).map((m) => m.persona.id))];
+      return { tot: persone.length, n: persone.filter((pid) => !assente(pid)).length };
+    };
+    const r = conta("giocatore");
+    const s = conta("staff");
+    return { ragazzi: r.n, totRagazzi: r.tot, mister: s.n, totMister: s.tot };
+  };
+
 
 
   const membri = ((righe ?? []) as unknown as Membro[]).map((m) => ({ ...m, persona: conProfilo(m.persona) }));
@@ -124,6 +150,23 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
     <>
       <Intestazione titolo={squadra.nome} sottotitolo={sottotitolo} indietro={{ href: "/", testo: "Squadre" }} />
 
+      <Link
+        href={`/squadre/${id}/presenze`}
+        className="mb-5 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm active:scale-[0.99]"
+      >
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+          <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="17" rx="2" />
+            <path d="M3 9h18M8 2v4M16 2v4M8 14l2 2 4-4" />
+          </svg>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold">Presenze e assenze</span>
+          <span className="block text-xs text-slate-600">Segna chi manca e perché, giorno per giorno</span>
+        </span>
+        <span className="text-slate-400">›</span>
+      </Link>
+
       <SettimanaSquadra
         societa={ctx.societa.nome}
         giorni={giorni}
@@ -144,26 +187,10 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
             avversario: p?.avversario ?? null,
             in_casa: p?.in_casa ?? null,
             competizione: uno(p?.competizione as unknown as { nome: string } | null)?.nome ?? null,
+            disponibili: disponibiliIl(a.data as string),
           };
         })}
       />
-
-      <Link
-        href={`/squadre/${id}/presenze`}
-        className="mb-5 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm active:scale-[0.99]"
-      >
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-          <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <rect x="3" y="4" width="18" height="17" rx="2" />
-            <path d="M3 9h18M8 2v4M16 2v4M8 14l2 2 4-4" />
-          </svg>
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-bold">Presenze e assenze</span>
-          <span className="block text-xs text-slate-600">Segna chi manca e perché, giorno per giorno</span>
-        </span>
-        <span className="text-slate-400">›</span>
-      </Link>
 
       <div className="mb-4 grid grid-cols-3 rounded-xl bg-slate-200/70 p-1 text-sm font-semibold">
         {VISTE.map((v) => (

@@ -12,6 +12,8 @@ export type AttivitaSettimana = {
   avversario?: string | null;
   in_casa?: boolean | null;
   competizione?: string | null;
+  // Disponibili: rosa e staff del giorno meno le assenze preavvisate
+  disponibili?: { ragazzi: number; totRagazzi: number; mister: number; totMister: number } | null;
 };
 
 const giorno = new Intl.DateTimeFormat("it-IT", { weekday: "short", timeZone: "UTC" });
@@ -106,6 +108,31 @@ function Voce({ a, societa }: { a: AttivitaSettimana; societa: string }) {
             .join(" · ")}
         </span>
       </span>
+      {a.disponibili && !annullata ? (
+        <span className="flex shrink-0 gap-2.5 text-center" title="Disponibili (assenze preavvisate escluse)">
+          <Conteggio n={a.disponibili.ragazzi} tot={a.disponibili.totRagazzi} testo="ragazzi" scuro={partita} />
+          <Conteggio n={a.disponibili.mister} tot={a.disponibili.totMister} testo="mister" scuro={partita} />
+        </span>
+      ) : null}
     </Link>
+  );
+}
+
+function Conteggio({ n, tot, testo, scuro }: { n: number; tot: number; testo: string; scuro: boolean }) {
+  const mancano = n < tot;
+  return (
+    <span className="block leading-tight">
+      <span className="block text-base font-black tabular-nums">
+        {n}
+        <span className={`text-[11px] font-semibold ${scuro ? "text-slate-400" : "text-sky-700/70"}`}>/{tot}</span>
+      </span>
+      <span
+        className={`block text-[10px] font-semibold ${
+          mancano ? (scuro ? "text-amber-300" : "text-amber-700") : scuro ? "text-slate-300" : "text-sky-800"
+        }`}
+      >
+        {testo}
+      </span>
+    </span>
   );
 }
