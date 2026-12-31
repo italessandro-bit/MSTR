@@ -6,6 +6,7 @@ import { Etichetta, Intestazione } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { data as formattaData } from "@/lib/formato";
 import { uno } from "@/lib/dati";
+import { caricaCompetizioniSquadra } from "@/lib/competizioni";
 import { titoloPartita } from "@/components/partita-ui";
 import { aggiornaPartita, annullaPartita, eliminaPartita } from "../../azioni";
 
@@ -23,7 +24,7 @@ export default async function SchedaPartita({ params }: PageProps<"/partite/[id]
   const { data: att } = await ctx.supabase
     .from("attivita")
     .select(
-      "id, data, ora, luogo, stato, squadra (id, nome), partita (avversario, in_casa, giocatori_per_parte, numero_tempi, durata_tempo_min, rientri_ammessi, max_sostituzioni, competizione (nome, tipo))",
+      "id, data, ora, luogo, stato, squadra (id, nome), partita (avversario, in_casa, giocatori_per_parte, numero_tempi, durata_tempo_min, rientri_ammessi, max_sostituzioni, competizione_id, competizione (nome, tipo))",
     )
     .eq("id", id)
     .eq("tipo", "partita")
@@ -39,11 +40,15 @@ export default async function SchedaPartita({ params }: PageProps<"/partite/[id]
     durata_tempo_min: number;
     rientri_ammessi: boolean;
     max_sostituzioni: number | null;
+    competizione_id: string | null;
     competizione: { nome: string; tipo: string } | null;
   };
   const partita = uno(att.partita as unknown) as Partita;
   if (!partita) notFound();
   const squadra = att.squadra as unknown as { id: string; nome: string };
+  const competizioni = ctx.puoGestire
+    ? await caricaCompetizioniSquadra(ctx.supabase, squadra.id, ctx.stagione.id, att.data as string)
+    : [];
 
   const { count } = await ctx.supabase
     .from("partecipazione")
@@ -130,7 +135,7 @@ export default async function SchedaPartita({ params }: PageProps<"/partite/[id]
           </summary>
           <div className="space-y-4 border-t border-slate-200 p-4">
             <ModuloAzione azione={aggiornaPartita.bind(null, id)} testoInvio="Salva modifiche">
-              <CampiPartita valori={{ ...partita, data: att.data, ora: att.ora, luogo: att.luogo }} />
+              <CampiPartita valori={{ ...partita, data: att.data, ora: att.ora, luogo: att.luogo }} competizioni={competizioni} />
             </ModuloAzione>
             <ModuloAzione
               azione={annullaPartita.bind(null, id)}

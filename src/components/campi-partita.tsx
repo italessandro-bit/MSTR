@@ -1,3 +1,4 @@
+import { SceltaCompetizione } from "@/components/scelta-competizione";
 import { Campo, Scelta } from "@/components/ui";
 
 export type ValoriPartita = {
@@ -11,6 +12,7 @@ export type ValoriPartita = {
   durata_tempo_min?: number;
   rientri_ammessi?: boolean;
   max_sostituzioni?: number | null;
+  competizione_id?: string | null;
 };
 
 export function CampiPartita({
@@ -18,7 +20,7 @@ export function CampiPartita({
   competizioni,
 }: {
   valori?: ValoriPartita;
-  competizioni?: string[]; // presente solo nella creazione
+  competizioni?: { id: string; nome: string; tipo: string }[];
 }) {
   return (
     <>
@@ -35,28 +37,7 @@ export function CampiPartita({
         <Campo etichetta="Campo" name="luogo" defaultValue={valori.luogo ?? ""} placeholder="Facoltativo" />
       </div>
 
-      {competizioni ? (
-        <div className="grid grid-cols-2 gap-3">
-          <Scelta etichetta="Tipo" name="competizione_tipo" defaultValue="campionato">
-            <option value="campionato">Campionato</option>
-            <option value="torneo">Torneo</option>
-            <option value="coppa">Coppa</option>
-            <option value="amichevole">Amichevole</option>
-          </Scelta>
-          <Campo
-            etichetta="Competizione"
-            name="competizione"
-            list="elenco-competizioni"
-            placeholder="Es. Allievi Regionali"
-            autoComplete="off"
-          />
-          <datalist id="elenco-competizioni">
-            {competizioni.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-        </div>
-      ) : null}
+      {competizioni ? <SceltaCompetizione competizioni={competizioni} valore={valori.competizione_id ?? ""} /> : null}
 
       <fieldset className="rounded-xl border border-slate-200 p-3">
         <legend className="px-1 text-sm font-medium text-slate-700">Formato</legend>

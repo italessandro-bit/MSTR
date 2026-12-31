@@ -100,11 +100,19 @@ export default async function PartiteSquadra({ params, searchParams }: PageProps
         titolo="Partite"
         sottotitolo={`${squadra.nome} · Stagione ${ctx.stagione.nome}`}
         azione={
-          ctx.puoGestire ? (
-            <Link href={`/squadre/${id}/partite/nuova`} className={classiBottone.primario}>
-              + Partita
+          <div className="flex gap-2">
+            <Link href={`/squadre/${id}/campionati`} className={classiBottone.secondario}>
+              Campionati
             </Link>
-          ) : null
+            {ctx.puoGestire ? (
+              <Link
+                href={`/squadre/${id}/partite/nuova${girone ? `?competizione=${girone.id}` : ""}`}
+                className={classiBottone.primario}
+              >
+                + Partita
+              </Link>
+            ) : null}
+          </div>
         }
       />
 

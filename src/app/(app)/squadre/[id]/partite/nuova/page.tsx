@@ -6,15 +6,17 @@ import { richiediSocieta } from "@/lib/contesto";
 import { oggiIso } from "@/lib/formato";
 import { creaPartita } from "../../../../azioni";
 import { uno } from "@/lib/dati";
+import { caricaCompetizioniSquadra } from "@/lib/competizioni";
 
-export default async function NuovaPartita({ params }: PageProps<"/squadre/[id]/partite/nuova">) {
+export default async function NuovaPartita({ params, searchParams }: PageProps<"/squadre/[id]/partite/nuova">) {
   const { id } = await params;
   const ctx = await richiediSocieta();
   if (!ctx.puoGestire) redirect(`/squadre/${id}/partite`);
 
-  const [{ data: squadra }, { data: competizioni }, { data: ultima }] = await Promise.all([
+  const sp = await searchParams;
+  const [{ data: squadra }, competizioni, { data: ultima }] = await Promise.all([
     ctx.supabase.from("squadra").select("id, nome").eq("id", id).maybeSingle(),
-    ctx.supabase.from("competizione").select("nome").eq("stagione_id", ctx.stagione.id).order("nome"),
+    caricaCompetizioniSquadra(ctx.supabase, id, ctx.stagione.id, oggiIso()),
     // Il formato dell'ultima partita della squadra fa da proposta
     ctx.supabase
       .from("attivita")
@@ -39,8 +41,17 @@ export default async function NuovaPartita({ params }: PageProps<"/squadre/[id]/
       <Scheda>
         <ModuloAzione azione={creaPartita.bind(null, id)} testoInvio="Crea partita">
           <CampiPartita
-            valori={{ data: oggiIso(), ...formato }}
-            competizioni={(competizioni ?? []).map((c) => c.nome as string)}
+            valori={{
+              data: oggiIso(),
+              ...formato,
+              // proposta: la competizione scelta nel filtro, oppure l'unico campionato della squadra
+              competizione_id:
+                (typeof sp.competizione === "string" ? sp.competizione : null) ??
+                (competizioni.filter((c) => c.tipo === "campionato").length === 1
+                  ? competizioni.find((c) => c.tipo === "campionato")!.id
+                  : ""),
+            }}
+            competizioni={competizioni}
           />
         </ModuloAzione>
       </Scheda>

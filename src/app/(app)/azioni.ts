@@ -281,7 +281,70 @@ export async function assegnaSquadra(personaId: string, _: Esito, dati: FormData
 // ---------------------------------------------------------------------
 // Partite
 // ---------------------------------------------------------------------
-const TIPI_COMPETIZIONE = ["campionato", "torneo", "coppa", "amichevole"] as const;
+const TIPI_COMPETIZIONE = ["campionato", "torneo", "coppa"] as const;
+type Ctx = Awaited<ReturnType<typeof richiediSocieta>>;
+
+// Crea la competizione (se non esiste già con quel nome) e vi iscrive la squadra
+async function nuovaCompetizione(
+  ctx: Ctx,
+  squadraId: string,
+  nome: string,
+  tipoScelto: string | null,
+): Promise<{ id: string } | { errore: string }> {
+  const tipo = TIPI_COMPETIZIONE.find((t) => t === tipoScelto) ?? "campionato";
+  const { data: esistente } = await ctx.supabase
+    .from("competizione")
+    .select("id")
+    .eq("stagione_id", ctx.stagione.id)
+    .ilike("nome", nome.replace(/[%_\\]/g, "\\$&"))
+    .is("archiviato_il", null)
+    .maybeSingle();
+  let id = esistente?.id as string | undefined;
+  if (!id) {
+    const { data: creata, error } = await ctx.supabase
+      .from("competizione")
+      .insert({ societa_id: ctx.societa.id, stagione_id: ctx.stagione.id, nome, tipo })
+      .select("id")
+      .single();
+    if (error) return { errore: messaggioErrore(error) };
+    id = creata.id as string;
+  }
+  const errore = await iscriviSquadra(ctx, squadraId, id);
+  return errore ? { errore } : { id };
+}
+
+async function iscriviSquadra(ctx: Ctx, squadraId: string, competizioneId: string): Promise<string | null> {
+  const { data: gia } = await ctx.supabase
+    .from("iscrizione_competizione")
+    .select("id, archiviato_il")
+    .eq("competizione_id", competizioneId)
+    .eq("squadra_id", squadraId)
+    .maybeSingle();
+  if (gia && !gia.archiviato_il) return null;
+  const { error } = gia
+    ? await ctx.supabase.from("iscrizione_competizione").update({ archiviato_il: null }).eq("id", gia.id)
+    : await ctx.supabase
+        .from("iscrizione_competizione")
+        .insert({ societa_id: ctx.societa.id, competizione_id: competizioneId, squadra_id: squadraId });
+  return error ? messaggioErrore(error) : null;
+}
+
+// Competizione scelta nel modulo partita: "" = amichevole, "nuova" = da creare
+async function risolviCompetizione(
+  ctx: Ctx,
+  squadraId: string,
+  dati: FormData,
+): Promise<{ id: string | null } | { errore: string }> {
+  const scelta = testo(dati.get("competizione_id"));
+  if (!scelta) return { id: null };
+  if (scelta !== "nuova") {
+    const errore = await iscriviSquadra(ctx, squadraId, scelta);
+    return errore ? { errore } : { id: scelta };
+  }
+  const nome = testo(dati.get("competizione_nome"));
+  if (!nome) return { errore: "Scrivi il nome della nuova competizione." };
+  return nuovaCompetizione(ctx, squadraId, nome, testo(dati.get("competizione_tipo")));
+}
 
 function datiFormato(dati: FormData) {
   return {
@@ -310,8 +373,8 @@ export async function creaPartita(squadraId: string, _: Esito, dati: FormData): 
   const f = datiFormato(dati);
   const problema = controllaFormato(f);
   if (problema) return { errore: problema };
-  const tipoScelto = testo(dati.get("competizione_tipo"));
-  const tipo = TIPI_COMPETIZIONE.find((t) => t === tipoScelto) ?? "campionato";
+  const comp = await risolviCompetizione(ctx, squadraId, dati);
+  if ("errore" in comp) return { errore: comp.errore };
 
   const { data: id, error } = await ctx.supabase.rpc("crea_partita", {
     p_squadra: squadraId,
@@ -320,8 +383,8 @@ export async function creaPartita(squadraId: string, _: Esito, dati: FormData): 
     p_luogo: testo(dati.get("luogo")),
     p_avversario: avversario,
     p_in_casa: dati.get("in_casa") !== "trasferta",
-    p_competizione_nome: tipo === "amichevole" ? null : testo(dati.get("competizione")),
-    p_competizione_tipo: tipo,
+    p_competizione_nome: null,
+    p_competizione_tipo: null,
     p_giocatori_per_parte: f.giocatori,
     p_numero_tempi: f.tempi,
     p_durata_tempo_min: f.durata,
@@ -329,6 +392,10 @@ export async function creaPartita(squadraId: string, _: Esito, dati: FormData): 
     p_max_sostituzioni: f.maxCambi,
   });
   if (error) return { errore: messaggioErrore(error) };
+  if (comp.id) {
+    const { error: e2 } = await ctx.supabase.from("partita").update({ competizione_id: comp.id }).eq("attivita_id", id);
+    if (e2) return { errore: messaggioErrore(e2) };
+  }
   aggiorna();
   redirect(`/partite/${id}`);
 }
@@ -342,11 +409,15 @@ export async function aggiornaPartita(attivitaId: string, _: Esito, dati: FormDa
   const problema = controllaFormato(f);
   if (problema) return { errore: problema };
 
-  const { error: e1 } = await ctx.supabase
+  const { data: att, error: e1 } = await ctx.supabase
     .from("attivita")
     .update({ data, ora: testo(dati.get("ora")), luogo: testo(dati.get("luogo")) })
-    .eq("id", attivitaId);
+    .eq("id", attivitaId)
+    .select("squadra_id")
+    .single();
   if (e1) return { errore: messaggioErrore(e1) };
+  const comp = dati.has("competizione_id") ? await risolviCompetizione(ctx, att.squadra_id as string, dati) : null;
+  if (comp && "errore" in comp) return { errore: comp.errore };
   const { error: e2 } = await ctx.supabase
     .from("partita")
     .update({
@@ -357,6 +428,7 @@ export async function aggiornaPartita(attivitaId: string, _: Esito, dati: FormDa
       durata_tempo_min: f.durata,
       rientri_ammessi: f.rientri,
       max_sostituzioni: f.maxCambi,
+      ...(comp ? { competizione_id: comp.id } : {}),
     })
     .eq("attivita_id", attivitaId);
   if (e2) return { errore: messaggioErrore(e2) };
@@ -698,4 +770,103 @@ export async function togliAssenza(assenzaId: string, _: Esito, dati: FormData):
   if (error) return { errore: messaggioErrore(error) };
   aggiorna();
   return { messaggio: "Assenza tolta." };
+}
+
+// ---------------------------------------------------------------------
+// Campionati, tornei e coppe della squadra
+// ---------------------------------------------------------------------
+export async function creaCompetizione(squadraId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const nome = testo(dati.get("nome"));
+  if (!nome) return { errore: "Scrivi il nome." };
+  const esito = await nuovaCompetizione(ctx, squadraId, nome, testo(dati.get("tipo")));
+  if ("errore" in esito) return esito;
+  aggiorna();
+  return { messaggio: `"${nome}" aggiunto.` };
+}
+
+export async function modificaCompetizione(competizioneId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const nome = testo(dati.get("nome"));
+  const tipo = TIPI_COMPETIZIONE.find((t) => t === dati.get("tipo"));
+  if (!nome || !tipo) return { errore: "Scrivi il nome e scegli il tipo." };
+  const { error } = await ctx.supabase.from("competizione").update({ nome, tipo }).eq("id", competizioneId);
+  if (error) {
+    if (error.code === "23505") return { errore: "Esiste già una competizione con questo nome." };
+    return { errore: messaggioErrore(error) };
+  }
+  aggiorna();
+  return { messaggio: "Salvato." };
+}
+
+// Sposta in un'altra competizione le partite di questa squadra
+export async function spostaPartiteCompetizione(
+  squadraId: string,
+  competizioneId: string,
+  _: Esito,
+  dati: FormData,
+): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const destinazione = testo(dati.get("destinazione"));
+  if (!destinazione) return { errore: "Scegli dove spostare le partite." };
+  const { data: att, error: e1 } = await ctx.supabase
+    .from("attivita")
+    .select("id")
+    .eq("squadra_id", squadraId)
+    .eq("tipo", "partita");
+  if (e1) return { errore: messaggioErrore(e1) };
+  const ids = (att ?? []).map((a) => a.id as string);
+  if (destinazione !== "amichevole") {
+    const errore = await iscriviSquadra(ctx, squadraId, destinazione);
+    if (errore) return { errore };
+  }
+  const { data: spostate, error } = await ctx.supabase
+    .from("partita")
+    .update({ competizione_id: destinazione === "amichevole" ? null : destinazione })
+    .eq("competizione_id", competizioneId)
+    .in("attivita_id", ids)
+    .select("attivita_id");
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: `Spostate ${spostate?.length ?? 0} partite.` };
+}
+
+// Toglie la competizione dalla squadra; se nessun'altra squadra la usa, la elimina (archivia)
+export async function eliminaCompetizione(squadraId: string, competizioneId: string, _: Esito, dati: FormData): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const { count: partite } = await ctx.supabase
+    .from("partita")
+    .select("attivita_id, attivita!inner (squadra_id, archiviato_il)", { count: "exact", head: true })
+    .eq("competizione_id", competizioneId)
+    .eq("attivita.squadra_id", squadraId)
+    .is("attivita.archiviato_il", null);
+  if (partite) return { errore: "Ci sono ancora partite: spostale prima in un'altra competizione." };
+
+  const ora = new Date().toISOString();
+  const { error: e1 } = await ctx.supabase
+    .from("iscrizione_competizione")
+    .update({ archiviato_il: ora })
+    .eq("competizione_id", competizioneId)
+    .eq("squadra_id", squadraId);
+  if (e1) return { errore: messaggioErrore(e1) };
+
+  const [{ count: altreIscrizioni }, { count: altrePartite }] = await Promise.all([
+    ctx.supabase
+      .from("iscrizione_competizione")
+      .select("id", { count: "exact", head: true })
+      .eq("competizione_id", competizioneId)
+      .is("archiviato_il", null),
+    ctx.supabase
+      .from("partita")
+      .select("attivita_id, attivita!inner (archiviato_il)", { count: "exact", head: true })
+      .eq("competizione_id", competizioneId)
+      .is("attivita.archiviato_il", null),
+  ]);
+  if (!altreIscrizioni && !altrePartite) {
+    const { error } = await ctx.supabase.from("competizione").update({ archiviato_il: ora }).eq("id", competizioneId);
+    if (error) return { errore: messaggioErrore(error) };
+  }
+  aggiorna();
+  return { messaggio: "Eliminato." };
 }
