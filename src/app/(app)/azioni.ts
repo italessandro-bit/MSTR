@@ -104,7 +104,7 @@ export async function aggiungiAllaSquadra(
   });
   if (error) return { errore: messaggioErrore(error) };
   aggiorna();
-  redirect(`/squadre/${squadraId}${tipo === "staff" ? "?vista=staff" : ""}`);
+  redirect(`/squadre/${squadraId}/rosa${tipo === "staff" ? "?vista=staff" : ""}`);
 }
 
 // ---------------------------------------------------------------------
@@ -250,7 +250,7 @@ export async function creaGiocatore(_: Esito, dati: FormData): Promise<Esito> {
   });
   if (error) return { errore: messaggioErrore(error) };
   aggiorna();
-  redirect(`/squadre/${squadra}`);
+  redirect(`/squadre/${squadra}/rosa`);
 }
 
 // Assegna una squadra a una persona che al momento non ne ha

@@ -15,7 +15,7 @@ export default async function Aggiungi({ params, searchParams }: PageProps<"/squ
   const personaScelta = typeof sp.persona === "string" ? sp.persona : null;
 
   const ctx = await richiediSocieta();
-  if (!ctx.puoGestire) redirect(`/squadre/${id}`);
+  if (!ctx.puoGestire) redirect(`/squadre/${id}/rosa`);
 
   const { data: squadra } = await ctx.supabase.from("squadra").select("id, nome").eq("id", id).maybeSingle();
   if (!squadra) notFound();
@@ -52,7 +52,7 @@ export default async function Aggiungi({ params, searchParams }: PageProps<"/squ
   const base = `/squadre/${id}/aggiungi?tipo=${tipo}`;
   const titolo = tipo === "staff" ? "Aggiungi allo staff" : "Aggiungi giocatore";
   const azione = aggiungiAllaSquadra.bind(null, id, tipo, persona?.id ?? null);
-  const indietro = `/squadre/${id}${tipo === "staff" ? "?vista=staff" : ""}`;
+  const indietro = `/squadre/${id}/rosa${tipo === "staff" ? "?vista=staff" : ""}`;
 
   return (
     <>

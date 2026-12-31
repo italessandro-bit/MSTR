@@ -25,21 +25,27 @@ export function prossimiSetteGiorni(oggi: string): string[] {
   return Array.from({ length: 7 }, (_, i) => new Date(base + i * 86400000).toISOString().slice(0, 10));
 }
 
-// Calendario dei prossimi 7 giorni di lavoro della squadra.
+// Elenco giorno per giorno delle attività della squadra (prossimi 7 giorni,
+// oppure i giorni di un mese nel calendario).
 export function SettimanaSquadra({
   giorni,
   attivita,
   societa,
+  oggi,
+  titolo = "Prossimi 7 giorni",
 }: {
   societa: string;
   giorni: string[];
   attivita: AttivitaSettimana[];
+  oggi: string;
+  titolo?: string;
 }) {
   const totale = attivita.length;
+  const domani = new Date(Date.parse(`${oggi}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
   return (
     <section className="mb-5">
       <div className="mb-2 flex items-end justify-between">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Prossimi 7 giorni</h2>
+        <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">{titolo}</h2>
         <span className="text-xs text-slate-500">
           {totale === 0 ? "Nessuna attività" : `${totale} ${totale === 1 ? "attività" : "attività"}`}
         </span>
@@ -50,10 +56,10 @@ export function SettimanaSquadra({
             .filter((a) => a.data === g)
             .sort((a, b) => (a.ora ?? "99").localeCompare(b.ora ?? "99"));
           const d = new Date(`${g}T00:00:00Z`);
-          const etichetta = i === 0 ? "Oggi" : i === 1 ? "Domani" : giorno.format(d);
+          const etichetta = g === oggi ? "Oggi" : g === domani ? "Domani" : giorno.format(d);
           return (
-            <li key={g} className={`flex gap-3 px-3 py-2.5 ${i > 0 ? "border-t border-slate-100" : ""}`}>
-              <div className={`w-14 shrink-0 ${i === 0 ? "text-emerald-700" : "text-slate-700"}`}>
+            <li key={g} id={`g-${g}`} className={`flex scroll-mt-4 gap-3 px-3 py-2.5 ${i > 0 ? "border-t border-slate-100" : ""} ${g < oggi ? "opacity-60" : ""}`}>
+              <div className={`w-14 shrink-0 ${g === oggi ? "text-emerald-700" : "text-slate-700"}`}>
                 <p className="text-sm font-bold capitalize leading-tight">{etichetta}</p>
                 <p className="text-xs text-slate-500">{numero.format(d)}</p>
               </div>
