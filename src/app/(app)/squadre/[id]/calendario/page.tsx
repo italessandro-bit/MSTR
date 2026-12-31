@@ -46,13 +46,13 @@ export default async function Calendario({ params, searchParams }: PageProps<"/s
       <Intestazione titolo="Calendario" sottotitolo={squadra.nome} indietro={{ href: `/squadre/${id}`, testo: squadra.nome }} />
 
       <div className="mb-3 flex items-center justify-between gap-2">
-        <Link href={link(meseVicino(mese, -1))} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">
+        <Link replace href={link(meseVicino(mese, -1))} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">
           ‹
         </Link>
         <div className="text-center">
           <p className="text-base font-bold capitalize">{nomeMese.format(new Date(`${primo}T00:00:00Z`))}</p>
           {mese !== oggi.slice(0, 7) ? (
-            <Link href={link(oggi.slice(0, 7))} className="text-xs font-semibold text-emerald-700">
+            <Link replace href={link(oggi.slice(0, 7))} className="text-xs font-semibold text-emerald-700">
               Torna a oggi
             </Link>
           ) : (
@@ -61,7 +61,7 @@ export default async function Calendario({ params, searchParams }: PageProps<"/s
             </p>
           )}
         </div>
-        <Link href={link(meseVicino(mese, 1))} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">
+        <Link replace href={link(meseVicino(mese, 1))} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">
           ›
         </Link>
       </div>

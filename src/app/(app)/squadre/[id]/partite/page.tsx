@@ -113,7 +113,7 @@ export default async function PartiteSquadra({ params, searchParams }: PageProps
         {FILTRI.map((f) => (
           <Link
             key={f.id}
-            href={link({ tipo: f.id })}
+            replace href={link({ tipo: f.id })}
             className={`rounded-lg py-2 text-center ${filtro === f.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`}
           >
             {f.testo}
@@ -125,7 +125,7 @@ export default async function PartiteSquadra({ params, searchParams }: PageProps
         <div className="-mx-4 mb-2 overflow-x-auto px-4">
           <div className="flex w-max gap-2 pb-1 text-sm font-semibold">
             <Link
-              href={link({ girone: null })}
+              replace href={link({ girone: null })}
               className={`rounded-lg border px-3 py-1.5 ${!girone ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white text-slate-700"}`}
             >
               Tutti i campionati
@@ -133,7 +133,7 @@ export default async function PartiteSquadra({ params, searchParams }: PageProps
             {campionati.map((c) => (
               <Link
                 key={c.id}
-                href={link({ girone: c.id })}
+                replace href={link({ girone: c.id })}
                 className={`max-w-[16rem] truncate rounded-lg border px-3 py-1.5 ${girone?.id === c.id ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white text-slate-700"}`}
               >
                 {c.nome}
@@ -146,13 +146,13 @@ export default async function PartiteSquadra({ params, searchParams }: PageProps
       {/* Da giocare / giocate */}
       <div className="mb-4 flex gap-2 text-sm font-semibold">
         <Link
-          href={link({ vista: "" })}
+          replace href={link({ vista: "" })}
           className={`rounded-full border px-3 py-1.5 ${!giocate ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-700"}`}
         >
           Da giocare ({daGiocare.length})
         </Link>
         <Link
-          href={link({ vista: "giocate" })}
+          replace href={link({ vista: "giocate" })}
           className={`rounded-full border px-3 py-1.5 ${giocate ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-700"}`}
         >
           Giocate ({giocateElenco.length})

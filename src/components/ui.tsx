@@ -1,5 +1,5 @@
-import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
+import { Navigazione } from "@/components/navigazione";
 
 export const classiBottone = {
   primario:
@@ -72,12 +72,8 @@ export function Intestazione({
 }) {
   return (
     <div className="mb-4">
-      {indietro ? (
-        <Link href={indietro.href} className="text-sm font-medium text-emerald-700">
-          ← {indietro.testo}
-        </Link>
-      ) : null}
-      <div className="mt-1 flex items-start justify-between gap-3">
+      {indietro ? <Navigazione pagina={indietro} /> : null}
+      <div className="mt-2 flex items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">{titolo}</h1>
           {sottotitolo ? <p className="mt-0.5 text-sm text-slate-600">{sottotitolo}</p> : null}

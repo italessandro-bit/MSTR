@@ -116,7 +116,7 @@ export default async function RosaSquadra({ params, searchParams }: PageProps<"/
         {VISTE.map((v) => (
           <Link
             key={v.id}
-            href={`/squadre/${id}/rosa${v.id === "rosa" ? "" : `?vista=${v.id}`}`}
+            replace href={`/squadre/${id}/rosa${v.id === "rosa" ? "" : `?vista=${v.id}`}`}
             className={`rounded-lg py-2 text-center ${
               vista === v.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
             }`}

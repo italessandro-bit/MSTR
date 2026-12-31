@@ -160,7 +160,7 @@ export default async function Presenze({ params, searchParams }: PageProps<"/squ
 
       {/* Navigazione tra le settimane */}
       <div className="mb-3 flex items-center justify-between gap-2">
-        <Link href={link({ dal: spostaGiorni(inizio, -7) })} scroll={false} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">
+        <Link replace href={link({ dal: spostaGiorni(inizio, -7) })} scroll={false} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">
           ‹
         </Link>
         <div className="text-center">
@@ -168,14 +168,14 @@ export default async function Presenze({ params, searchParams }: PageProps<"/squ
             {meseBreve.format(new Date(`${inizio}T00:00:00Z`))} – {meseBreve.format(new Date(`${fine}T00:00:00Z`))}
           </p>
           {inizio !== lunediDi(oggi) ? (
-            <Link href={link({ dal: lunediDi(oggi) })} scroll={false} className="text-xs font-semibold text-emerald-700">
+            <Link replace href={link({ dal: lunediDi(oggi) })} scroll={false} className="text-xs font-semibold text-emerald-700">
               Torna a oggi
             </Link>
           ) : (
             <p className="text-xs text-slate-500">Questa settimana e la prossima</p>
           )}
         </div>
-        <Link href={link({ dal: spostaGiorni(inizio, 7) })} scroll={false} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">
+        <Link replace href={link({ dal: spostaGiorni(inizio, 7) })} scroll={false} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">
           ›
         </Link>
       </div>
@@ -302,7 +302,7 @@ export default async function Presenze({ params, searchParams }: PageProps<"/squ
           scope="row"
           className={`sticky left-0 z-10 max-w-40 border-b border-r border-slate-200 px-0 text-left font-normal ${attiva ? "bg-emerald-50" : "bg-white"}`}
         >
-          <Link href={link({ persona: p.id, giorno: null })} scroll={false} className="flex items-center gap-1.5 px-3 py-1.5">
+          <Link replace href={link({ persona: p.id, giorno: null })} scroll={false} className="flex items-center gap-1.5 px-3 py-1.5">
             <span className="w-5 shrink-0 text-right text-xs font-bold tabular-nums text-slate-400">
               {p.tipo === "giocatore" ? (p.maglia ?? "") : ""}
             </span>
@@ -324,7 +324,7 @@ export default async function Presenze({ params, searchParams }: PageProps<"/squ
             >
               {dentro ? (
                 <Link
-                  href={link({ persona: p.id, giorno: g })}
+                  replace href={link({ persona: p.id, giorno: g })}
                   scroll={false}
                   title={a ? `${MOTIVI[a.motivo].testo}${a.note ? ` – ${a.note}` : ""}` : undefined}
                   className={`mx-auto flex h-8 w-9 items-center justify-center rounded-md text-xs font-bold ${m ? m.classi : ""}`}
@@ -349,7 +349,7 @@ export default async function Presenze({ params, searchParams }: PageProps<"/squ
 
     return (
       <div className="fixed inset-0 z-40 flex items-end justify-center sm:items-center">
-        <Link href={chiudi} scroll={false} aria-label="Chiudi" className="absolute inset-0 bg-slate-900/40" />
+        <Link replace href={chiudi} scroll={false} aria-label="Chiudi" className="absolute inset-0 bg-slate-900/40" />
         <div
           className="relative max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-4 shadow-xl sm:rounded-3xl"
           style={{ paddingBottom: "calc(1rem + env(safe-area-inset-bottom))" }}
@@ -363,7 +363,7 @@ export default async function Presenze({ params, searchParams }: PageProps<"/squ
                 {p.tipo === "giocatore" ? (p.maglia !== null ? `Maglia ${p.maglia}` : "Giocatore") : (p.ruolo ?? "Staff")}
               </p>
             </div>
-            <Link href={chiudi} scroll={false} className="rounded-full bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-700">
+            <Link replace href={chiudi} scroll={false} className="rounded-full bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-700">
               Chiudi
             </Link>
           </div>
