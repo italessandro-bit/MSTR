@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CampiPartita } from "@/components/campi-partita";
+import { caricaCampi, nomeCampo } from "@/lib/luoghi";
+import { misureCampo } from "@/lib/seduta";
+import { leggiConfigurazione } from "@/lib/configurazioni";
 import { ModuloAzione } from "@/components/modulo-azione";
 import { Etichetta, Intestazione } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
@@ -24,7 +27,7 @@ export default async function SchedaPartita({ params }: PageProps<"/partite/[id]
   const { data: att } = await ctx.supabase
     .from("attivita")
     .select(
-      "id, data, ora, luogo, stato, squadra (id, nome), partita (avversario, in_casa, giocatori_per_parte, numero_tempi, durata_tempo_min, rientri_ammessi, max_sostituzioni, competizione_id, competizione (nome, tipo))",
+      "id, data, ora, luogo, stato, campo_id, configurazione_id, parte, squadra (id, nome), partita (avversario, in_casa, giocatori_per_parte, numero_tempi, durata_tempo_min, rientri_ammessi, max_sostituzioni, competizione_id, competizione (nome, tipo))",
     )
     .eq("id", id)
     .eq("tipo", "partita")
@@ -46,9 +49,17 @@ export default async function SchedaPartita({ params }: PageProps<"/partite/[id]
   const partita = uno(att.partita as unknown) as Partita;
   if (!partita) notFound();
   const squadra = att.squadra as unknown as { id: string; nome: string };
-  const competizioni = ctx.puoGestire
-    ? await caricaCompetizioniSquadra(ctx.supabase, squadra.id, ctx.stagione.id, att.data as string)
-    : [];
+  const [competizioni, campi] = await Promise.all([
+    ctx.puoGestire ? caricaCompetizioniSquadra(ctx.supabase, squadra.id, ctx.stagione.id, att.data as string) : Promise.resolve([]),
+    caricaCampi(ctx.supabase),
+  ]);
+  // Dove si gioca: campo, configurazione e parte
+  const campo = campi.find((c) => c.id === att.campo_id) ?? null;
+  const misure = misureCampo(campo);
+  const confRiga = campo?.configurazione_campo?.find((x) => x.id === att.configurazione_id) ?? null;
+  const conf = confRiga ? leggiConfigurazione(confRiga, misure) : null;
+  const parte = conf && att.parte !== null ? (conf.parti[att.parte as number] ?? null) : null;
+  const dove = campo ? `${nomeCampo(campo)}${parte ? ` · ${parte.nome}` : ""}` : (att.luogo as string | null);
 
   const { count } = await ctx.supabase
     .from("partecipazione")
@@ -62,7 +73,7 @@ export default async function SchedaPartita({ params }: PageProps<"/partite/[id]
   const sottotitolo = [
     formattaData(att.data) + (att.ora ? ` · ore ${String(att.ora).slice(0, 5)}` : ""),
     partita.competizione ? partita.competizione.nome : NOMI_TIPO.amichevole,
-    att.luogo,
+    dove,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -135,7 +146,19 @@ export default async function SchedaPartita({ params }: PageProps<"/partite/[id]
           </summary>
           <div className="space-y-4 border-t border-slate-200 p-4">
             <ModuloAzione azione={aggiornaPartita.bind(null, id)} testoInvio="Salva modifiche">
-              <CampiPartita valori={{ ...partita, data: att.data, ora: att.ora, luogo: att.luogo }} competizioni={competizioni} />
+              <CampiPartita
+                valori={{
+                  ...partita,
+                  data: att.data,
+                  ora: att.ora,
+                  luogo: att.luogo,
+                  campo_id: att.campo_id as string | null,
+                  configurazione_id: att.configurazione_id as string | null,
+                  parte: att.parte as number | null,
+                }}
+                competizioni={competizioni}
+                campi={campi}
+              />
             </ModuloAzione>
             <ModuloAzione
               azione={annullaPartita.bind(null, id)}

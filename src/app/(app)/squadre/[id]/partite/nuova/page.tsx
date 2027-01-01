@@ -7,6 +7,7 @@ import { oggiIso } from "@/lib/formato";
 import { creaPartita } from "../../../../azioni";
 import { uno } from "@/lib/dati";
 import { caricaCompetizioniSquadra } from "@/lib/competizioni";
+import { caricaCampi } from "@/lib/luoghi";
 
 export default async function NuovaPartita({ params, searchParams }: PageProps<"/squadre/[id]/partite/nuova">) {
   const { id } = await params;
@@ -14,7 +15,7 @@ export default async function NuovaPartita({ params, searchParams }: PageProps<"
   if (!ctx.puoGestire) redirect(`/squadre/${id}/partite`);
 
   const sp = await searchParams;
-  const [{ data: squadra }, competizioni, { data: ultima }] = await Promise.all([
+  const [{ data: squadra }, competizioni, { data: ultima }, campi] = await Promise.all([
     ctx.supabase.from("squadra").select("id, nome").eq("id", id).maybeSingle(),
     caricaCompetizioniSquadra(ctx.supabase, id, ctx.stagione.id, oggiIso()),
     // Il formato dell'ultima partita della squadra fa da proposta
@@ -27,6 +28,7 @@ export default async function NuovaPartita({ params, searchParams }: PageProps<"
       .order("data", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    caricaCampi(ctx.supabase),
   ]);
   if (!squadra) notFound();
   const formato = (uno(ultima?.partita as unknown) ?? {}) as Record<string, unknown>;
@@ -52,6 +54,7 @@ export default async function NuovaPartita({ params, searchParams }: PageProps<"
                   : ""),
             }}
             competizioni={competizioni}
+            campi={campi}
           />
         </ModuloAzione>
       </Scheda>

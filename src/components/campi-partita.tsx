@@ -1,5 +1,7 @@
 import { SceltaCompetizione } from "@/components/scelta-competizione";
-import { Campo, Scelta } from "@/components/ui";
+import { Campo } from "@/components/ui";
+import { LuogoPartita } from "@/components/luogo-partita";
+import type { CampoConLuogo } from "@/lib/luoghi";
 
 export type ValoriPartita = {
   data?: string;
@@ -13,14 +15,19 @@ export type ValoriPartita = {
   rientri_ammessi?: boolean;
   max_sostituzioni?: number | null;
   competizione_id?: string | null;
+  campo_id?: string | null;
+  configurazione_id?: string | null;
+  parte?: number | null;
 };
 
 export function CampiPartita({
   valori = {},
   competizioni,
+  campi,
 }: {
   valori?: ValoriPartita;
   competizioni?: { id: string; nome: string; tipo: string }[];
+  campi: CampoConLuogo[];
 }) {
   return (
     <>
@@ -29,29 +36,13 @@ export function CampiPartita({
         <Campo etichetta="Data" name="data" type="date" required defaultValue={valori.data ?? ""} />
         <Campo etichetta="Ora" name="ora" type="time" defaultValue={valori.ora?.slice(0, 5) ?? ""} />
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <Scelta etichetta="Si gioca" name="in_casa" defaultValue={valori.in_casa === false ? "trasferta" : "casa"}>
-          <option value="casa">In casa</option>
-          <option value="trasferta">In trasferta</option>
-        </Scelta>
-        <Campo etichetta="Campo" name="luogo" defaultValue={valori.luogo ?? ""} placeholder="Facoltativo" />
-      </div>
+      <LuogoPartita campi={campi} valori={valori} />
 
       {competizioni ? <SceltaCompetizione competizioni={competizioni} valore={valori.competizione_id ?? ""} /> : null}
 
       <fieldset className="rounded-xl border border-slate-200 p-3">
         <legend className="px-1 text-sm font-medium text-slate-700">Formato</legend>
-        <div className="grid grid-cols-3 gap-3">
-          <Campo
-            etichetta="Giocatori"
-            name="giocatori_per_parte"
-            type="number"
-            inputMode="numeric"
-            min={3}
-            max={11}
-            defaultValue={valori.giocatori_per_parte ?? 11}
-            required
-          />
+        <div className="grid grid-cols-2 gap-3">
           <Campo
             etichetta="Tempi"
             name="numero_tempi"

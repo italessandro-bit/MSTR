@@ -20,6 +20,7 @@ export type CampoConLuogo = {
   aspetto?: string | null;
   colore?: string | null;
   confini?: unknown;
+  configurazione_campo?: { id: string; nome: string; uso: string; parti: unknown; ordine: number; archiviato_il: string | null }[];
 };
 
 // "Centro Deledda – Campo 1"
@@ -36,8 +37,13 @@ type ClientSupabase = {
 
 // Tutti i campi attivi della società, con il loro luogo, in ordine.
 export async function caricaCampi(supabase: unknown): Promise<CampoConLuogo[]> {
-  const { data } = await (supabase as ClientSupabase).from("campo").select("id, nome, lunghezza_m, larghezza_m, formato_massimo, fondo, linee, aspetto, colore, confini, luogo (id, nome)").is("archiviato_il", null);
-  return ((data ?? []) as CampoConLuogo[]).sort(
+  const { data } = await (supabase as ClientSupabase).from("campo").select("id, nome, lunghezza_m, larghezza_m, formato_massimo, fondo, linee, aspetto, colore, confini, luogo (id, nome), configurazione_campo (id, nome, uso, parti, ordine, archiviato_il)").is("archiviato_il", null);
+  return ((data ?? []) as CampoConLuogo[])
+    .map((c) => ({
+      ...c,
+      configurazione_campo: (c.configurazione_campo ?? []).filter((x) => !x.archiviato_il).sort((a, b) => a.ordine - b.ordine),
+    }))
+    .sort(
     (a, b) => (a.luogo?.nome ?? "").localeCompare(b.luogo?.nome ?? "") || a.nome.localeCompare(b.nome),
   );
 }

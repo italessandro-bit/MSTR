@@ -12,6 +12,7 @@ import { caricaCatalogo } from "@/lib/catalogo-gioco";
 import { uno } from "@/lib/dati";
 import { oggiIso } from "@/lib/formato";
 import { leggiLinkMappa } from "@/lib/luoghi";
+import { leggiParti } from "@/lib/configurazioni";
 import { leggiAspetto, leggiColore, leggiFondo, leggiLinee } from "@/lib/disegno-campo";
 import { leggiPreparatori } from "@/lib/preparatore";
 import { giornoDellaData, leggiSettimana, NOMI_GIORNI, settimanaDelProgramma } from "@/lib/settimana";
@@ -384,6 +385,27 @@ function controllaFormato(f: ReturnType<typeof datiFormato>): string | null {
   return null;
 }
 
+// Dove si gioca: in casa il campo (con configurazione e parte), in
+// trasferta il testo libero
+async function doveSiGioca(ctx: Awaited<ReturnType<typeof richiediSocieta>>, dati: FormData) {
+  const inCasa = dati.get("in_casa") !== "trasferta";
+  const campo = inCasa ? testo(dati.get("campo")) : null;
+  let configurazione = campo ? testo(dati.get("configurazione")) : null;
+  let parte: number | null = null;
+  if (configurazione) {
+    const { data: c } = await ctx.supabase.from("configurazione_campo").select("campo_id, parti").eq("id", configurazione).maybeSingle();
+    const n = Number(dati.get("parte"));
+    if (!c || c.campo_id !== campo) configurazione = null;
+    else if (Number.isInteger(n) && n >= 0 && n < (Array.isArray(c.parti) ? c.parti.length : 0)) parte = n;
+  }
+  return {
+    campo_id: campo,
+    configurazione_id: configurazione,
+    parte: configurazione ? parte : null,
+    luogo: campo ? null : testo(dati.get("luogo")),
+  };
+}
+
 export async function creaPartita(squadraId: string, _: Esito, dati: FormData): Promise<Esito> {
   const ctx = await richiediSocieta();
   const data = testo(dati.get("data"));
@@ -399,7 +421,7 @@ export async function creaPartita(squadraId: string, _: Esito, dati: FormData): 
     p_squadra: squadraId,
     p_data: data,
     p_ora: testo(dati.get("ora")),
-    p_luogo: testo(dati.get("luogo")),
+    p_luogo: null,
     p_avversario: avversario,
     p_in_casa: dati.get("in_casa") !== "trasferta",
     p_competizione_nome: null,
@@ -411,6 +433,8 @@ export async function creaPartita(squadraId: string, _: Esito, dati: FormData): 
     p_max_sostituzioni: f.maxCambi,
   });
   if (error) return { errore: messaggioErrore(error) };
+  const { error: e3 } = await ctx.supabase.from("attivita").update(await doveSiGioca(ctx, dati)).eq("id", id);
+  if (e3) return { errore: messaggioErrore(e3) };
   if (comp.id) {
     const { error: e2 } = await ctx.supabase.from("partita").update({ competizione_id: comp.id }).eq("attivita_id", id);
     if (e2) return { errore: messaggioErrore(e2) };
@@ -430,7 +454,7 @@ export async function aggiornaPartita(attivitaId: string, _: Esito, dati: FormDa
 
   const { data: att, error: e1 } = await ctx.supabase
     .from("attivita")
-    .update({ data, ora: testo(dati.get("ora")), luogo: testo(dati.get("luogo")) })
+    .update({ data, ora: testo(dati.get("ora")), ...(await doveSiGioca(ctx, dati)) })
     .eq("id", attivitaId)
     .select("squadra_id")
     .single();
@@ -721,6 +745,58 @@ export async function ripristinaLuogo(luogoId: string, _: Esito, dati: FormData)
   }
   aggiorna();
   return { messaggio: "Luogo ripristinato." };
+}
+
+// ---------------------------------------------------------------------
+// Configurazioni dei campi
+// ---------------------------------------------------------------------
+async function datiConfigurazione(ctx: Awaited<ReturnType<typeof richiediSocieta>>, campoId: string, dati: FormData) {
+  const nome = testo(dati.get("nome"));
+  if (!nome) return { errore: "Dai un nome alla configurazione." };
+  const uso = dati.get("uso") === "partita" ? "partita" : "allenamento";
+  let grezze: unknown;
+  try {
+    grezze = JSON.parse(String(dati.get("parti") ?? "[]"));
+  } catch {
+    return { errore: "Dati non validi: ricarica la pagina e riprova." };
+  }
+  const parti = leggiParti(grezze, await misureDelCampo(ctx, campoId));
+  if (!parti.length) return { errore: "Disegna almeno una parte sul campo." };
+  return { valori: { nome, uso, parti: uso === "partita" ? parti : parti.map((p) => ({ ...p, formato: null })) } };
+}
+
+export async function creaConfigurazione(campoId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const d = await datiConfigurazione(ctx, campoId, dati);
+  if (d.errore) return { errore: d.errore };
+  const { error } = await ctx.supabase
+    .from("configurazione_campo")
+    .insert({ societa_id: ctx.societa.id, campo_id: campoId, ordine: Date.now() % 1000000, ...d.valori });
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: `Configurazione "${d.valori!.nome}" aggiunta.` };
+}
+
+export async function salvaConfigurazione(configurazioneId: string, campoId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const d = await datiConfigurazione(ctx, campoId, dati);
+  if (d.errore) return { errore: d.errore };
+  const { error } = await ctx.supabase.from("configurazione_campo").update(d.valori!).eq("id", configurazioneId);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: "Configurazione salvata." };
+}
+
+export async function eliminaConfigurazione(configurazioneId: string, _: Esito, dati: FormData): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const { error } = await ctx.supabase
+    .from("configurazione_campo")
+    .update({ archiviato_il: new Date().toISOString() })
+    .eq("id", configurazioneId);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: "Configurazione eliminata." };
 }
 
 // ---------------------------------------------------------------------

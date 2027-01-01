@@ -29,6 +29,7 @@ export type Misure = {
   aspetto?: Aspetto | null;
   colore?: string | null; // colore del fondo indoor (vuoto = parquet)
   confini?: Confini | null;
+  zone?: { nome: string; r: Rettangolo }[]; // parti delle configurazioni per gli allenamenti
 };
 
 // Linee e aspetto effettivi (scelti o automatici)
@@ -72,6 +73,7 @@ export function misureCampo(
     aspetto?: string | null;
     colore?: string | null;
     confini?: unknown;
+    configurazione_campo?: { nome: string; uso: string; parti: unknown; ordine?: number; archiviato_il?: string | null }[] | null;
   } | null,
 ): Misure {
   const d = misureDefault(c?.formato_massimo);
@@ -84,7 +86,29 @@ export function misureCampo(
     aspetto: leggiAspetto(c?.aspetto),
     colore: leggiColore(c?.colore),
     confini: leggiConfini(c?.confini),
+    zone: zoneConfigurazioni(c?.configurazione_campo, Number(c?.lunghezza_m) || d.lunghezza, Number(c?.larghezza_m) || d.larghezza),
   };
+}
+
+// Parti delle configurazioni "allenamento" del campo, come porzioni pronte
+function zoneConfigurazioni(
+  v: { nome: string; uso: string; parti: unknown; ordine?: number; archiviato_il?: string | null }[] | null | undefined,
+  lunghezza: number,
+  larghezza: number,
+) {
+  if (!Array.isArray(v)) return undefined;
+  const m = { lunghezza, larghezza };
+  return [...v]
+    .filter((c) => c.uso === "allenamento" && !c.archiviato_il)
+    .sort((a, b) => (a.ordine ?? 0) - (b.ordine ?? 0))
+    .flatMap((c) =>
+      (Array.isArray(c.parti) ? c.parti : []).flatMap((x: unknown) => {
+        const o = (x ?? {}) as Record<string, unknown>;
+        const r = leggiRettangolo(o.area, m);
+        return r ? [{ nome: `${c.nome} · ${typeof o.nome === "string" ? o.nome : ""}`, r }] : [];
+      }),
+    )
+    .slice(0, 24);
 }
 
 // Porzioni di campo pronte; il resto si disegna a mano
@@ -93,15 +117,19 @@ export function porzioniPronte(m: Misure): { id: string; nome: string; r: Rettan
   const W = m.larghezza;
   const grande = segnatureDelCampo(lineeDi(m), W, L).grande;
   const area = grande ? { w: Math.min(W, grande.w), h: Math.min(L / 2, grande.h) } : null;
+  const intero = { id: "intero", nome: "Intero", r: { x: 0, y: 0, w: W, h: L } };
+  const areaRigore = area ? [{ id: "area", nome: "Area di rigore", r: { x: (W - area.w) / 2, y: 0, w: area.w, h: area.h } }] : [];
+  // il campo ha le sue configurazioni: si propongono quelle
+  if (m.zone?.length) return [intero, ...m.zone.map((z, i) => ({ id: `conf${i}`, nome: z.nome, r: z.r })), ...areaRigore];
   return [
-    { id: "intero", nome: "Intero", r: { x: 0, y: 0, w: W, h: L } },
+    intero,
     { id: "meta_alta", nome: "Metà (alta)", r: { x: 0, y: 0, w: W, h: L / 2 } },
     { id: "meta_bassa", nome: "Metà (bassa)", r: { x: 0, y: L / 2, w: W, h: L / 2 } },
     { id: "meta_sx", nome: "Metà (sinistra)", r: { x: 0, y: 0, w: W / 2, h: L } },
     { id: "meta_dx", nome: "Metà (destra)", r: { x: W / 2, y: 0, w: W / 2, h: L } },
     { id: "terzo", nome: "Terzo centrale", r: { x: 0, y: L / 3, w: W, h: L / 3 } },
     { id: "quarto", nome: "Un quarto", r: { x: 0, y: 0, w: W / 2, h: L / 2 } },
-    ...(area ? [{ id: "area", nome: "Area di rigore", r: { x: (W - area.w) / 2, y: 0, w: area.w, h: area.h } }] : []),
+    ...areaRigore,
   ];
 }
 

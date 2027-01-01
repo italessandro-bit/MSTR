@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { segnatureDelCampo, type Aspetto, type TipoLinee } from "@/lib/disegno-campo";
+import { lineeAutomatiche, segnatureDelCampo, type Aspetto, type TipoLinee } from "@/lib/disegno-campo";
+import { COLORI_PARTI, type Parte } from "@/lib/configurazioni";
 import { aspettoDi, COLORI_ATTREZZO, COLORI_GIOCATORE, lineeDi, type Elemento, type Misure, type Rettangolo } from "@/lib/seduta";
 
 // Colori di ogni aspetto del fondo: bordo attorno, campo, linee
@@ -125,7 +126,7 @@ function Superficie({ aspetto, W, L, lato }: { aspetto: Aspetto; W: number; L: n
 
 // Linee del campo secondo il tipo: misure fisse (da regolamento o tipiche),
 // centrate sulle porte, non stirate sulle dimensioni del campo
-function Segnature({ tipo, W, L, linea, colore, opacita }: { tipo: TipoLinee; W: number; L: number; linea: number; colore: string; opacita: number }) {
+export function Segnature({ tipo, W, L, linea, colore, opacita }: { tipo: TipoLinee; W: number; L: number; linea: number; colore: string; opacita: number }) {
   const s = segnatureDelCampo(tipo, W, L);
   const tratto = { stroke: colore, strokeOpacity: opacita, strokeWidth: linea, fill: "none" } as const;
   const punto = (cx: number, cy: number) => <circle cx={cx} cy={cy} r={linea * 1.6} fill={colore} fillOpacity={opacita} />;
@@ -411,6 +412,64 @@ export function NostraParte({ porzione: r, misure: m, u }: { porzione: Rettangol
     <g pointerEvents="none">
       <path d={d} fill="#0f172a" fillOpacity={0.4} fillRule="evenodd" />
       <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke="#fde047" strokeWidth={u * 0.3} />
+    </g>
+  );
+}
+
+// Parti di una configurazione del campo: area colorata, numero e, per le
+// partite, le linee del campo ridotto (ruotate se è in orizzontale)
+export function PartiCampo({
+  parti,
+  u,
+  selezionata = null,
+  evidenzia = null,
+  nomi = false,
+}: {
+  parti: Parte[];
+  u: number;
+  selezionata?: number | null;
+  evidenzia?: number | null; // le altre parti restano sbiadite
+  nomi?: boolean;
+}) {
+  return (
+    <g pointerEvents="none">
+      {parti.map((p, i) => {
+        const c = COLORI_PARTI[i % COLORI_PARTI.length];
+        const spenta = evidenzia !== null && evidenzia !== i;
+        const { x, y, w, h } = p.area;
+        const oriz = p.orientamento === "orizzontale";
+        return (
+          <g key={i} opacity={spenta ? 0.35 : 1}>
+            <rect x={x} y={y} width={w} height={h} fill={c} fillOpacity={evidenzia === i ? 0.3 : 0.16} stroke={c} strokeWidth={u * (selezionata === i ? 0.35 : 0.2)} />
+            {p.formato ? (
+              <g transform={oriz ? `translate(${x + w} ${y}) rotate(90)` : `translate(${x} ${y})`}>
+                <Segnature
+                  tipo={lineeAutomatiche(p.formato)}
+                  W={oriz ? h : w}
+                  L={oriz ? w : h}
+                  linea={u * 0.12}
+                  colore={c}
+                  opacita={0.95}
+                />
+              </g>
+            ) : null}
+            {selezionata === i ? (
+              <rect x={x} y={y} width={w} height={h} fill="none" stroke="white" strokeWidth={u * 0.25} strokeDasharray={`${u} ${u * 0.6}`} />
+            ) : null}
+            <g transform={`translate(${x + w / 2} ${y + h / 2})`}>
+              <circle r={u * 1.15} fill="#0f172a" stroke={c} strokeWidth={u * 0.22} />
+              <text y={u * 0.45} textAnchor="middle" fontSize={u * 1.3} fontWeight={800} fill="white">
+                {i + 1}
+              </text>
+              {nomi ? (
+                <text y={u * 2.6} textAnchor="middle" fontSize={u * 1} fontWeight={700} fill="white" stroke="#0f172a" strokeWidth={u * 0.25} paintOrder="stroke">
+                  {p.nome}
+                </text>
+              ) : null}
+            </g>
+          </g>
+        );
+      })}
     </g>
   );
 }
