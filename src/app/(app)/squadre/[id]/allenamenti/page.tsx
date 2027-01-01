@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CampoEPorzione, Orario } from "@/components/campi-allenamento";
-import { misuraTesto, misureCampo } from "@/lib/seduta";
+import { misuraTesto, misureCampo, nomeParte } from "@/lib/seduta";
 import { EditorSettimana } from "@/components/editor-settimana";
 import { MappaOccupazioni } from "@/components/campo-metri";
 import { TIPI_PREPARATORE, testoPresenza, zoneOccupate } from "@/lib/preparatore";
@@ -61,7 +61,7 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
       .order("ora"),
     ctx.supabase
       .from("programma_allenamento")
-      .select("id, campo_id, porzione, preparatore, settimana, giorni, ora_inizio, ora_fine, data_inizio, data_fine, campo (nome, lunghezza_m, larghezza_m, formato_massimo, fondo, linee, aspetto, colore, confini, luogo (nome), configurazione_campo (nome, uso, parti, ordine, archiviato_il))")
+      .select("id, campo_id, porzione, preparatore, settimana, giorni, ora_inizio, ora_fine, data_inizio, data_fine, campo (nome, lunghezza_m, larghezza_m, formato_massimo, fondo, linee, aspetto, colore, confini, luogo (nome), configurazione_campo (id, nome, uso, parti, ordine, archiviato_il))")
       .eq("squadra_id", id)
       .is("archiviato_il", null)
       .gte("data_fine", oggi)
@@ -176,7 +176,7 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
                           </p>
                           <p className="truncate text-xs text-slate-600">
                             {nomeCampo(campo)}
-                            {g.porzione ? ` · ${misuraTesto(g.porzione)}` : " · campo intero"}
+                            {g.porzione ? ` · ${nomeParte(m, g.configurazione, g.parte) ?? misuraTesto(g.porzione)}` : " · campo intero"}
                           </p>
                           <p className="text-xs text-slate-500">
                             {TIPI_PREPARATORE.map((t) => (

@@ -20,6 +20,7 @@ import {
   misureCampo,
   orarioDopo,
   riassuntoOrganizzazione,
+  nomeParte,
 } from "@/lib/seduta";
 import {
   aggiornaAllenamento,
@@ -47,7 +48,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
     ctx.supabase
       .from("attivita")
       .select(
-        "id, data, data_programma, personalizzato, ora, ora_fine, stato, note, programma_id, campo_id, porzione, preparatore, squadra (id, nome), campo (nome, lunghezza_m, larghezza_m, formato_massimo, fondo, linee, aspetto, colore, confini, luogo (nome), configurazione_campo (nome, uso, parti, ordine, archiviato_il))",
+        "id, data, data_programma, personalizzato, ora, ora_fine, stato, note, programma_id, campo_id, porzione, configurazione_id, parte, preparatore, squadra (id, nome), campo (nome, lunghezza_m, larghezza_m, formato_massimo, fondo, linee, aspetto, colore, confini, luogo (nome), configurazione_campo (id, nome, uso, parti, ordine, archiviato_il))",
       )
       .eq("id", id)
       .eq("tipo", "allenamento")
@@ -112,7 +113,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
         </p>
         <p className="mt-1 text-sm text-slate-600">
           {nomeCampo(campo)}
-          {porzione ? ` · ${misuraTesto(porzione)}` : ""}
+          {porzione ? ` · ${nomeParte(misure, att.configurazione_id as string | null, att.parte as number | null) ?? misuraTesto(porzione)}` : ""}
         </p>
         <div className="mt-2 flex flex-wrap gap-2">
           {annullato ? <Etichetta tono="ambra">Annullato</Etichetta> : null}
@@ -145,7 +146,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
               {porzione ? (
                 <>
                   <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm border-2 border-yellow-300 align-middle" />
-                  Nostra parte: {misuraTesto(porzione)}
+                  Nostra parte: {nomeParte(misure, att.configurazione_id as string | null, att.parte as number | null) ?? ""} {misuraTesto(porzione)}
                 </>
               ) : (
                 "Usiamo tutto il campo"
@@ -321,7 +322,13 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
               </p>
               <Campo etichetta="Data" name="data" type="date" required defaultValue={att.data as string} />
               <Orario ora={att.ora as string | null} oraFine={att.ora_fine as string | null} />
-              <CampoEPorzione campi={campi} valore={att.campo_id as string | null} porzione={porzione} />
+              <CampoEPorzione
+                campi={campi}
+                valore={att.campo_id as string | null}
+                porzione={porzione}
+                configurazione={att.configurazione_id as string | null}
+                parte={att.parte as number | null}
+              />
               <AreaTesto etichetta="Note" name="note" defaultValue={(att.note as string | null) ?? ""} />
             </ModuloAzione>
           )}

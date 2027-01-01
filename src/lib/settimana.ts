@@ -9,6 +9,8 @@ export type GiornoTipo = {
   fine: string;
   campo: string;
   porzione: Rettangolo | null;
+  configurazione: string | null; // configurazione del campo da cui viene la porzione
+  parte: number | null;
   preparatori: Preparatori;
 };
 
@@ -36,6 +38,8 @@ export function leggiSettimana(v: unknown, campi: CampoMisure[]): GiornoTipo[] {
       fine: orario(o.fine) ?? "19:30",
       campo,
       porzione: leggiRettangolo(o.porzione, m),
+      configurazione: typeof o.configurazione === "string" && o.configurazione ? o.configurazione : null,
+      parte: Number.isInteger(o.parte) && (o.parte as number) >= 0 && (o.parte as number) <= 20 ? (o.parte as number) : null,
       preparatori: { ...leggiPreparatori(o.preparatori, m), manuale: undefined },
     });
   }
@@ -69,6 +73,8 @@ export function settimanaDelProgramma(p: ProgrammaGrezzo, campi: CampoMisure[]):
       fine: p.ora_fine.slice(0, 5),
       campo: p.campo_id ?? "",
       porzione: leggiRettangolo(p.porzione, m),
+      configurazione: null,
+      parte: null,
       preparatori: prep,
     };
   });

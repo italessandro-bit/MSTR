@@ -26,6 +26,7 @@ import {
   type Esercizio,
   type Organizzazione,
   type Rettangolo,
+  type Misure,
 } from "@/lib/seduta";
 
 function aggiorna() {
@@ -825,6 +826,15 @@ async function porzioneDelCampo(ctx: Awaited<ReturnType<typeof richiediSocieta>>
   return r ? arrotonda(r, m) : null;
 }
 
+// Porzione del modulo e, se viene da una configurazione del campo, quale
+async function porzioneEScelta(ctx: Awaited<ReturnType<typeof richiediSocieta>>, campo: string, dati: FormData) {
+  const porzione = await porzioneDelCampo(ctx, campo, dati);
+  const sc = porzione
+    ? sceltaValida(misureCampo((await campiConMisure(ctx)).find((c) => c.id === campo) ?? null), dati.get("configurazione"), dati.get("parte"))
+    : { configurazione_id: null, parte: null };
+  return { porzione, ...sc };
+}
+
 async function misureDelCampo(ctx: Awaited<ReturnType<typeof richiediSocieta>>, campoId: string | null) {
   if (!campoId) return misureCampo(null);
   const { data: c } = await ctx.supabase.from("campo").select("lunghezza_m, larghezza_m, formato_massimo").eq("id", campoId).maybeSingle();
@@ -832,8 +842,24 @@ async function misureDelCampo(ctx: Awaited<ReturnType<typeof richiediSocieta>>, 
 }
 
 async function campiConMisure(ctx: Awaited<ReturnType<typeof richiediSocieta>>) {
-  const { data } = await ctx.supabase.from("campo").select("id, lunghezza_m, larghezza_m, formato_massimo");
-  return (data ?? []) as { id: string; lunghezza_m: number | null; larghezza_m: number | null; formato_massimo: number | null }[];
+  const { data } = await ctx.supabase
+    .from("campo")
+    .select("id, lunghezza_m, larghezza_m, formato_massimo, configurazione_campo (id, nome, uso, parti, ordine, archiviato_il)");
+  return (data ?? []) as {
+    id: string;
+    lunghezza_m: number | null;
+    larghezza_m: number | null;
+    formato_massimo: number | null;
+    configurazione_campo: { id: string; nome: string; uso: string; parti: unknown; ordine: number; archiviato_il: string | null }[];
+  }[];
+}
+
+// Configurazione e parte valide per il campo (altrimenti niente: porzione a mano)
+function sceltaValida(m: Misure, configurazione: unknown, parte: unknown) {
+  const c = typeof configurazione === "string" ? m.configurazioni?.find((x) => x.id === configurazione) : null;
+  const n = Number(parte);
+  if (!c || parte === "" || parte === null || !Number.isInteger(n) || n < 0 || n >= c.parti.length) return { configurazione_id: null, parte: null };
+  return { configurazione_id: c.id, parte: n };
 }
 
 // Giorno della settimana tipo del programma per una data
@@ -867,12 +893,15 @@ async function settimanaDalModulo(ctx: Awaited<ReturnType<typeof richiediSocieta
   return {
     settimana: settimana.map((g) => {
       const m = misureCampo(campi.find((c) => c.id === g.campo) ?? null);
+      const sc = g.porzione ? sceltaValida(m, g.configurazione, g.parte) : { configurazione_id: null, parte: null };
       return {
         giorno: g.giorno,
         ora: g.ora,
         fine: g.fine,
         campo: g.campo,
         porzione: g.porzione ? arrotonda(g.porzione, m) : null,
+        configurazione: sc.configurazione_id,
+        parte: sc.parte,
         preparatori: { atletico: g.preparatori.atletico, portieri: g.preparatori.portieri },
       };
     }),
@@ -932,7 +961,7 @@ export async function creaAllenamento(squadraId: string, _: Esito, dati: FormDat
       ora: o.inizio,
       ora_fine: o.fine,
       campo_id: campo,
-      porzione: await porzioneDelCampo(ctx, campo, dati),
+      ...(await porzioneEScelta(ctx, campo, dati)),
       note: testo(dati.get("note")),
     })
     .select("id")
@@ -993,7 +1022,7 @@ export async function aggiornaAllenamento(attivitaId: string, _: Esito, dati: Fo
   if (o.errore) return { errore: o.errore };
   const campo = testo(dati.get("campo"));
   if (!campo) return { errore: "Scegli il campo." };
-  const porzione = await porzioneDelCampo(ctx, campo, dati);
+  const { porzione, ...sc } = await porzioneEScelta(ctx, campo, dati);
   const { data: att } = await ctx.supabase.from("attivita").select("data_programma, programma_id").eq("id", attivitaId).single();
   const previsto =
     att?.programma_id && att.data_programma ? await giornoDelProgramma(ctx, att.programma_id as string, att.data_programma as string) : null;
@@ -1013,6 +1042,7 @@ export async function aggiornaAllenamento(attivitaId: string, _: Esito, dati: Fo
       ora_fine: o.fine,
       campo_id: campo,
       porzione,
+      ...sc,
       personalizzato,
       note: testo(dati.get("note")),
     })
@@ -1038,7 +1068,16 @@ export async function ripristinaDaProgramma(attivitaId: string, _: Esito, dati: 
   if (!g) return { errore: "Questo giorno non è più nella settimana tipo del programma." };
   const { error: e2 } = await ctx.supabase
     .from("attivita")
-    .update({ data: att.data_programma, ora: g.ora, ora_fine: g.fine, campo_id: g.campo, porzione: g.porzione, personalizzato: false })
+    .update({
+      data: att.data_programma,
+      ora: g.ora,
+      ora_fine: g.fine,
+      campo_id: g.campo,
+      porzione: g.porzione,
+      configurazione_id: g.porzione ? g.configurazione : null,
+      parte: g.porzione ? g.parte : null,
+      personalizzato: false,
+    })
     .eq("id", attivitaId);
   if (e2) return { errore: messaggioErrore(e2) };
   aggiorna();

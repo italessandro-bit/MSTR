@@ -83,10 +83,21 @@ export function CampoEPorzione({
   campi,
   valore,
   porzione,
+  configurazione,
+  parte,
 }: {
   campi: CampoConLuogo[];
   valore?: string | null;
   porzione?: Rettangolo | null;
+  configurazione?: string | null;
+  parte?: number | null;
 }) {
-  return <CampoEPorzioneClient campi={campi} valore={valore ?? null} porzione={porzione ?? null} />;
+  return (
+    <CampoEPorzioneClient
+      campi={campi}
+      valore={valore ?? null}
+      porzione={porzione ?? null}
+      scelta={{ configurazione: configurazione ?? null, parte: parte ?? null }}
+    />
+  );
 }

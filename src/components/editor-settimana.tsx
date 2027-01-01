@@ -4,7 +4,7 @@ import { useState } from "react";
 import { PannelloCampo } from "@/components/editor-preparatore";
 import type { CampoConLuogo } from "@/lib/luoghi";
 import { preparatoriVuoti, TIPI_PREPARATORE, type Preparatori } from "@/lib/preparatore";
-import { misureCampo, misuraTesto } from "@/lib/seduta";
+import { misureCampo, misuraTesto, nomeParte } from "@/lib/seduta";
 import { NOMI_GIORNI, SIGLE_GIORNI, type GiornoTipo } from "@/lib/settimana";
 
 const classiInput = "mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base text-slate-900";
@@ -44,6 +44,8 @@ export function EditorSettimana({ campi, iniziale }: { campi: CampoConLuogo[]; i
           fine: "19:30",
           campo: campi.length === 1 ? campi[0].id : "",
           porzione: null,
+          configurazione: null,
+          parte: null,
           preparatori: preparatoriVuoti(),
         };
     setGiorni([...giorni, nuovo].sort((a, b) => a.giorno - b.giorno));
@@ -93,7 +95,11 @@ export function EditorSettimana({ campi, iniziale }: { campi: CampoConLuogo[]; i
                 </span>
                 <span className={`block truncate text-xs ${g.campo ? "text-slate-600" : "font-semibold text-red-700"}`}>
                   {nomeCampo(g.campo)}
-                  {g.porzione ? ` · ${misuraTesto(g.porzione)}` : g.campo ? " · campo intero" : ""}
+                  {g.porzione
+                    ? ` · ${nomeParte(misure, g.configurazione, g.parte) ?? misuraTesto(g.porzione)}`
+                    : g.campo
+                      ? " · campo intero"
+                      : ""}
                 </span>
                 <span className="mt-0.5 flex gap-1">
                   {TIPI_PREPARATORE.map((t) => (
@@ -125,6 +131,8 @@ export function EditorSettimana({ campi, iniziale }: { campi: CampoConLuogo[]; i
                       const stesseMisure = m2.larghezza === misure.larghezza && m2.lunghezza === misure.lunghezza;
                       cambia(g.giorno, {
                         campo: e.target.value,
+                        configurazione: null,
+                        parte: null,
                         ...(stesseMisure ? {} : { porzione: null, preparatori: senzaAree(g.preparatori) }),
                       });
                     }}
@@ -148,7 +156,8 @@ export function EditorSettimana({ campi, iniziale }: { campi: CampoConLuogo[]; i
                   key={g.campo}
                   misure={misure}
                   porzione={g.porzione}
-                  onPorzione={(porzione) => cambia(g.giorno, { porzione })}
+                  scelta={{ configurazione: g.configurazione, parte: g.parte }}
+                  onPorzione={(porzione, sc) => cambia(g.giorno, { porzione, configurazione: sc.configurazione, parte: sc.parte })}
                   preparatori={g.preparatori}
                   onPreparatori={(preparatori) => cambia(g.giorno, { preparatori })}
                   ora={g.ora}

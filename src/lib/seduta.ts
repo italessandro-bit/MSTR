@@ -30,6 +30,15 @@ export type Misure = {
   colore?: string | null; // colore del fondo indoor (vuoto = parquet)
   confini?: Confini | null;
   zone?: { nome: string; r: Rettangolo }[]; // parti delle configurazioni per gli allenamenti
+  configurazioni?: ConfigurazioneDelCampo[];
+};
+
+// Configurazioni salvate del campo (vedi lib/configurazioni)
+export type ConfigurazioneDelCampo = {
+  id: string;
+  nome: string;
+  uso: "allenamento" | "partita";
+  parti: { nome: string; area: Rettangolo; formato: number | null; orientamento: "verticale" | "orizzontale" }[];
 };
 
 // Linee e aspetto effettivi (scelti o automatici)
@@ -73,7 +82,7 @@ export function misureCampo(
     aspetto?: string | null;
     colore?: string | null;
     confini?: unknown;
-    configurazione_campo?: { nome: string; uso: string; parti: unknown; ordine?: number; archiviato_il?: string | null }[] | null;
+    configurazione_campo?: { id?: string; nome: string; uso: string; parti: unknown; ordine?: number; archiviato_il?: string | null }[] | null;
   } | null,
 ): Misure {
   const d = misureDefault(c?.formato_massimo);
@@ -86,29 +95,57 @@ export function misureCampo(
     aspetto: leggiAspetto(c?.aspetto),
     colore: leggiColore(c?.colore),
     confini: leggiConfini(c?.confini),
-    zone: zoneConfigurazioni(c?.configurazione_campo, Number(c?.lunghezza_m) || d.lunghezza, Number(c?.larghezza_m) || d.larghezza),
+    ...configurazioniDelCampo(c?.configurazione_campo, Number(c?.lunghezza_m) || d.lunghezza, Number(c?.larghezza_m) || d.larghezza),
   };
 }
 
-// Parti delle configurazioni "allenamento" del campo, come porzioni pronte
-function zoneConfigurazioni(
-  v: { nome: string; uso: string; parti: unknown; ordine?: number; archiviato_il?: string | null }[] | null | undefined,
+// Configurazioni del campo e, come porzioni pronte, le parti di quelle
+// per gli allenamenti
+function configurazioniDelCampo(
+  v: { id?: string; nome: string; uso: string; parti: unknown; ordine?: number; archiviato_il?: string | null }[] | null | undefined,
   lunghezza: number,
   larghezza: number,
-) {
-  if (!Array.isArray(v)) return undefined;
+): { configurazioni?: ConfigurazioneDelCampo[]; zone?: { nome: string; r: Rettangolo }[] } {
+  if (!Array.isArray(v)) return {};
   const m = { lunghezza, larghezza };
-  return [...v]
-    .filter((c) => c.uso === "allenamento" && !c.archiviato_il)
-    .sort((a, b) => (a.ordine ?? 0) - (b.ordine ?? 0))
-    .flatMap((c) =>
-      (Array.isArray(c.parti) ? c.parti : []).flatMap((x: unknown) => {
+  const configurazioni: ConfigurazioneDelCampo[] = [...v]
+    .filter((c) => !c.archiviato_il)
+    .sort((a, b) => (a.uso === b.uso ? (a.ordine ?? 0) - (b.ordine ?? 0) : a.uso === "allenamento" ? -1 : 1))
+    .map((c) => ({
+      id: c.id ?? "",
+      nome: c.nome,
+      uso: c.uso === "partita" ? ("partita" as const) : ("allenamento" as const),
+      parti: (Array.isArray(c.parti) ? c.parti : []).flatMap((x: unknown, i: number) => {
         const o = (x ?? {}) as Record<string, unknown>;
-        const r = leggiRettangolo(o.area, m);
-        return r ? [{ nome: `${c.nome} · ${typeof o.nome === "string" ? o.nome : ""}`, r }] : [];
+        const area = leggiRettangolo(o.area, m);
+        const f = Number(o.formato);
+        return area
+          ? [
+              {
+                nome: typeof o.nome === "string" && o.nome.trim() ? o.nome : `Parte ${i + 1}`,
+                area,
+                formato: Number.isInteger(f) && f >= 3 && f <= 11 ? f : null,
+                orientamento: o.orientamento === "orizzontale" ? ("orizzontale" as const) : ("verticale" as const),
+              },
+            ]
+          : [];
       }),
-    )
-    .slice(0, 24);
+    }))
+    .filter((c) => c.parti.length);
+  return {
+    configurazioni,
+    zone: configurazioni
+      .filter((c) => c.uso === "allenamento")
+      .flatMap((c) => c.parti.map((p) => ({ nome: `${c.nome} · ${p.nome}`, r: p.area })))
+      .slice(0, 24),
+  };
+}
+
+// Nome della parte scelta ("Tre terzi · Terzo alto"), se viene da una configurazione
+export function nomeParte(m: Misure, configurazione: string | null | undefined, parte: number | null | undefined): string | null {
+  const c = configurazione ? m.configurazioni?.find((x) => x.id === configurazione) : null;
+  const p = c && parte !== null && parte !== undefined ? c.parti[parte] : null;
+  return c && p ? `${c.nome} · ${p.nome}` : null;
 }
 
 // Porzioni di campo pronte; il resto si disegna a mano

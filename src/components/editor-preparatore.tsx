@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState, type PointerEvent as EventoPuntatore, type ReactNode } from "react";
-import { CampoMetri, NostraParte, ZoneOccupate, unitaVista } from "@/components/campo-metri";
+import { CampoMetri, NostraParte, PartiCampo, ZoneOccupate, unitaVista } from "@/components/campo-metri";
+import { NESSUNA_SCELTA, parteSotto, SceltaParteCampo, statoScelta, type SceltaParte } from "@/components/scelta-parte";
 import {
   MAX_ZONE,
   PRESENZE,
@@ -14,7 +15,7 @@ import {
   type TipoPreparatore,
   type ZonaPreparatore,
 } from "@/lib/preparatore";
-import { arrotonda, minutiTra, misuraTesto, orarioDopo, porzioniPronte, type Misure, type Rettangolo } from "@/lib/seduta";
+import { arrotonda, minutiTra, misuraTesto, orarioDopo, type Misure, type Rettangolo } from "@/lib/seduta";
 
 type Modo = "parte" | TipoPreparatore;
 
@@ -24,6 +25,7 @@ type Modo = "parte" | TipoPreparatore;
 export function PannelloCampo({
   misure: m,
   porzione,
+  scelta = NESSUNA_SCELTA,
   onPorzione,
   preparatori,
   onPreparatori,
@@ -32,7 +34,8 @@ export function PannelloCampo({
 }: {
   misure: Misure;
   porzione: Rettangolo | null;
-  onPorzione?: (r: Rettangolo | null) => void; // assente = parte non modificabile qui
+  scelta?: SceltaParte; // configurazione del campo e parte, se la porzione viene da lì
+  onPorzione?: (r: Rettangolo | null, scelta: SceltaParte) => void; // assente = parte non modificabile qui
   preparatori: Preparatori;
   onPreparatori: (p: Preparatori) => void;
   ora: string;
@@ -49,6 +52,8 @@ export function PannelloCampo({
   // Zone messe da parte quando il preparatore passa a "no": tornano se si rimette "sì"
   const messeDaParte = useRef<Partial<Record<TipoPreparatore, ZonaPreparatore[]>>>({});
 
+  const [manuale, setManuale] = useState(false);
+  const { conf } = statoScelta(m, porzione, scelta, manuale);
   const durata = Math.max(0, minutiTra(ora, fine) ?? 0);
   const intero = { x: 0, y: 0, w: m.larghezza, h: m.lunghezza };
   const nostra = porzione ?? intero;
@@ -101,9 +106,17 @@ export function PannelloCampo({
     // Chi interessa solo nella nostra parte si disegna dentro la nostra parte
     const limite = modo !== "parte" && TIPI_PREPARATORE.find((t) => t.id === modo)?.soloNostraParte ? nostra : intero;
     const b = bozza ? intersezione(bozza, limite) : null;
-    if (b && b.w >= 2 && b.h >= 2) {
+    if (modo === "parte" && conf && bozza && (bozza.w < 2 || bozza.h < 2)) {
+      // tocco sul campo: si sceglie la parte della configurazione
+      const i = parteSotto(conf, bozza);
+      if (i !== null) onPorzione?.(arrotonda(conf.parti[i].area, m), { configurazione: conf.id, parte: i });
+    } else if (b && b.w >= 2 && b.h >= 2) {
       const r = arrotonda(b, m);
-      if (modo === "parte") onPorzione?.(r);
+      if (modo === "parte") {
+        // disegnata a mano
+        setManuale(true);
+        onPorzione?.(r, NESSUNA_SCELTA);
+      }
       else {
         const zone = preparatori[modo].zone;
         const i = Math.min(sel[modo], zone.length);
@@ -216,6 +229,7 @@ export function PannelloCampo({
               }}
             >
               {porzione && !(bozza && modo === "parte") ? <NostraParte porzione={porzione} misure={m} u={u} /> : null}
+              {conf && modo === "parte" && !bozza ? <PartiCampo parti={conf.parti} u={u} evidenzia={scelta.parte} /> : null}
               {presenti.map((t) => {
                 const scelta = preparatori[t.id].zone[sel[t.id]]?.area;
                 return (
@@ -257,20 +271,19 @@ export function PannelloCampo({
               "Usiamo tutto il campo"
             )}
             {" · "}
-            {modo === "parte" ? "trascina per cambiarla" : `trascina per segnare dove lavora il preparatore ${tipoModo?.breve.toLowerCase()}`}
+            {modo === "parte" ? (conf ? "tocca una parte per sceglierla, trascina per disegnarla a mano" : "trascina per disegnarla") : `trascina per segnare dove lavora il preparatore ${tipoModo?.breve.toLowerCase()}`}
           </p>
 
           {modo === "parte" ? (
-            <div className="mt-2 flex flex-wrap justify-center gap-1">
-              {porzioniPronte(m).map((p) => {
-                const r = arrotonda(p.r, m);
-                const attivo = p.id === "intero" ? !porzione : Boolean(porzione && stesso(porzione, r));
-                return (
-                  <Chip key={p.id} attivo={attivo} onClick={() => onPorzione?.(p.id === "intero" ? null : r)}>
-                    {p.nome}
-                  </Chip>
-                );
-              })}
+            <div className="mt-2">
+              <SceltaParteCampo
+                misure={m}
+                porzione={porzione}
+                scelta={scelta}
+                manuale={manuale}
+                onManuale={setManuale}
+                onCambia={(r, sc) => onPorzione?.(r, sc)}
+              />
             </div>
           ) : (
             <ZonePreparatore
