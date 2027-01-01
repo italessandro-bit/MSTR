@@ -192,6 +192,7 @@ export function PannelloCampo({
 
           <div className="mx-auto w-full max-w-[15rem]">
             <CampoMetri
+          mostraConfini
               misure={m}
               svgRef={svg}
               className="w-full rounded-xl"

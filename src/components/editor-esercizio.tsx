@@ -248,6 +248,7 @@ export function EditorEsercizio({
 
       <div className="mx-auto w-full max-w-md">
         <CampoMetri
+          mostraConfini
           misure={m}
           vista={vista}
           svgRef={svg}
@@ -527,6 +528,7 @@ export function EditorPorzione({ misure: m, iniziale }: { misure: { lunghezza: n
         })}
       </div>
       <CampoMetri
+          mostraConfini
         misure={m}
         svgRef={svg}
         className="mx-auto w-full max-w-xs rounded-2xl"

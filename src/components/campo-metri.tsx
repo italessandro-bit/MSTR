@@ -1,14 +1,25 @@
 import type { ReactNode } from "react";
 import { COLORI_ATTREZZO, COLORI_GIOCATORE, type Elemento, type Misure, type Rettangolo } from "@/lib/seduta";
 
+// Aspetto del campo in base al fondo: erba naturale (strisce del taglio),
+// erba sintetica (verde uniforme e granulato), terra (marrone, righe di gesso)
+const ASPETTO = {
+  erba_naturale: { fuori: "#065f46", campo: "#15803d", linee: 0.8 },
+  erba_sintetica: { fuori: "#14532d", campo: "#22a352", linee: 0.95 },
+  terra: { fuori: "#57391f", campo: "#a87443", linee: 0.7 },
+  altro: { fuori: "#374151", campo: "#4b6b55", linee: 0.75 },
+} as const;
+
 // Campo in metri, in SVG: segnature vere (aree, cerchio, dischetti) in scala.
 // "vista" è la parte di campo mostrata (per disegnare in una porzione).
+// mostraConfini: scrive attorno al campo cosa confina con ogni lato.
 export function CampoMetri({
   misure,
   vista,
   children,
   className = "",
   svgRef,
+  mostraConfini = false,
   ...eventi
 }: {
   misure: Misure;
@@ -16,42 +27,102 @@ export function CampoMetri({
   children?: ReactNode;
   className?: string;
   svgRef?: React.Ref<SVGSVGElement>;
+  mostraConfini?: boolean;
 } & Omit<React.SVGProps<SVGSVGElement>, "ref" | "children" | "className">) {
   const { lunghezza: L, larghezza: W } = misure;
   const v = vista ?? { x: 0, y: 0, w: W, h: L };
-  const bordo = Math.max(v.w, v.h) * 0.04;
+  const intero = v.x <= 0 && v.y <= 0 && v.w >= W && v.h >= L;
+  const confini = mostraConfini && intero ? misure.confini : null;
+  const lato = Math.max(v.w, v.h);
+  const bordo = lato * (confini ? 0.085 : 0.04);
   const vb = `${v.x - bordo} ${v.y - bordo} ${v.w + bordo * 2} ${v.h + bordo * 2}`;
+  const stile = ASPETTO[misure.fondo ?? "erba_naturale"];
   // Aree in scala per i campi piccoli
   const k = Math.min(1, W / 68, L / 105);
   const area = { w: 40.3 * k, h: 16.5 * k };
   const piccola = { w: 18.3 * k, h: 5.5 * k };
-  const linea = Math.max(0.12, Math.max(v.w, v.h) / 350);
-  const tratto = { stroke: "white", strokeOpacity: 0.75, strokeWidth: linea, fill: "none" } as const;
+  const linea = Math.max(0.12, lato / 350);
+  const tratto = { stroke: "white", strokeOpacity: stile.linee, strokeWidth: linea, fill: "none" } as const;
+  const grana = lato / 90; // passo della grana di sintetico e terra
   return (
     <svg ref={svgRef} viewBox={vb} className={`block touch-none select-none ${className}`} {...eventi}>
-      <rect x={v.x - bordo} y={v.y - bordo} width={v.w + bordo * 2} height={v.h + bordo * 2} fill="#047857" />
-      {/* strisce del taglio dell'erba */}
-      {Array.from({ length: 10 }, (_, i) =>
-        i % 2 ? <rect key={i} x={0} y={(L / 10) * i} width={W} height={L / 10} fill="white" fillOpacity={0.035} /> : null,
+      <rect x={v.x - bordo} y={v.y - bordo} width={v.w + bordo * 2} height={v.h + bordo * 2} fill={stile.fuori} />
+      <rect x={-linea * 6} y={-linea * 6} width={W + linea * 12} height={L + linea * 12} fill={stile.campo} />
+      {misure.fondo === "erba_sintetica" ? (
+        // granulato: puntini regolari
+        <g stroke="#052e16" strokeOpacity={0.22} strokeWidth={grana * 0.35} strokeLinecap="round" strokeDasharray={`0 ${grana}`}>
+          {Array.from({ length: Math.ceil(L / grana) }, (_, i) => (
+            <line key={i} x1={(i % 2) * grana * 0.5} y1={i * grana + grana / 2} x2={W} y2={i * grana + grana / 2} />
+          ))}
+        </g>
+      ) : misure.fondo === "terra" ? (
+        // terra: grana irregolare chiara e scura
+        <g strokeLinecap="round">
+          {Array.from({ length: Math.ceil(L / (grana * 1.3)) }, (_, i) => (
+            <line
+              key={i}
+              x1={((i * 7) % 5) * grana * 0.3}
+              y1={i * grana * 1.3}
+              x2={W}
+              y2={i * grana * 1.3}
+              stroke={i % 3 ? "#3f2a16" : "#f5deb3"}
+              strokeOpacity={i % 3 ? 0.22 : 0.3}
+              strokeWidth={grana * (0.2 + (i % 4) * 0.08)}
+              strokeDasharray={`0 ${grana * (1.1 + (i % 5) * 0.35)}`}
+            />
+          ))}
+        </g>
+      ) : misure.fondo === "altro" ? null : (
+        // erba naturale: strisce del taglio
+        Array.from({ length: 10 }, (_, i) =>
+          i % 2 ? <rect key={i} x={0} y={(L / 10) * i} width={W} height={L / 10} fill="white" fillOpacity={0.06} /> : null,
+        )
       )}
       <rect x={0} y={0} width={W} height={L} {...tratto} />
       <line x1={0} y1={L / 2} x2={W} y2={L / 2} {...tratto} />
       <circle cx={W / 2} cy={L / 2} r={9.15 * k} {...tratto} />
-      <circle cx={W / 2} cy={L / 2} r={linea * 1.5} fill="white" fillOpacity={0.75} />
-      {[0, 1].map((lato) => {
-        const y0 = lato ? L : 0;
-        const dir = lato ? -1 : 1;
+      <circle cx={W / 2} cy={L / 2} r={linea * 1.5} fill="white" fillOpacity={stile.linee} />
+      {[0, 1].map((basso) => {
+        const y0 = basso ? L : 0;
+        const dir = basso ? -1 : 1;
         return (
-          <g key={lato}>
-            <rect x={(W - area.w) / 2} y={lato ? L - area.h : 0} width={area.w} height={area.h} {...tratto} />
-            <rect x={(W - piccola.w) / 2} y={lato ? L - piccola.h : 0} width={piccola.w} height={piccola.h} {...tratto} />
-            <circle cx={W / 2} cy={y0 + dir * 11 * k} r={linea * 1.5} fill="white" fillOpacity={0.75} />
-            <rect x={W / 2 - 3.66 * k} y={lato ? L : -1.2 * k} width={7.32 * k} height={1.2 * k} {...tratto} />
+          <g key={basso}>
+            <rect x={(W - area.w) / 2} y={basso ? L - area.h : 0} width={area.w} height={area.h} {...tratto} />
+            <rect x={(W - piccola.w) / 2} y={basso ? L - piccola.h : 0} width={piccola.w} height={piccola.h} {...tratto} />
+            <circle cx={W / 2} cy={y0 + dir * 11 * k} r={linea * 1.5} fill="white" fillOpacity={stile.linee} />
+            <rect x={W / 2 - 3.66 * k} y={basso ? L : -1.2 * k} width={7.32 * k} height={1.2 * k} {...tratto} />
           </g>
         );
       })}
+      {confini ? <TestiConfini confini={confini} W={W} L={L} bordo={bordo} /> : null}
       {children}
     </svg>
+  );
+}
+
+// Cosa confina con ogni lato, scritto nel bordo attorno al campo
+function TestiConfini({ confini, W, L, bordo }: { confini: NonNullable<Misure["confini"]>; W: number; L: number; bordo: number }) {
+  const f = bordo * 0.42;
+  const t = { fontSize: f, fontWeight: 700, fill: "white", fillOpacity: 0.9, textAnchor: "middle" as const, dominantBaseline: "central" as const, pointerEvents: "none" as const };
+  const corto = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+  const maxOriz = Math.floor(W / (f * 0.58));
+  const maxVert = Math.floor(L / (f * 0.58));
+  const m = bordo * 0.55;
+  return (
+    <g>
+      {confini.alto ? <text x={W / 2} y={-m} {...t}>{corto(confini.alto, maxOriz)}</text> : null}
+      {confini.basso ? <text x={W / 2} y={L + m} {...t}>{corto(confini.basso, maxOriz)}</text> : null}
+      {confini.sinistra ? (
+        <text x={-m} y={L / 2} transform={`rotate(-90 ${-m} ${L / 2})`} {...t}>
+          {corto(confini.sinistra, maxVert)}
+        </text>
+      ) : null}
+      {confini.destra ? (
+        <text x={W + m} y={L / 2} transform={`rotate(90 ${W + m} ${L / 2})`} {...t}>
+          {corto(confini.destra, maxVert)}
+        </text>
+      ) : null}
+    </g>
   );
 }
 

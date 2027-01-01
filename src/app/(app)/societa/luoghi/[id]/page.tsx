@@ -3,6 +3,9 @@ import { ModuloAzione } from "@/components/modulo-azione";
 import { AreaTesto, Campo, Intestazione, Scelta, Scheda } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { NOMI_FONDO, NOMI_TIPO_LUOGO } from "@/lib/luoghi";
+import { FondoEConfini } from "@/components/fondo-e-confini";
+import { CampoMetri } from "@/components/campo-metri";
+import { leggiConfini, misureCampo } from "@/lib/seduta";
 import { aggiornaCampo, aggiornaLuogo, creaCampo } from "../../../azioni";
 
 type CampoRiga = {
@@ -13,6 +16,7 @@ type CampoRiga = {
   lunghezza_m: number | null;
   larghezza_m: number | null;
   note: string | null;
+  confini: unknown;
   archiviato_il: string | null;
 };
 
@@ -20,15 +24,7 @@ function CampiCampo({ c }: { c?: CampoRiga }) {
   return (
     <>
       <Campo etichetta="Nome del campo" name="nome" required defaultValue={c?.nome ?? ""} placeholder="Es. Campo 1" />
-      <div className="grid grid-cols-2 gap-3">
-        <Scelta etichetta="Fondo" name="fondo" defaultValue={c?.fondo ?? ""}>
-          <option value="">—</option>
-          {Object.entries(NOMI_FONDO).map(([v, t]) => (
-            <option key={v} value={v}>
-              {t}
-            </option>
-          ))}
-        </Scelta>
+      <div className="grid grid-cols-1 gap-3">
         <Scelta etichetta="Formato massimo" name="formato_massimo" defaultValue={c?.formato_massimo ?? ""}>
           <option value="">—</option>
           {[11, 9, 7, 5].map((n) => (
@@ -43,6 +39,7 @@ function CampiCampo({ c }: { c?: CampoRiga }) {
         <Campo etichetta="Larghezza (m)" name="larghezza_m" inputMode="decimal" defaultValue={c?.larghezza_m ?? ""} placeholder="Es. 60" />
       </div>
       <p className="-mt-1 text-xs text-slate-500">Le misure servono per disegnare gli esercizi in scala. Se mancano si usano quelle tipiche del formato.</p>
+      <FondoEConfini misure={misureCampo(c ?? null)} fondo={c?.fondo ?? null} confini={leggiConfini(c?.confini)} />
     </>
   );
 }
@@ -52,7 +49,7 @@ export default async function SchedaLuogo({ params }: PageProps<"/societa/luoghi
   const ctx = await richiediSocieta();
   const { data: luogo } = await ctx.supabase
     .from("luogo")
-    .select("id, nome, tipo, indirizzo, note, campo (id, nome, fondo, formato_massimo, lunghezza_m, larghezza_m, note, archiviato_il)")
+    .select("id, nome, tipo, indirizzo, note, campo (id, nome, fondo, formato_massimo, lunghezza_m, larghezza_m, note, confini, archiviato_il)")
     .eq("id", id)
     .maybeSingle();
   if (!luogo) notFound();
@@ -72,8 +69,9 @@ export default async function SchedaLuogo({ params }: PageProps<"/societa/luoghi
       <div className="mb-3 space-y-2">
         {campi.map((c) => (
           <details key={c.id} className="rounded-2xl border border-slate-200 bg-white">
-            <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3">
-              <span className="font-semibold">{c.nome}</span>
+            <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3">
+              <CampoMetri misure={misureCampo(c)} className="w-9 shrink-0 rounded" />
+              <span className="flex-1 font-semibold">{c.nome}</span>
               <span className="text-sm text-slate-600">
                 {[
                   c.fondo ? NOMI_FONDO[c.fondo] : null,

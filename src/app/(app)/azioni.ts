@@ -14,6 +14,7 @@ import { leggiPreparatori } from "@/lib/preparatore";
 import { giornoDellaData, leggiSettimana, NOMI_GIORNI, settimanaDelProgramma } from "@/lib/settimana";
 import {
   arrotonda,
+  leggiConfini,
   leggiEsercizi,
   leggiOrganizzazione,
   leggiRettangolo,
@@ -577,6 +578,12 @@ function datiCampo(dati: FormData) {
     formato_massimo: intero(dati.get("formato_massimo")),
     lunghezza_m: metri(dati.get("lunghezza_m"), 10, 130),
     larghezza_m: metri(dati.get("larghezza_m"), 5, 100),
+    confini: leggiConfini({
+      alto: dati.get("confine_alto"),
+      basso: dati.get("confine_basso"),
+      sinistra: dati.get("confine_sinistra"),
+      destra: dati.get("confine_destra"),
+    }),
     note: testo(dati.get("note")),
   };
 }
@@ -1337,6 +1344,8 @@ export async function salvaFase(faseId: string, attivitaId: string, _: Esito, da
     return { errore: "Dati della fase non validi: ricarica la pagina e riprova." };
   }
   if (organizzazione.tipo !== "stazioni") esercizi = esercizi.slice(0, 1);
+  // Del campo si salvano solo le misure (fondo e confini stanno sul campo)
+  esercizi = esercizi.map((e) => ({ ...e, campo: { lunghezza: e.campo.lunghezza, larghezza: e.campo.larghezza } }));
   const { error } = await ctx.supabase
     .from("fase_allenamento")
     .update({ ...f, note: testo(dati.get("note")), organizzazione, esercizi })

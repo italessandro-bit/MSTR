@@ -2,7 +2,30 @@
 // dei gruppi. Le coordinate sono in metri sul campo intero: x sulla
 // larghezza (0 = sinistra), y sulla lunghezza (0 = porta in alto).
 
-export type Misure = { lunghezza: number; larghezza: number };
+// fondo e confini servono solo a disegnare il campo (tipo di terreno e cosa
+// c'è attorno a ogni lato)
+export type Fondo = "erba_naturale" | "erba_sintetica" | "terra" | "altro";
+export type LatoCampo = "alto" | "basso" | "sinistra" | "destra";
+export type Confini = Partial<Record<LatoCampo, string>>;
+export type Misure = { lunghezza: number; larghezza: number; fondo?: Fondo | null; confini?: Confini | null };
+
+export const LATI_CAMPO: { id: LatoCampo; nome: string }[] = [
+  { id: "alto", nome: "Dietro la porta in alto" },
+  { id: "basso", nome: "Dietro la porta in basso" },
+  { id: "sinistra", nome: "Lato lungo a sinistra" },
+  { id: "destra", nome: "Lato lungo a destra" },
+];
+
+export function leggiConfini(v: unknown): Confini | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const c: Confini = {};
+  for (const l of LATI_CAMPO) {
+    const t = typeof o[l.id] === "string" ? (o[l.id] as string).trim().slice(0, 60) : "";
+    if (t) c[l.id] = t;
+  }
+  return Object.keys(c).length ? c : null;
+}
 export type Rettangolo = { x: number; y: number; w: number; h: number };
 
 // Misure tipiche quando il campo non le ha (per formato di gioco)
@@ -13,11 +36,22 @@ export function misureDefault(formato: number | null | undefined): Misure {
   return { lunghezza: 40, larghezza: 25 };
 }
 
-export function misureCampo(c: { lunghezza_m?: number | null; larghezza_m?: number | null; formato_massimo?: number | null } | null): Misure {
+export function misureCampo(
+  c: {
+    lunghezza_m?: number | null;
+    larghezza_m?: number | null;
+    formato_massimo?: number | null;
+    fondo?: string | null;
+    confini?: unknown;
+  } | null,
+): Misure {
   const d = misureDefault(c?.formato_massimo);
+  const fondo = ["erba_naturale", "erba_sintetica", "terra", "altro"].includes(c?.fondo ?? "") ? (c!.fondo as Fondo) : null;
   return {
     lunghezza: Number(c?.lunghezza_m) || d.lunghezza,
     larghezza: Number(c?.larghezza_m) || d.larghezza,
+    fondo,
+    confini: leggiConfini(c?.confini),
   };
 }
 
@@ -156,7 +190,7 @@ export function leggiEsercizi(v: unknown, def: Misure): Esercizio[] {
   if (!Array.isArray(v)) return [];
   return v.slice(0, 8).map((x) => {
     const o = (x ?? {}) as Record<string, unknown>;
-    const campo = leggiMisure(o.campo, def);
+    const campo = { ...leggiMisure(o.campo, def), fondo: def.fondo, confini: def.confini };
     return {
       titolo: s(o.titolo, 120),
       descrizione: s(o.descrizione, 3000),
