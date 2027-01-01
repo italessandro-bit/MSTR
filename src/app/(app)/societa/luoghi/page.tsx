@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { ModuloAzione } from "@/components/modulo-azione";
+import { ModuloAzione, ModuloCompatto } from "@/components/modulo-azione";
 import { Campo, Intestazione, Scelta, Vuoto } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { NOMI_TIPO_LUOGO } from "@/lib/luoghi";
-import { creaLuogo } from "../../azioni";
+import { creaLuogo, ripristinaLuogo } from "../../azioni";
 
 type Luogo = {
   id: string;
@@ -21,6 +21,7 @@ export default async function Luoghi() {
     .is("archiviato_il", null)
     .order("nome");
   const luoghi = (data ?? []) as unknown as Luogo[];
+  const { data: eliminati } = await ctx.supabase.from("luogo").select("id, nome").not("archiviato_il", "is", null).order("nome");
 
   return (
     <>
@@ -83,6 +84,19 @@ export default async function Luoghi() {
           })}
         </ul>
       )}
+      {eliminati?.length ? (
+        <details className="mt-5 rounded-2xl border border-slate-200 bg-white">
+          <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-slate-600">Luoghi eliminati ({eliminati.length})</summary>
+          <ul className="divide-y divide-slate-100 border-t border-slate-100">
+            {eliminati.map((l) => (
+              <li key={l.id} className="flex items-center gap-2 px-4 py-2">
+                <span className="flex-1 text-sm text-slate-500 line-through">{l.nome}</span>
+                <ModuloCompatto azione={ripristinaLuogo.bind(null, l.id)} testoInvio="Ripristina" tono="verde" />
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
     </>
   );
 }

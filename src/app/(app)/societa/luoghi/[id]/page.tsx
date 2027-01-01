@@ -6,7 +6,8 @@ import { NOMI_FONDO, NOMI_TIPO_LUOGO } from "@/lib/luoghi";
 import { FondoEConfini } from "@/components/fondo-e-confini";
 import { CampoMetri } from "@/components/campo-metri";
 import { leggiConfini, misureCampo } from "@/lib/seduta";
-import { aggiornaCampo, aggiornaLuogo, creaCampo } from "../../../azioni";
+import { ModuloCompatto } from "@/components/modulo-azione";
+import { aggiornaCampo, aggiornaLuogo, creaCampo, eliminaCampo, eliminaLuogo, ripristinaCampo, ripristinaLuogo } from "../../../azioni";
 
 type CampoRiga = {
   id: string;
@@ -49,13 +50,13 @@ export default async function SchedaLuogo({ params }: PageProps<"/societa/luoghi
   const ctx = await richiediSocieta();
   const { data: luogo } = await ctx.supabase
     .from("luogo")
-    .select("id, nome, tipo, indirizzo, note, campo (id, nome, fondo, formato_massimo, lunghezza_m, larghezza_m, note, confini, archiviato_il)")
+    .select("id, nome, tipo, indirizzo, note, archiviato_il, campo (id, nome, fondo, formato_massimo, lunghezza_m, larghezza_m, note, confini, archiviato_il)")
     .eq("id", id)
     .maybeSingle();
   if (!luogo) notFound();
-  const campi = ((luogo.campo ?? []) as CampoRiga[])
-    .filter((c) => !c.archiviato_il)
-    .sort((a, b) => a.nome.localeCompare(b.nome));
+  const tutti = ((luogo.campo ?? []) as CampoRiga[]).sort((a, b) => a.nome.localeCompare(b.nome));
+  const campi = tutti.filter((c) => !c.archiviato_il);
+  const eliminati = tutti.filter((c) => c.archiviato_il);
 
   return (
     <>
@@ -86,6 +87,17 @@ export default async function SchedaLuogo({ params }: PageProps<"/societa/luoghi
               <ModuloAzione azione={aggiornaCampo.bind(null, c.id)} testoInvio="Salva campo">
                 <CampiCampo c={c} />
               </ModuloAzione>
+              <details className="mt-4 rounded-xl border border-red-200">
+                <summary className="cursor-pointer list-none px-3 py-2.5 text-sm font-semibold text-red-700">Elimina campo</summary>
+                <div className="px-3 pb-3">
+                  <ModuloAzione azione={eliminaCampo.bind(null, c.id)} testoInvio={`Elimina ${c.nome}`} variante="pericolo">
+                    <p className="text-xs text-slate-600">
+                      Il campo sparisce da elenchi e scelte. Le attività passate lo mantengono. Se è usato da allenamenti,
+                      partite o programmi futuri ti avviso prima.
+                    </p>
+                  </ModuloAzione>
+                </div>
+              </details>
             </div>
           </details>
         ))}
@@ -99,6 +111,29 @@ export default async function SchedaLuogo({ params }: PageProps<"/societa/luoghi
           </ModuloAzione>
         </div>
       </details>
+
+      {eliminati.length ? (
+        <details className="mb-5 rounded-2xl border border-slate-200 bg-white">
+          <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-slate-600">Campi eliminati ({eliminati.length})</summary>
+          <ul className="divide-y divide-slate-100 border-t border-slate-100">
+            {eliminati.map((c) => (
+              <li key={c.id} className="flex items-center gap-2 px-4 py-2">
+                <span className="flex-1 text-sm text-slate-500 line-through">{c.nome}</span>
+                <ModuloCompatto azione={ripristinaCampo.bind(null, c.id)} testoInvio="Ripristina" tono="verde" />
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+
+      {luogo.archiviato_il ? (
+        <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          Questo luogo è stato eliminato.
+          <ModuloAzione azione={ripristinaLuogo.bind(null, id)} testoInvio="Ripristina il luogo con i suoi campi">
+            {null}
+          </ModuloAzione>
+        </div>
+      ) : null}
 
       <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-500">Dati del luogo</h2>
       <Scheda>
@@ -115,6 +150,20 @@ export default async function SchedaLuogo({ params }: PageProps<"/societa/luoghi
           <AreaTesto etichetta="Note" name="note" defaultValue={luogo.note ?? ""} />
         </ModuloAzione>
       </Scheda>
+      {!luogo.archiviato_il ? (
+        <details className="mt-5 rounded-2xl border border-red-200 bg-white">
+          <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-red-700">Elimina {luogo.nome}</summary>
+          <div className="border-t border-red-100 p-4">
+            <ModuloAzione azione={eliminaLuogo.bind(null, id)} testoInvio="Elimina luogo e campi" variante="pericolo">
+              <p className="text-xs text-slate-600">
+                Il luogo e tutti i suoi campi spariscono da elenchi e scelte. Le attività passate li mantengono. Se un
+                campo è usato da allenamenti, partite o programmi futuri ti avviso prima. Potrai ripristinarlo da Luoghi
+                e campi.
+              </p>
+            </ModuloAzione>
+          </div>
+        </details>
+      ) : null}
     </>
   );
 }

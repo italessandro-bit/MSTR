@@ -10,6 +10,7 @@ import { posizioniValide, ruoloValido } from "@/lib/ruoli";
 import { profiloDaModulo, profiloVuoto } from "@/lib/piano-gara";
 import { caricaCatalogo } from "@/lib/catalogo-gioco";
 import { uno } from "@/lib/dati";
+import { oggiIso } from "@/lib/formato";
 import { leggiPreparatori } from "@/lib/preparatore";
 import { giornoDellaData, leggiSettimana, NOMI_GIORNI, settimanaDelProgramma } from "@/lib/settimana";
 import {
@@ -614,6 +615,96 @@ export async function aggiornaCampo(campoId: string, _: Esito, dati: FormData): 
   }
   aggiorna();
   return { messaggio: "Campo aggiornato." };
+}
+
+// Dove sono usati dei campi da oggi in poi: allenamenti e partite in
+// calendario e programmi ancora attivi
+async function usoDeiCampi(ctx: Awaited<ReturnType<typeof richiediSocieta>>, campi: string[]) {
+  if (!campi.length) return { attivita: 0, programmi: 0 };
+  const oggi = oggiIso();
+  const [{ count }, { data: programmi }] = await Promise.all([
+    ctx.supabase
+      .from("attivita")
+      .select("id", { count: "exact", head: true })
+      .in("campo_id", campi)
+      .is("archiviato_il", null)
+      .neq("stato", "annullata")
+      .gte("data", oggi),
+    ctx.supabase.from("programma_allenamento").select("campo_id, settimana").is("archiviato_il", null).gte("data_fine", oggi),
+  ]);
+  const usati = (programmi ?? []).filter(
+    (p) =>
+      (Array.isArray(p.settimana) && p.settimana.length
+        ? (p.settimana as { campo?: string }[]).some((g) => g.campo && campi.includes(g.campo))
+        : campi.includes(p.campo_id as string)),
+  ).length;
+  return { attivita: count ?? 0, programmi: usati };
+}
+
+function testoUso(u: { attivita: number; programmi: number }, cosa: string) {
+  const parti = [
+    u.attivita ? `${u.attivita} ${u.attivita === 1 ? "allenamento o partita" : "allenamenti o partite"} in calendario` : null,
+    u.programmi ? `${u.programmi} ${u.programmi === 1 ? "programma di allenamento" : "programmi di allenamento"}` : null,
+  ].filter(Boolean);
+  return `${cosa} è usato da ${parti.join(" e ")}. Sposta prima quelli su un altro campo (o interrompi i programmi), poi eliminalo.`;
+}
+
+// Elimina un campo: sparisce da scelte ed elenchi (resta nello storico delle
+// attività passate). Non si può se è usato da qui in avanti.
+export async function eliminaCampo(campoId: string, _: Esito, dati: FormData): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const uso = await usoDeiCampi(ctx, [campoId]);
+  if (uso.attivita || uso.programmi) return { errore: testoUso(uso, "Il campo") };
+  const { error } = await ctx.supabase.from("campo").update({ archiviato_il: new Date().toISOString() }).eq("id", campoId);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: "Campo eliminato." };
+}
+
+export async function ripristinaCampo(campoId: string, _: Esito, dati: FormData): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const { error } = await ctx.supabase.from("campo").update({ archiviato_il: null }).eq("id", campoId);
+  if (error) {
+    if (error.code === "23505") return { errore: "C'è già un campo con questo nome: rinominalo prima." };
+    return { errore: messaggioErrore(error) };
+  }
+  aggiorna();
+  return { messaggio: "Campo ripristinato." };
+}
+
+// Elimina un centro sportivo con tutti i suoi campi
+export async function eliminaLuogo(luogoId: string, _: Esito, dati: FormData): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const { data: campi } = await ctx.supabase.from("campo").select("id").eq("luogo_id", luogoId).is("archiviato_il", null);
+  const uso = await usoDeiCampi(ctx, (campi ?? []).map((c) => c.id as string));
+  if (uso.attivita || uso.programmi) return { errore: testoUso(uso, "Un campo di questo luogo") };
+  const ora = new Date().toISOString();
+  const { error } = await ctx.supabase.from("campo").update({ archiviato_il: ora }).eq("luogo_id", luogoId).is("archiviato_il", null);
+  if (error) return { errore: messaggioErrore(error) };
+  const { error: e2 } = await ctx.supabase.from("luogo").update({ archiviato_il: ora }).eq("id", luogoId);
+  if (e2) return { errore: messaggioErrore(e2) };
+  aggiorna();
+  redirect("/societa/luoghi");
+}
+
+// Ripristina un luogo con i campi eliminati insieme a lui
+export async function ripristinaLuogo(luogoId: string, _: Esito, dati: FormData): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const { data: l } = await ctx.supabase.from("luogo").select("archiviato_il").eq("id", luogoId).single();
+  const { error } = await ctx.supabase.from("luogo").update({ archiviato_il: null }).eq("id", luogoId);
+  if (error) {
+    if (error.code === "23505") return { errore: "C'è già un luogo con questo nome: rinominalo prima." };
+    return { errore: messaggioErrore(error) };
+  }
+  if (l?.archiviato_il) {
+    await ctx.supabase.from("campo").update({ archiviato_il: null }).eq("luogo_id", luogoId).eq("archiviato_il", l.archiviato_il);
+  }
+  aggiorna();
+  return { messaggio: "Luogo ripristinato." };
 }
 
 // ---------------------------------------------------------------------
