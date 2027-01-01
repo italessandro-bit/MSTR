@@ -13,6 +13,7 @@ import {
 import { richiediSocieta } from "@/lib/contesto";
 import { data as dataBreve, oggiIso } from "@/lib/formato";
 import { segnaAssenza, togliAssenza } from "../../../azioni";
+import { nomiStaff } from "@/lib/preparatori-staff";
 
 const GIORNI = 14;
 const iniziale = ["L", "M", "M", "G", "V", "S", "D"];
@@ -27,7 +28,7 @@ type Riga = {
   data_inizio: string;
   data_fine: string | null;
   persona: { id: string; nome: string; cognome: string };
-  ruolo_staff: { nome: string; ordine: number } | null;
+  ruolo_staff: { nome: string; ordine: number; preparatore: string | null } | null;
 };
 
 type Persona = {
@@ -37,6 +38,7 @@ type Persona = {
   tipo: "giocatore" | "staff";
   maglia: number | null;
   ruolo: string | null;
+  preparatore: boolean;
   ordine: number;
   periodi: { dal: string; al: string | null }[];
 };
@@ -57,7 +59,7 @@ export default async function Presenze({ params, searchParams }: PageProps<"/squ
     ctx.supabase.from("squadra").select("id, nome").eq("id", id).maybeSingle(),
     ctx.supabase
       .from("appartenenza")
-      .select("id, tipo, numero_maglia, responsabile, data_inizio, data_fine, persona (id, nome, cognome), ruolo_staff (nome, ordine)")
+      .select("id, tipo, numero_maglia, responsabile, data_inizio, data_fine, persona (id, nome, cognome), ruolo_staff (nome, ordine, preparatore)")
       .eq("squadra_id", id)
       .is("archiviato_il", null)
       .lte("data_inizio", fine)
@@ -90,6 +92,7 @@ export default async function Presenze({ params, searchParams }: PageProps<"/squ
       tipo: r.tipo,
       maglia: r.numero_maglia,
       ruolo: r.ruolo_staff?.nome ?? null,
+      preparatore: Boolean(r.ruolo_staff?.preparatore),
       ordine: r.tipo === "staff" ? (r.responsabile ? -1 : (r.ruolo_staff?.ordine ?? 99)) : 0,
       periodi: [periodo],
     });
@@ -137,12 +140,13 @@ export default async function Presenze({ params, searchParams }: PageProps<"/squ
     scelta && !mancaTabella
       ? await ctx.supabase
           .from("assenza")
-          .select("id, persona_id, data_inizio, data_fine, motivo, segnalata_da, note")
+          .select("id, persona_id, data_inizio, data_fine, motivo, segnalata_da, note, sostituto_nome, sostituto:persona!assenza_sostituto_id_societa_id_fkey (nome, cognome)")
           .eq("persona_id", scelta.id)
           .is("archiviato_il", null)
           .gte("data_fine", spostaGiorni(oggi, -30))
           .order("data_inizio", { ascending: true })
       : { data: [] };
+  const staffSocieta = scelta?.preparatore && ctx.puoGestire ? (await nomiStaff(ctx.supabase)).filter((x) => x.id !== scelta.id) : [];
 
   return (
     <>
@@ -344,7 +348,7 @@ export default async function Presenze({ params, searchParams }: PageProps<"/squ
   function pannello(p: Persona, giorno: string) {
     const chiudi = link({ persona: null });
     const puoGestire = ctx.puoGestire && !mancaTabella;
-    const elenco = (sue ?? []) as Assenza[];
+    const elenco = (sue ?? []) as unknown as (Assenza & { sostituto_nome: string | null; sostituto: { nome: string; cognome: string } | null })[];
     const delGiorno = attDelGiorno(giorno);
 
     return (
@@ -391,6 +395,11 @@ export default async function Presenze({ params, searchParams }: PageProps<"/squ
                         </span>
                       </p>
                       <p className="text-xs text-slate-500">Avvisato da: {SEGNALATA_DA[a.segnalata_da]}</p>
+                      {a.sostituto || a.sostituto_nome ? (
+                        <p className="text-xs font-semibold text-slate-700">
+                          Sostituito da {a.sostituto ? `${a.sostituto.cognome} ${a.sostituto.nome}` : a.sostituto_nome}
+                        </p>
+                      ) : null}
                       {a.note ? <p className="mt-0.5 text-sm text-slate-700">{a.note}</p> : null}
                     </div>
                     {puoGestire ? (
@@ -433,6 +442,20 @@ export default async function Presenze({ params, searchParams }: PageProps<"/squ
                     ))}
                   </Scelta>
                 </div>
+                {p.preparatore ? (
+                  <fieldset className="rounded-xl border border-slate-200 p-3">
+                    <legend className="px-1 text-sm font-medium text-slate-700">Chi lo sostituisce (facoltativo)</legend>
+                    <Scelta etichetta="Dallo staff" name="sostituto_id" defaultValue="">
+                      <option value="">Nessuno / scrivo il nome</option>
+                      {staffSocieta.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.nome}
+                        </option>
+                      ))}
+                    </Scelta>
+                    <Campo etichetta="Oppure il nome" name="sostituto_nome" placeholder="Es. Mario Bianchi" />
+                  </fieldset>
+                ) : null}
                 <AreaTesto etichetta="Note" name="note" rows={2} placeholder="Es. febbre, rientra lunedì" />
               </ModuloAzione>
             </>

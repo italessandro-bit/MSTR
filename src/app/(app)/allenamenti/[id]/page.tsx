@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { IconaPreparatore } from "@/components/icone-sport";
+import { StatoPreparatore } from "@/components/preparatore-stato";
+import { nomiStaff, staffPreparatori } from "@/lib/preparatori-staff";
 import { notFound } from "next/navigation";
 import { CampoEPorzione, Orario } from "@/components/campi-allenamento";
 import { ModuloAzione } from "@/components/modulo-azione";
@@ -9,7 +10,7 @@ import { caricaCampi, nomeCampo } from "@/lib/luoghi";
 import { lunediDi } from "@/lib/assenze";
 import { AnteprimaEsercizio, MappaOccupazioni } from "@/components/campo-metri";
 import { EditorPreparatoriAllenamento } from "@/components/editor-preparatore";
-import { haZone, leggiPreparatori, nelPeriodo, testoDove, siSovrappongono, testoPresenza, testoTempo, TIPI_PREPARATORE, zoneOccupate } from "@/lib/preparatore";
+import { haZone, leggiPreparatori, nelPeriodo, testoDove, siSovrappongono, testoTempo, TIPI_PREPARATORE, zoneOccupate } from "@/lib/preparatore";
 import { ModuloCompatto } from "@/components/modulo-azione";
 import { caricaCategorie } from "@/lib/categorie-lavoro";
 import {
@@ -88,6 +89,10 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
   const ora = String(att.ora ?? "").slice(0, 5) || null;
   const fine = String(att.ora_fine ?? "").slice(0, 5) || null;
   const preparatori = leggiPreparatori(att.preparatore, misure);
+  const [staff, sostituti] = await Promise.all([
+    staffPreparatori(ctx.supabase, squadra.id, att.data as string),
+    ctx.puoGestire ? nomiStaff(ctx.supabase) : Promise.resolve([]),
+  ]);
   const presenti = TIPI_PREPARATORE.filter((t) => haZone(t.id, preparatori[t.id]));
   // Per ogni fase: un preparatore occupa parte della zona in cui lavoriamo?
   const conflitti = (inizio: number, durata: number, esercizi: { area: { x: number; y: number; w: number; h: number } | null }[]) => {
@@ -155,23 +160,22 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
               {" · "}
               {misuraTesto({ x: 0, y: 0, w: misure.larghezza, h: misure.lunghezza })}
             </p>
-            <ul className="space-y-1 text-xs text-slate-600">
-              {TIPI_PREPARATORE.map((t) => {
+            <ul className="space-y-1.5 text-xs text-slate-600">
+              {TIPI_PREPARATORE.filter((t) => preparatori[t.id].presenza === "si").map((t) => {
                 const p = preparatori[t.id];
                 return (
                   <li key={t.id}>
-                    <IconaPreparatore tipo={t.id} colore={p.presenza === "si" ? t.colore : "#cbd5e1"} className="mr-1 inline-block h-4 w-4 align-middle" />
-                    <b className="text-slate-800">{t.breve}</b>: {testoPresenza(p.presenza)}
-                    {testoDove(t.id, p) ? ` · ${testoDove(t.id, p)}` : null}
+                    <StatoPreparatore tipo={t.id} p={p} persone={staff[t.id]} />
+                    {testoDove(t.id, p) ? <span className="block pl-6">{testoDove(t.id, p)}</span> : null}
                     {haZone(t.id, p)
                       ? p.zone.length
                         ? p.zone.map((z, i) => (
-                            <span key={i} className="block pl-3">
+                            <span key={i} className="block pl-6">
                               {p.zone.length > 1 ? `${i + 1}. ` : ""}
                               {z.area ? misuraTesto(z.area) : "zona da definire"} · {testoTempo(z, ora, orarioDopo)}
                             </span>
                           ))
-                        : " · zona da definire"
+                        : <span className="block pl-6">zona da definire</span>
                       : null}
                   </li>
                 );
@@ -184,7 +188,15 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
             <summary className="cursor-pointer list-none px-3 py-2.5 text-sm font-semibold text-emerald-700">Modifica preparatori</summary>
             <div className="space-y-3 px-3 pb-3">
               <ModuloAzione azione={salvaPreparatori.bind(null, id)} testoInvio="Salva preparatori">
-                <EditorPreparatoriAllenamento misure={misure} porzione={porzione} ora={ora} fine={fine} iniziale={preparatori} />
+                <EditorPreparatoriAllenamento
+                  misure={misure}
+                  porzione={porzione}
+                  ora={ora}
+                  fine={fine}
+                  iniziale={preparatori}
+                  staff={staff}
+                  sostituti={sostituti.map((x) => x.nome)}
+                />
               </ModuloAzione>
               {att.programma_id && preparatori.manuale ? (
                 <ModuloAzione azione={preparatoriComeDaProgramma.bind(null, id)} testoInvio="Come da settimana tipo" variante="secondario">

@@ -10,7 +10,9 @@ export type ZonaPreparatore = { area: Rettangolo | null; da: number | null; a: n
 // "fuori" = non ci riguarda, non si indica dove sta; "dentro" = occupa zone
 // della nostra parte; assente = da definire
 export type Dove = "fuori" | "dentro";
-export type Preparatore = { presenza: Presenza; zone: ZonaPreparatore[]; dove?: Dove };
+// assente/sostituto: per un singolo allenamento il preparatore previsto
+// manca (anche se non c'è un'assenza segnata) e chi lo sostituisce
+export type Preparatore = { presenza: Presenza; zone: ZonaPreparatore[]; dove?: Dove; assente?: boolean; sostituto?: string };
 export type Preparatori = Record<TipoPreparatore, Preparatore> & { manuale?: boolean };
 
 // soloNostraParte: di lui interessa solo se occupa la nostra parte
@@ -25,6 +27,9 @@ export const PRESENZE: { id: Presenza; nome: string }[] = [
   { id: "da_definire", nome: "?" },
 ];
 export const MAX_ZONE = 4;
+// Colori delle icone: uno solo per dire che c'è, rosso se è assente
+export const COLORE_PRESENTE = "#047857";
+export const COLORE_ASSENTE = "#dc2626";
 
 const presenza = (v: unknown): Presenza => (v === "si" || v === "no" ? v : "da_definire");
 const minuto = (v: unknown): number | null => {
@@ -48,10 +53,12 @@ function leggiUno(v: unknown, m: Misure, tipo: TipoPreparatore): Preparatore {
   const o = (v ?? {}) as Record<string, unknown>;
   const p = presenza(o.presenza);
   if (p !== "si") return { presenza: p, zone: [] };
-  if (!soloNostraParte(tipo)) return { presenza: p, zone: leggiZone(o.zone ?? o.occupazioni, m) };
+  const sostituto = typeof o.sostituto === "string" && o.sostituto.trim() ? o.sostituto.trim().slice(0, 80) : undefined;
+  const assenza = { ...(o.assente === true ? { assente: true } : {}), ...(sostituto ? { sostituto } : {}) };
+  if (!soloNostraParte(tipo)) return { presenza: p, zone: leggiZone(o.zone ?? o.occupazioni, m), ...assenza };
   // Fuori dalla nostra parte non si indica dove sta
   const dove = o.dove === "fuori" || o.dove === "dentro" ? o.dove : undefined;
-  return { presenza: p, zone: dove === "dentro" ? leggiZone(o.zone, m) : [], ...(dove ? { dove } : {}) };
+  return { presenza: p, zone: dove === "dentro" ? leggiZone(o.zone, m) : [], ...(dove ? { dove } : {}), ...assenza };
 }
 
 // Il preparatore ha zone da segnare sul campo?
@@ -107,4 +114,25 @@ export function testoTempo(o: { da: number | null; a: number | null }, ora: stri
 
 export function testoPresenza(p: Presenza): string {
   return p === "si" ? "c'è" : p === "no" ? "non c'è" : "da definire";
+}
+
+// Chi è il preparatore di un tipo nello staff della squadra e se quel giorno
+// ha un'assenza segnata (con l'eventuale sostituto)
+export type PersonaPreparatore = { id: string; nome: string; assenza: { motivo: string; sostituto: string | null } | null };
+export type StaffPreparatori = Record<TipoPreparatore, PersonaPreparatore[]>;
+export const staffVuoto = (): StaffPreparatori => ({ atletico: [], portieri: [] });
+
+// Situazione del preparatore in un allenamento (solo se previsto)
+export function situazionePreparatore(p: Preparatore, persone: PersonaPreparatore[] = []) {
+  const daAssenza = persone.length > 0 && persone.every((x) => x.assenza);
+  const assente = p.presenza === "si" && (p.assente === true || daAssenza);
+  const sostituto = assente ? (p.sostituto ?? persone.find((x) => x.assenza?.sostituto)?.assenza?.sostituto ?? null) : null;
+  const presenti = persone.filter((x) => !x.assenza);
+  return {
+    previsto: p.presenza === "si",
+    assente,
+    sostituto,
+    // nome di chi c'è (o di chi manca)
+    chi: (assente ? persone : presenti).map((x) => x.nome).join(", ") || null,
+  };
 }

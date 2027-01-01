@@ -5,8 +5,12 @@ import { useRef, useState, type PointerEvent as EventoPuntatore, type ReactNode 
 import { CampoMetri, NostraParte, PartiCampo, ZoneOccupate, unitaVista } from "@/components/campo-metri";
 import { NESSUNA_SCELTA, parteSotto, SceltaParteCampo, statoScelta, type SceltaParte } from "@/components/scelta-parte";
 import {
+  COLORE_ASSENTE,
+  COLORE_PRESENTE,
   MAX_ZONE,
   PRESENZE,
+  situazionePreparatore,
+  type StaffPreparatori,
   TIPI_PREPARATORE,
   haZone,
   type Dove,
@@ -32,9 +36,13 @@ export function PannelloCampo({
   onPreparatori,
   ora,
   fine,
+  sottoRiga,
+  assenti,
 }: {
   misure: Misure;
   porzione: Rettangolo | null;
+  sottoRiga?: (t: TipoPreparatore) => ReactNode; // es. chi è, assente, sostituto
+  assenti?: Partial<Record<TipoPreparatore, boolean>>; // icona rossa
   scelta?: SceltaParte; // configurazione del campo e parte, se la porzione viene da lì
   onPorzione?: (r: Rettangolo | null, scelta: SceltaParte) => void; // assente = parte non modificabile qui
   preparatori: Preparatori;
@@ -143,7 +151,11 @@ export function PannelloCampo({
         {TIPI_PREPARATORE.map((t) => (
           <div key={t.id} className="px-3 py-2">
           <div className="flex items-center gap-2">
-            <IconaPreparatore tipo={t.id} colore={t.colore} className="h-5 w-5" />
+            <IconaPreparatore
+              tipo={t.id}
+              colore={preparatori[t.id].presenza !== "si" ? "#94a3b8" : assenti?.[t.id] ? COLORE_ASSENTE : COLORE_PRESENTE}
+              className="h-5 w-5"
+            />
             <span className="min-w-0 flex-1 text-sm font-medium text-slate-800">{t.nome}</span>
             <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-slate-100 p-0.5 text-xs font-bold">
               {PRESENZE.map((x) => (
@@ -180,6 +192,7 @@ export function PannelloCampo({
               ))}
             </div>
           ) : null}
+          {sottoRiga && preparatori[t.id].presenza === "si" ? sottoRiga(t.id) : null}
           </div>
         ))}
       </div>
@@ -200,7 +213,7 @@ export function PannelloCampo({
                   {t.id === "parte" ? (
                     <span className="h-2 w-2 rounded-full" style={{ background: t.colore }} />
                   ) : (
-                    <IconaPreparatore tipo={t.id} colore={t.colore} className="h-4 w-4" />
+                    <IconaPreparatore tipo={t.id as TipoPreparatore} colore="currentColor" className="h-4 w-4" />
                   )}
                   {t.nome}
                 </button>
@@ -440,18 +453,90 @@ export function EditorPreparatoriAllenamento({
   ora,
   fine,
   iniziale,
+  staff,
+  sostituti = [],
 }: {
   misure: Misure;
   porzione: Rettangolo | null;
   ora: string;
   fine: string;
   iniziale: Preparatori;
+  staff?: StaffPreparatori;
+  sostituti?: string[];
 }) {
   const [p, setP] = useState<Preparatori>(iniziale);
+  const cambia = (t: TipoPreparatore, campi: Partial<Preparatore>) => setP({ ...p, [t]: { ...p[t], ...campi } });
+  const assenti = Object.fromEntries(
+    (["atletico", "portieri"] as TipoPreparatore[]).map((t) => {
+      const s = situazionePreparatore(p[t], staff?.[t]);
+      return [t, s.assente && !s.sostituto];
+    }),
+  );
   return (
     <>
       <input type="hidden" name="preparatori" value={JSON.stringify({ ...p, manuale: true })} />
-      <PannelloCampo misure={misure} porzione={porzione} preparatori={p} onPreparatori={setP} ora={ora} fine={fine} />
+      <datalist id="sostituti-preparatore">
+        {sostituti.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
+      <PannelloCampo
+        misure={misure}
+        porzione={porzione}
+        preparatori={p}
+        onPreparatori={setP}
+        ora={ora}
+        fine={fine}
+        assenti={assenti}
+        sottoRiga={(t) => {
+          const persone = staff?.[t] ?? [];
+          const daRegistro = persone.length > 0 && persone.every((x) => x.assenza);
+          const s = situazionePreparatore(p[t], persone);
+          const sostitutoRegistro = persone.find((x) => x.assenza?.sostituto)?.assenza?.sostituto ?? null;
+          return (
+            <div className="mt-1.5 space-y-1.5 pl-7 text-xs">
+              <p className="text-slate-600">
+                {persone.length ? (
+                  persone.map((x, i) => (
+                    <span key={x.id}>
+                      {i > 0 ? ", " : ""}
+                      <b className="text-slate-800">{x.nome}</b>
+                      {x.assenza ? <span className="font-bold text-red-700"> assente</span> : null}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-slate-500">Nessuno nello staff della squadra con questo ruolo</span>
+                )}
+              </p>
+              {daRegistro ? (
+                <p className="font-semibold text-red-700">Assenza segnata nelle presenze{sostitutoRegistro ? ` · sostituto: ${sostitutoRegistro}` : ""}</p>
+              ) : (
+                <label className="flex items-center gap-2 text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={p[t].assente === true}
+                    onChange={(e) => cambia(t, { assente: e.target.checked || undefined, ...(e.target.checked ? {} : { sostituto: undefined }) })}
+                    className="h-4 w-4 accent-red-600"
+                  />
+                  Assente a questo allenamento
+                </label>
+              )}
+              {s.assente ? (
+                <label className="block text-slate-700">
+                  Sostituito da
+                  <input
+                    list="sostituti-preparatore"
+                    value={p[t].sostituto ?? ""}
+                    onChange={(e) => cambia(t, { sostituto: e.target.value || undefined })}
+                    placeholder={sostitutoRegistro ?? "Nessun sostituto"}
+                    className="mt-0.5 block w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900"
+                  />
+                </label>
+              ) : null}
+            </div>
+          );
+        }}
+      />
     </>
   );
 }

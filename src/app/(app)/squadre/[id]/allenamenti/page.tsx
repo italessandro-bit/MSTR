@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { IconaPreparatore } from "@/components/icone-sport";
+import { PreparatoriPrevisti } from "@/components/preparatore-stato";
+import { staffPreparatoriPeriodo } from "@/lib/preparatori-staff";
 import { notFound } from "next/navigation";
 import { CampoEPorzione, Orario } from "@/components/campi-allenamento";
 import { misuraTesto, misureCampo, nomeParte } from "@/lib/seduta";
 import { EditorSettimana } from "@/components/editor-settimana";
 import { MappaOccupazioni } from "@/components/campo-metri";
-import { TIPI_PREPARATORE, testoPresenza, zoneOccupate } from "@/lib/preparatore";
+import { leggiPreparatori, zoneOccupate } from "@/lib/preparatore";
 import { settimanaDelProgramma, NOMI_GIORNI } from "@/lib/settimana";
 import { ModuloAzione } from "@/components/modulo-azione";
 import { Campo, Etichetta, Intestazione, Vuoto } from "@/components/ui";
@@ -24,6 +25,7 @@ type Seduta = {
   stato: string;
   programma_id: string | null;
   personalizzato: boolean;
+  preparatore: unknown;
   campo: { nome: string; luogo: { nome: string } | null } | null;
 };
 
@@ -47,12 +49,12 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
   const oggi = oggiIso();
   const traQuattroSettimane = new Date(Date.parse(`${oggi}T00:00:00Z`) + 27 * 86400000).toISOString().slice(0, 10);
 
-  const [{ data: squadra }, campi, { data: sedute }, { data: programmi }] = await Promise.all([
+  const [{ data: squadra }, campi, { data: sedute }, { data: programmi }, staffDel] = await Promise.all([
     ctx.supabase.from("squadra").select("nome").eq("id", id).maybeSingle(),
     caricaCampi(ctx.supabase),
     ctx.supabase
       .from("attivita")
-      .select("id, data, ora, ora_fine, stato, programma_id, personalizzato, campo (nome, luogo (nome))")
+      .select("id, data, ora, ora_fine, stato, programma_id, personalizzato, preparatore, campo (nome, luogo (nome))")
       .eq("squadra_id", id)
       .eq("tipo", "allenamento")
       .is("archiviato_il", null)
@@ -67,7 +69,10 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
       .is("archiviato_il", null)
       .gte("data_fine", oggi)
       .order("data_inizio"),
+    staffPreparatoriPeriodo(ctx.supabase, id, oggi, traQuattroSettimane),
   ]);
+  // chi è oggi il preparatore (per le settimane tipo)
+  const staff = staffDel(oggi);
   if (!squadra) notFound();
   const elenco = (sedute ?? []) as unknown as Seduta[];
   const attivi = (programmi ?? []) as unknown as Programma[];
@@ -138,6 +143,14 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
                     {s.ora?.slice(0, 5)}–{s.ora_fine?.slice(0, 5)}
                   </span>
                   <span className="block truncate text-xs text-slate-600">{nomeCampo(s.campo)}</span>
+                  {s.stato !== "annullata" ? (
+                    <PreparatoriPrevisti
+                      preparatori={leggiPreparatori(s.preparatore, misureCampo(null))}
+                      staff={staffDel(s.data)}
+                      dimensione="h-3.5 w-3.5"
+                      className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px]"
+                    />
+                  ) : null}
                 </span>
                 {s.stato === "annullata" ? <Etichetta tono="ambra">Annullato</Etichetta> : null}
                 {s.stato !== "annullata" && !s.programma_id ? <Etichetta>Singolo</Etichetta> : null}
@@ -179,19 +192,12 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
                             {nomeCampo(campo)}
                             {g.porzione ? ` · ${nomeParte(m, g.configurazione, g.parte) ?? misuraTesto(g.porzione)}` : " · campo intero"}
                           </p>
-                          <p className="text-xs text-slate-500">
-                            {TIPI_PREPARATORE.map((t) => (
-                              <span key={t.id} className="mr-2 whitespace-nowrap">
-                                <IconaPreparatore
-                                  tipo={t.id}
-                                  colore={g.preparatori[t.id].presenza === "si" ? t.colore : "#cbd5e1"}
-                                  className="mr-1 inline-block h-3.5 w-3.5 align-middle"
-                                />
-                                {t.breve}: {testoPresenza(g.preparatori[t.id].presenza)}
-                                {g.preparatori[t.id].dove === "fuori" ? " (fuori dalla nostra parte)" : ""}
-                              </span>
-                            ))}
-                          </p>
+                          <PreparatoriPrevisti
+                            preparatori={g.preparatori}
+                            staff={staff}
+                            dimensione="h-3.5 w-3.5"
+                            className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs"
+                          />
                         </div>
                       </li>
                     );

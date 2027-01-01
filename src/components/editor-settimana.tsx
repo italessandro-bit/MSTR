@@ -1,10 +1,10 @@
 "use client";
 
-import { IconaPreparatore } from "@/components/icone-sport";
+import { PreparatoriPrevisti } from "@/components/preparatore-stato";
 import { useState } from "react";
 import { PannelloCampo } from "@/components/editor-preparatore";
 import type { CampoConLuogo } from "@/lib/luoghi";
-import { preparatoriVuoti, TIPI_PREPARATORE, type Preparatori } from "@/lib/preparatore";
+import { preparatoriVuoti, type Preparatori } from "@/lib/preparatore";
 import { misureCampo, misuraTesto, nomeParte } from "@/lib/seduta";
 import { NOMI_GIORNI, SIGLE_GIORNI, type GiornoTipo } from "@/lib/settimana";
 
@@ -102,11 +102,7 @@ export function EditorSettimana({ campi, iniziale }: { campi: CampoConLuogo[]; i
                       ? " · campo intero"
                       : ""}
                 </span>
-                <span className="mt-0.5 flex gap-1">
-                  {TIPI_PREPARATORE.map((t) => (
-                    <PillPreparatore key={t.id} nome={t.breve} colore={t.colore} p={g.preparatori} tipo={t.id} />
-                  ))}
-                </span>
+                <PreparatoriPrevisti preparatori={g.preparatori} dimensione="h-3.5 w-3.5" className="mt-0.5 flex flex-wrap gap-x-2.5 gap-y-0.5 text-[11px]" />
               </span>
               <span className="text-slate-400">{isAperto ? "▴" : "▾"}</span>
             </button>
@@ -185,28 +181,6 @@ export function EditorSettimana({ campi, iniziale }: { campi: CampoConLuogo[]; i
   );
 }
 
-function PillPreparatore({ nome, colore, p, tipo }: { nome: string; colore: string; p: Preparatori; tipo: "atletico" | "portieri" }) {
-  const x = p[tipo];
-  const testo =
-    x.presenza === "si"
-      ? x.dove === "fuori"
-        ? "sì · fuori"
-        : x.zone.some((z) => z.area)
-          ? "sì · zona"
-          : "sì"
-      : x.presenza === "no"
-        ? "no"
-        : "?";
-  return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-[10px] font-semibold ${x.presenza === "si" ? "text-slate-800" : "text-slate-400"}`}
-      style={{ borderColor: x.presenza === "si" ? colore : "#e2e8f0" }}
-    >
-      <IconaPreparatore tipo={tipo} colore={x.presenza === "si" ? colore : "#cbd5e1"} className="h-3 w-3" />
-      {nome} {testo}
-    </span>
-  );
-}
 
 // Cambiando campo (con altre misure) le zone disegnate non valgono più
 function senzaAree(p: Preparatori): Preparatori {

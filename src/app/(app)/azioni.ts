@@ -1139,6 +1139,9 @@ export async function segnaAssenza(personaId: string, _: Esito, dati: FormData):
     motivo,
     segnalata_da: segnalataDa,
     note: testo(dati.get("note")),
+    // preparatore assente: chi lo sostituisce (dallo staff o un nome)
+    sostituto_id: /^[0-9a-f-]{36}$/.test(testo(dati.get("sostituto_id")) ?? "") ? testo(dati.get("sostituto_id")) : null,
+    sostituto_nome: testo(dati.get("sostituto_id")) ? null : (testo(dati.get("sostituto_nome"))?.slice(0, 80) ?? null),
   });
   if (error) {
     if (error.code === "23514") return { errore: "Periodo non valido (al massimo un anno)." };
