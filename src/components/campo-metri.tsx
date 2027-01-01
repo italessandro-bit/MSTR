@@ -202,17 +202,37 @@ export function unitaVista(v: Rettangolo) {
   return Math.max(v.w, v.h) / 38;
 }
 
+// Scurisce un colore esadecimale (per bordi e ombre degli attrezzi)
+function scuro(hex: string, f = 0.35) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (k: number) => Math.round(((n >> k) & 255) * (1 - f));
+  return `rgb(${c(16)},${c(8)},${c(0)})`;
+}
+
+function Ombra({ x, y, rx, ry }: { x: number; y: number; rx: number; ry: number }) {
+  return <ellipse cx={x} cy={y} rx={rx} ry={ry} fill="#000" fillOpacity={0.25} />;
+}
+
+// Alone di selezione attorno a un elemento
+function Alone({ x, y, r }: { x: number; y: number; r: number }) {
+  return <circle cx={x} cy={y} r={r} fill="#fde047" fillOpacity={0.22} stroke="#fde047" strokeWidth={r * 0.12} strokeDasharray={`${r * 0.35} ${r * 0.2}`} />;
+}
+
 // Un elemento disegnato (attrezzo, giocatore, freccia, zona)
 export function DisegnoElemento({ e, u, selezionato = false }: { e: Elemento; u: number; selezionato?: boolean }) {
-  const alone = selezionato ? { stroke: "#fde047", strokeWidth: u * 0.35 } : {};
   switch (e.t) {
     case "giocatore": {
-      const bianco = e.c === "bianco" || e.c === "giallo";
+      const col = COLORI_GIOCATORE[e.c];
+      const chiaro = e.c === "bianco" || e.c === "giallo";
+      const r = u * 0.95;
       return (
         <g>
-          <circle cx={e.x} cy={e.y} r={u * 0.95} fill={COLORI_GIOCATORE[e.c]} stroke="#0f172a" strokeWidth={u * 0.12} {...alone} />
+          {selezionato ? <Alone x={e.x} y={e.y} r={r * 1.55} /> : null}
+          <Ombra x={e.x + r * 0.12} y={e.y + r * 0.22} rx={r} ry={r * 0.92} />
+          <circle cx={e.x} cy={e.y} r={r} fill={col} stroke={chiaro ? "#475569" : scuro(col, 0.45)} strokeWidth={r * 0.16} />
+          <ellipse cx={e.x - r * 0.3} cy={e.y - r * 0.38} rx={r * 0.38} ry={r * 0.22} fill="white" fillOpacity={0.35} />
           {e.n ? (
-            <text x={e.x} y={e.y + u * 0.38} textAnchor="middle" fontSize={u * 1.05} fontWeight={800} fill={bianco ? "#0f172a" : "white"}>
+            <text x={e.x} y={e.y + r * 0.38} textAnchor="middle" fontSize={r * 1.1} fontWeight={800} fill={chiaro ? "#0f172a" : "white"}>
               {e.n}
             </text>
           ) : null}
@@ -221,53 +241,132 @@ export function DisegnoElemento({ e, u, selezionato = false }: { e: Elemento; u:
     }
     case "cono": {
       const c = COLORI_ATTREZZO[e.c ?? 0];
-      return <polygon points={`${e.x},${e.y - u * 0.9} ${e.x - u * 0.6},${e.y + u * 0.55} ${e.x + u * 0.6},${e.y + u * 0.55}`} fill={c} stroke="#0f172a" strokeWidth={u * 0.08} {...alone} />;
-    }
-    case "cinesino":
-      return <ellipse cx={e.x} cy={e.y} rx={u * 0.55} ry={u * 0.32} fill={COLORI_ATTREZZO[e.c ?? 0]} stroke="#0f172a" strokeWidth={u * 0.08} {...alone} />;
-    case "paletto":
+      const h = u * 1.5;
+      const b = u * 0.62;
+      const top = e.y - h * 0.62;
+      const base = e.y + h * 0.3;
+      const banda = (t: number) => [e.x - b * t, top + (base - top) * t, e.x + b * t, top + (base - top) * t] as const;
+      const [a1x, a1y, a2x, a2y] = banda(0.42);
+      const [b1x, b1y, b2x, b2y] = banda(0.62);
       return (
         <g>
-          <line x1={e.x} y1={e.y - u * 1.3} x2={e.x} y2={e.y + u * 0.3} stroke={COLORI_ATTREZZO[e.c ?? 0]} strokeWidth={u * 0.3} strokeLinecap="round" />
-          <circle cx={e.x} cy={e.y + u * 0.3} r={u * 0.25} fill="#0f172a" {...alone} />
-        </g>
-      );
-    case "ostacolo":
-      return (
-        <path
-          d={`M${e.x - u * 0.8},${e.y + u * 0.3} L${e.x - u * 0.8},${e.y - u * 0.4} L${e.x + u * 0.8},${e.y - u * 0.4} L${e.x + u * 0.8},${e.y + u * 0.3}`}
-          fill="none"
-          stroke={selezionato ? "#fde047" : COLORI_ATTREZZO[e.c ?? 0]}
-          strokeWidth={u * 0.22}
-        />
-      );
-    case "palla":
-      return <circle cx={e.x} cy={e.y} r={u * 0.42} fill="white" stroke="#0f172a" strokeWidth={u * 0.12} {...alone} />;
-    case "porta":
-    case "porticina": {
-      const larga = e.t === "porta" ? Math.max(u * 3, 5) : Math.max(u * 2, 2);
-      const fondo = larga * 0.28;
-      return (
-        <g transform={`rotate(${e.r} ${e.x} ${e.y})`}>
-          <rect x={e.x - larga / 2} y={e.y - fondo} width={larga} height={fondo} fill="white" fillOpacity={0.25} stroke={selezionato ? "#fde047" : "white"} strokeWidth={u * 0.2} />
-          <line x1={e.x - larga / 2} y1={e.y} x2={e.x + larga / 2} y2={e.y} stroke="white" strokeWidth={u * 0.3} />
+          {selezionato ? <Alone x={e.x} y={e.y} r={u * 1.35} /> : null}
+          <Ombra x={e.x + u * 0.15} y={base + u * 0.12} rx={b * 1.35} ry={u * 0.26} />
+          <rect x={e.x - b * 1.3} y={base - u * 0.1} width={b * 2.6} height={u * 0.28} rx={u * 0.1} fill={scuro(c, 0.2)} />
+          <path d={`M${e.x - u * 0.09},${top} L${e.x + u * 0.09},${top} L${e.x + b},${base} L${e.x - b},${base} Z`} fill={c} stroke={scuro(c)} strokeWidth={u * 0.07} strokeLinejoin="round" />
+          <path d={`M${a1x},${a1y} L${a2x},${a2y} L${b2x},${b2y} L${b1x},${b1y} Z`} fill="white" fillOpacity={0.9} />
+          <path d={`M${e.x - u * 0.05},${top + u * 0.1} L${e.x - b * 0.55},${base - u * 0.05}`} stroke="white" strokeOpacity={0.35} strokeWidth={u * 0.1} strokeLinecap="round" />
         </g>
       );
     }
-    case "zona":
+    case "cinesino": {
+      const c = COLORI_ATTREZZO[e.c ?? 0];
+      const r = u * 0.62;
+      return (
+        <g>
+          {selezionato ? <Alone x={e.x} y={e.y} r={r * 1.9} /> : null}
+          <Ombra x={e.x + r * 0.15} y={e.y + r * 0.22} rx={r} ry={r * 0.9} />
+          <circle cx={e.x} cy={e.y} r={r} fill={c} stroke={scuro(c)} strokeWidth={u * 0.07} />
+          <circle cx={e.x} cy={e.y} r={r * 0.66} fill="none" stroke={scuro(c, 0.18)} strokeWidth={u * 0.05} />
+          <circle cx={e.x} cy={e.y} r={r * 0.3} fill={scuro(c, 0.5)} />
+          <path d={`M${e.x - r * 0.75},${e.y - r * 0.3} A${r * 0.8},${r * 0.8} 0 0 1 ${e.x - r * 0.1},${e.y - r * 0.8}`} stroke="white" strokeOpacity={0.5} strokeWidth={u * 0.08} fill="none" strokeLinecap="round" />
+        </g>
+      );
+    }
+    case "paletto": {
+      const c = COLORI_ATTREZZO[e.c ?? 0];
+      const h = u * 1.9;
+      const w = u * 0.24;
+      const top = e.y - h * 0.85;
+      const pezzi = 4;
+      return (
+        <g>
+          {selezionato ? <Alone x={e.x} y={e.y - h * 0.35} r={u * 1.35} /> : null}
+          <Ombra x={e.x + u * 0.3} y={e.y + u * 0.15} rx={u * 0.55} ry={u * 0.2} />
+          <ellipse cx={e.x} cy={e.y + u * 0.08} rx={u * 0.45} ry={u * 0.2} fill="#1e293b" />
+          {Array.from({ length: pezzi }, (_, k) => (
+            <rect key={k} x={e.x - w / 2} y={top + ((e.y - top) / pezzi) * k} width={w} height={(e.y - top) / pezzi} fill={k % 2 ? "white" : c} />
+          ))}
+          <rect x={e.x - w / 2} y={top} width={w} height={e.y - top} fill="none" stroke={scuro(c, 0.5)} strokeWidth={u * 0.05} />
+          <circle cx={e.x} cy={top} r={w * 0.62} fill={c} stroke={scuro(c, 0.5)} strokeWidth={u * 0.05} />
+        </g>
+      );
+    }
+    case "ostacolo": {
+      const c = COLORI_ATTREZZO[e.c ?? 0];
+      const l = u * 1.0;
+      return (
+        <g transform={`rotate(${e.r ?? 0} ${e.x} ${e.y})`}>
+          {selezionato ? <Alone x={e.x} y={e.y} r={u * 1.4} /> : null}
+          <Ombra x={e.x + u * 0.1} y={e.y + u * 0.3} rx={l * 1.1} ry={u * 0.22} />
+          <rect x={e.x - l - u * 0.12} y={e.y - u * 0.45} width={u * 0.24} height={u * 0.9} rx={u * 0.08} fill={scuro(c, 0.3)} />
+          <rect x={e.x + l - u * 0.12} y={e.y - u * 0.45} width={u * 0.24} height={u * 0.9} rx={u * 0.08} fill={scuro(c, 0.3)} />
+          <rect x={e.x - l} y={e.y - u * 0.16} width={l * 2} height={u * 0.32} rx={u * 0.1} fill={c} stroke={scuro(c)} strokeWidth={u * 0.05} />
+          {[-0.5, 0, 0.5].map((f) => (
+            <rect key={f} x={e.x + l * f - u * 0.12} y={e.y - u * 0.16} width={u * 0.24} height={u * 0.32} fill="white" fillOpacity={0.85} />
+          ))}
+        </g>
+      );
+    }
+    case "palla": {
+      const r = u * 0.5;
+      const pent = (k: number, rr: number) => [e.x + rr * Math.sin((k * 2 * Math.PI) / 5), e.y - rr * Math.cos((k * 2 * Math.PI) / 5)] as const;
+      return (
+        <g>
+          {selezionato ? <Alone x={e.x} y={e.y} r={r * 2.4} /> : null}
+          <Ombra x={e.x + r * 0.2} y={e.y + r * 0.3} rx={r} ry={r * 0.85} />
+          <circle cx={e.x} cy={e.y} r={r} fill="white" stroke="#0f172a" strokeWidth={r * 0.12} />
+          <polygon points={[0, 1, 2, 3, 4].map((k) => pent(k, r * 0.38).join(",")).join(" ")} fill="#0f172a" />
+          {[0, 1, 2, 3, 4].map((k) => {
+            const [x1, y1] = pent(k, r * 0.38);
+            const [x2, y2] = pent(k, r * 0.92);
+            return <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#0f172a" strokeWidth={r * 0.1} />;
+          })}
+        </g>
+      );
+    }
+    case "porta":
+    case "porticina": {
+      const grande = e.t === "porta";
+      const larga = grande ? Math.max(u * 3.2, 7.32) : Math.max(u * 2, 2);
+      const fondo = larga * (grande ? 0.27 : 0.35);
+      const x0 = e.x - larga / 2;
+      const maglie = grande ? 8 : 5;
+      const palo = u * (grande ? 0.32 : 0.24);
+      return (
+        <g transform={`rotate(${e.r} ${e.x} ${e.y})`}>
+          {selezionato ? (
+            <rect x={x0 - u * 0.5} y={e.y - fondo - u * 0.5} width={larga + u} height={fondo + u} rx={u * 0.4} fill="#fde047" fillOpacity={0.22} stroke="#fde047" strokeWidth={u * 0.15} />
+          ) : null}
+          <rect x={x0} y={e.y - fondo} width={larga} height={fondo} fill="white" fillOpacity={0.18} />
+          {Array.from({ length: maglie - 1 }, (_, k) => (
+            <line key={`v${k}`} x1={x0 + (larga / maglie) * (k + 1)} y1={e.y - fondo} x2={x0 + (larga / maglie) * (k + 1)} y2={e.y} stroke="white" strokeOpacity={0.5} strokeWidth={u * 0.05} />
+          ))}
+          {[1, 2].map((k) => (
+            <line key={`o${k}`} x1={x0} y1={e.y - (fondo / 3) * k} x2={x0 + larga} y2={e.y - (fondo / 3) * k} stroke="white" strokeOpacity={0.5} strokeWidth={u * 0.05} />
+          ))}
+          <path d={`M${x0},${e.y} V${e.y - fondo} H${x0 + larga} V${e.y}`} fill="none" stroke="white" strokeOpacity={0.8} strokeWidth={u * 0.1} />
+          <line x1={x0} y1={e.y} x2={x0 + larga} y2={e.y} stroke="#0f172a" strokeOpacity={0.45} strokeWidth={palo * 1.5} strokeLinecap="round" />
+          <line x1={x0} y1={e.y} x2={x0 + larga} y2={e.y} stroke={grande ? "white" : "#fb923c"} strokeWidth={palo} strokeLinecap="round" />
+        </g>
+      );
+    }
+    case "zona": {
+      const c = COLORI_ATTREZZO[e.c ?? 0];
       return (
         <rect
           x={e.x}
           y={e.y}
           width={e.w}
           height={e.h}
-          fill={COLORI_ATTREZZO[e.c ?? 0]}
-          fillOpacity={0.18}
-          stroke={selezionato ? "#fde047" : COLORI_ATTREZZO[e.c ?? 0]}
-          strokeWidth={u * 0.18}
+          fill={c}
+          fillOpacity={selezionato ? 0.3 : 0.18}
+          stroke={selezionato ? "#fde047" : c}
+          strokeWidth={u * (selezionato ? 0.28 : 0.18)}
           strokeDasharray={`${u * 0.6} ${u * 0.4}`}
         />
       );
+    }
     case "freccia":
       return <Freccia e={e} u={u} selezionato={selezionato} />;
   }

@@ -195,11 +195,13 @@ export const COLORI_GIOCATORE = {
   verde: "#16a34a",
 } as const;
 export type ColoreGiocatore = keyof typeof COLORI_GIOCATORE;
-export const COLORI_ATTREZZO = ["#f97316", "#facc15", "#2563eb", "#ef4444", "#f8fafc"];
+// Colori di coni, cinesini, paletti, ostacoli e aree (l'indice è salvato)
+export const COLORI_ATTREZZO = ["#f97316", "#facc15", "#2563eb", "#ef4444", "#f8fafc", "#22c55e", "#ec4899", "#06b6d4", "#1e293b"];
+export const NOMI_COLORI_ATTREZZO = ["Arancione", "Giallo", "Blu", "Rosso", "Bianco", "Verde", "Fucsia", "Azzurro", "Nero"];
 
 export type Elemento =
   | { t: "giocatore"; x: number; y: number; c: ColoreGiocatore; n?: string }
-  | { t: "cono" | "cinesino" | "paletto" | "palla" | "ostacolo"; x: number; y: number; c?: number }
+  | { t: "cono" | "cinesino" | "paletto" | "palla" | "ostacolo"; x: number; y: number; c?: number; r?: number }
   | { t: "porta" | "porticina"; x: number; y: number; r: number }
   | { t: "freccia"; s: "passaggio" | "movimento" | "conduzione" | "tiro"; x1: number; y1: number; x2: number; y2: number }
   | { t: "zona"; x: number; y: number; w: number; h: number; c?: number };
@@ -305,6 +307,12 @@ export function leggiRettangolo(v: unknown, m: Misure): Rettangolo | null {
   return r;
 }
 
+// Rotazione a passi di 15 gradi, tra 0 e 345
+const angolo = (v: unknown) => {
+  const a = Math.round(Number(v) / 15) * 15;
+  return Number.isFinite(a) ? ((a % 360) + 360) % 360 : 0;
+};
+
 function leggiElemento(v: unknown, m: Misure): Elemento | null {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
@@ -318,10 +326,10 @@ function leggiElemento(v: unknown, m: Misure): Elemento | null {
     case "paletto":
     case "palla":
     case "ostacolo":
-      return { t: o.t, x, y, c: n(o.c, 0, COLORI_ATTREZZO.length - 1, 0) };
+      return { t: o.t, x, y, c: n(o.c, 0, COLORI_ATTREZZO.length - 1, 0), ...(o.t === "ostacolo" ? { r: angolo(o.r) } : {}) };
     case "porta":
     case "porticina":
-      return { t: o.t, x, y, r: [0, 90, 180, 270].includes(Number(o.r)) ? Number(o.r) : 0 };
+      return { t: o.t, x, y, r: angolo(o.r) };
     case "freccia":
       return {
         t: "freccia",

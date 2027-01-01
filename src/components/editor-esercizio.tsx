@@ -5,6 +5,7 @@ import { CampoMetri, DisegnoElemento, ZoneOccupate, unitaVista } from "@/compone
 import {
   COLORI_ATTREZZO,
   COLORI_GIOCATORE,
+  NOMI_COLORI_ATTREZZO,
   arrotonda,
   eDiSpazio,
   misuraTesto,
@@ -17,7 +18,11 @@ import {
 } from "@/lib/seduta";
 
 type Livello = "zona" | "materiali" | "movimenti";
-type Strumento = "sposta" | "giocatore" | TipoAttrezzo | "passaggio" | "movimento" | "conduzione" | "tiro" | "zona";
+type Freccia = "passaggio" | "movimento" | "conduzione" | "tiro";
+type Strumento = "sposta" | "giocatore" | TipoAttrezzo | Freccia | "zona";
+type Disposizione = "singolo" | "fila" | "angoli";
+type Punto = { x: number; y: number };
+type Guide = { x?: number; y?: number };
 
 const ATTREZZI: { id: TipoAttrezzo; nome: string }[] = [
   { id: "cono", nome: "Cono" },
@@ -28,12 +33,12 @@ const ATTREZZI: { id: TipoAttrezzo; nome: string }[] = [
   { id: "porticina", nome: "Porticina" },
   { id: "porta", nome: "Porta" },
 ];
-const FRECCE = [
+const FRECCE: { id: Freccia; nome: string }[] = [
   { id: "passaggio", nome: "Passaggio" },
   { id: "movimento", nome: "Movimento" },
   { id: "conduzione", nome: "Conduzione" },
   { id: "tiro", nome: "Tiro" },
-] as const;
+];
 const NOMI_COLORE: Record<ColoreGiocatore, string> = {
   rosso: "Rossi",
   blu: "Blu",
@@ -41,9 +46,31 @@ const NOMI_COLORE: Record<ColoreGiocatore, string> = {
   verde: "Portiere",
   bianco: "Mister",
 };
+const eFreccia = (s: Strumento): s is Freccia => FRECCE.some((f) => f.id === s);
+const colorabile = (s: Strumento) => ["cono", "cinesino", "paletto", "ostacolo", "zona"].includes(s);
+const inSerie = (s: Strumento) => s === "giocatore" || ["cono", "cinesino", "paletto", "ostacolo", "palla"].includes(s);
+const tondo = (v: number) => Math.round(v * 10) / 10;
 
-// Editor di un esercizio: prima la zona del campo (pronta o disegnata col
-// dito), poi il disegno nella zona ingrandita, con giocatori, attrezzi e frecce.
+// Punto di riferimento di un elemento (dove si aggancia e da dove si sposta)
+function centro(e: Elemento): Punto {
+  if (e.t === "freccia") return { x: (e.x1 + e.x2) / 2, y: (e.y1 + e.y2) / 2 };
+  if (e.t === "zona") return { x: e.x + e.w / 2, y: e.y + e.h / 2 };
+  return { x: e.x, y: e.y };
+}
+function spostato(e: Elemento, dx: number, dy: number): Elemento {
+  if (e.t === "freccia") return { ...e, x1: tondo(e.x1 + dx), y1: tondo(e.y1 + dy), x2: tondo(e.x2 + dx), y2: tondo(e.y2 + dy) };
+  return { ...e, x: tondo(e.x + dx), y: tondo(e.y + dy) };
+}
+// Porta l'elemento ad avere il centro in (x, y)
+function centratoIn(e: Elemento, x: number, y: number): Elemento {
+  const c = centro(e);
+  return spostato(e, x - c.x, y - c.y);
+}
+
+// Editor di un esercizio: prima lo spazio (zona del campo), poi i materiali,
+// poi giocatori, movimenti e palla. Gli elementi si spostano trascinandoli;
+// con gli aiuti attivi si agganciano alle linee dello spazio e agli altri
+// elementi, o alla griglia.
 export function EditorEsercizio({
   valore,
   onChange,
@@ -56,60 +83,98 @@ export function EditorEsercizio({
   occupate?: { area: Rettangolo; colore?: string; n?: number }[]; // zone occupate da altri in quel momento
 }) {
   const [modo, setModo] = useState<Livello>(valore.area ? "materiali" : "zona");
-  const [strumento, setStrumento] = useState<Strumento>("giocatore");
+  const [strumento, setStrumento] = useState<Strumento>("cono");
   const [colore, setColore] = useState<ColoreGiocatore>("rosso");
-  const [selezionato, setSelezionato] = useState<number | null>(null);
+  const [coloreAttrezzo, setColoreAttrezzo] = useState(0);
+  const [disposizione, setDisposizione] = useState<Disposizione>("singolo");
+  const [quanti, setQuanti] = useState(5);
+  const [aggancio, setAggancio] = useState(true);
+  const [griglia, setGriglia] = useState(0);
+  const [selezionati, setSelezionati] = useState<number[]>([]);
   const [storia, setStoria] = useState<Elemento[][]>([]);
   const [bozza, setBozza] = useState<Rettangolo | null>(null);
-  const [anteprima, setAnteprima] = useState<Elemento | null>(null);
+  const [anteprima, setAnteprima] = useState<Elemento[]>([]);
+  const [lazo, setLazo] = useState<Rettangolo | null>(null);
+  const [guide, setGuide] = useState<Guide>({});
   const svg = useRef<SVGSVGElement>(null);
-  const gesto = useRef<{ tipo: "rett" | "freccia" | "sposta"; x: number; y: number; indice?: number; mosso?: boolean } | null>(null);
+  const gesto = useRef<
+    | { tipo: "rett" | "freccia" | "fila" | "angoli" | "piazza" | "lazo"; da: Punto }
+    | { tipo: "sposta"; da: Punto; indici: number[]; origini: Elemento[]; perno: Punto; mosso: boolean }
+    | null
+  >(null);
 
   const m = valore.campo;
   const intero = { x: 0, y: 0, w: m.larghezza, h: m.lunghezza };
   const area = valore.area ?? porzione ?? intero;
   const vista = modo === "zona" ? intero : area;
   const u = unitaVista(vista);
+  const livelloSpazio = modo === "materiali";
+  const delLivello = (e: Elemento) => eDiSpazio(e) === livelloSpazio;
 
-  function punto(e: EventoPuntatore) {
+  function punto(e: EventoPuntatore): Punto | null {
     const el = svg.current;
-    if (!el) return null;
+    const ctm = el?.getScreenCTM();
+    if (!el || !ctm) return null;
     const pt = el.createSVGPoint();
     pt.x = e.clientX;
     pt.y = e.clientY;
-    const ctm = el.getScreenCTM();
-    if (!ctm) return null;
     const p = pt.matrixTransform(ctm.inverse());
-    return {
-      x: Math.round(Math.min(m.larghezza, Math.max(0, p.x)) * 10) / 10,
-      y: Math.round(Math.min(m.lunghezza, Math.max(0, p.y)) * 10) / 10,
-    };
+    return { x: Math.min(m.larghezza, Math.max(0, p.x)), y: Math.min(m.lunghezza, Math.max(0, p.y)) };
+  }
+
+  // Aggancio: alle linee dello spazio (bordi e metà) e agli altri elementi,
+  // altrimenti alla griglia; restituisce anche le guide da mostrare
+  function aggancia(p: Punto, escludi: number[] = []): Punto & { guide: Guide } {
+    const g: Guide = {};
+    let { x, y } = p;
+    if (aggancio) {
+      const xs = [area.x, area.x + area.w / 2, area.x + area.w];
+      const ys = [area.y, area.y + area.h / 2, area.y + area.h];
+      valore.elementi.forEach((e, i) => {
+        if (escludi.includes(i) || e.t === "freccia") return;
+        const c = centro(e);
+        xs.push(c.x);
+        ys.push(c.y);
+        if (e.t === "zona") {
+          xs.push(e.x, e.x + e.w);
+          ys.push(e.y, e.y + e.h);
+        }
+      });
+      const soglia = u * 0.7;
+      const vx = xs.reduce((b, v) => (Math.abs(v - p.x) < Math.abs(b - p.x) ? v : b), Infinity);
+      const vy = ys.reduce((b, v) => (Math.abs(v - p.y) < Math.abs(b - p.y) ? v : b), Infinity);
+      if (Math.abs(vx - p.x) <= soglia) x = g.x = vx;
+      if (Math.abs(vy - p.y) <= soglia) y = g.y = vy;
+    }
+    if (griglia > 0) {
+      if (g.x === undefined) x = area.x + Math.round((x - area.x) / griglia) * griglia;
+      if (g.y === undefined) y = area.y + Math.round((y - area.y) / griglia) * griglia;
+    }
+    return { x: tondo(Math.min(m.larghezza, Math.max(0, x))), y: tondo(Math.min(m.lunghezza, Math.max(0, y))), guide: g };
   }
 
   function impostaElementi(elementi: Elemento[], salvaStoria = true) {
-    if (salvaStoria) setStoria((s) => [...s.slice(-30), valore.elementi]);
+    if (salvaStoria) setStoria((s) => [...s.slice(-40), valore.elementi]);
     onChange({ ...valore, elementi });
   }
   function annulla() {
     const prima = storia.at(-1);
     if (!prima) return;
     setStoria((s) => s.slice(0, -1));
-    setSelezionato(null);
+    setSelezionati([]);
     onChange({ ...valore, elementi: prima });
   }
 
-  // Elemento più vicino al punto toccato (per spostarlo o selezionarlo)
-  function vicino(p: { x: number; y: number }): number | null {
+  // Elemento del livello più vicino al punto toccato
+  function vicino(p: Punto): number | null {
     let migliore: number | null = null;
-    let distanza = u * 1.8;
+    let distanza = u * 1.6;
     valore.elementi.forEach((e, i) => {
-      // si toccano solo gli elementi del livello che si sta disegnando
-      if (eDiSpazio(e) !== (modo === "materiali")) return;
+      if (!delLivello(e)) return;
       let d: number;
       if (e.t === "freccia") {
-        const mx = (e.x1 + e.x2) / 2;
-        const my = (e.y1 + e.y2) / 2;
-        d = Math.min(Math.hypot(p.x - e.x2, p.y - e.y2), Math.hypot(p.x - mx, p.y - my), Math.hypot(p.x - e.x1, p.y - e.y1));
+        const c = centro(e);
+        d = Math.min(Math.hypot(p.x - e.x2, p.y - e.y2), Math.hypot(p.x - c.x, p.y - c.y), Math.hypot(p.x - e.x1, p.y - e.y1));
       } else if (e.t === "zona") {
         const dentro = p.x >= e.x && p.x <= e.x + e.w && p.y >= e.y && p.y <= e.y + e.h;
         d = dentro ? u * 1.5 : Infinity;
@@ -122,96 +187,209 @@ export function EditorEsercizio({
     return migliore;
   }
 
+  // Nuovo elemento dello strumento attivo in un punto
+  function nuovo(p: Punto): Elemento | null {
+    if (strumento === "giocatore") return { t: "giocatore", x: p.x, y: p.y, c: colore };
+    if (strumento === "porta" || strumento === "porticina") return { t: strumento, x: p.x, y: p.y, r: p.y > area.y + area.h / 2 ? 180 : 0 };
+    if (strumento === "palla") return { t: "palla", x: p.x, y: p.y };
+    if (strumento === "ostacolo") return { t: "ostacolo", x: p.x, y: p.y, c: coloreAttrezzo, r: 0 };
+    if (strumento === "cono" || strumento === "cinesino" || strumento === "paletto") return { t: strumento, x: p.x, y: p.y, c: coloreAttrezzo };
+    return null;
+  }
+
+  // Elementi in fila da A a B, oppure ai quattro angoli del rettangolo A-B
+  function serie(a: Punto, b: Punto): Elemento[] {
+    if (disposizione === "angoli")
+      return [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }].map((p) => nuovo({ x: tondo(p.x), y: tondo(p.y) })).filter((e): e is Elemento => e !== null);
+    const n = Math.max(2, quanti);
+    return Array.from({ length: n }, (_, k) => nuovo({ x: tondo(a.x + ((b.x - a.x) * k) / (n - 1)), y: tondo(a.y + ((b.y - a.y) * k) / (n - 1)) })).filter(
+      (e): e is Elemento => e !== null,
+    );
+  }
+
+  function iniziaSpostamento(i: number, p: Punto) {
+    const indici = selezionati.includes(i) ? selezionati : [i];
+    setSelezionati(indici);
+    setStoria((s) => [...s.slice(-40), valore.elementi]);
+    gesto.current = { tipo: "sposta", da: p, indici, origini: valore.elementi, perno: centro(valore.elementi[i]), mosso: false };
+  }
+
   function giu(e: EventoPuntatore<SVGSVGElement>) {
     const p = punto(e);
     if (!p) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     if (modo === "zona") {
-      gesto.current = { tipo: "rett", x: p.x, y: p.y };
-      setBozza({ x: p.x, y: p.y, w: 0, h: 0 });
+      gesto.current = { tipo: "rett", da: p };
+      setBozza({ ...p, w: 0, h: 0 });
+      return;
+    }
+    if (eFreccia(strumento)) {
+      // la freccia parte dall'elemento toccato (es. il giocatore che passa)
+      const i = vicino(p);
+      const da = i !== null ? centro(valore.elementi[i]) : aggancia(p);
+      gesto.current = { tipo: "freccia", da };
+      return;
+    }
+    if (strumento === "zona") {
+      const a = aggancia(p);
+      gesto.current = { tipo: "rett", da: a };
+      setGuide(a.guide);
+      return;
+    }
+    const i = vicino(p);
+    if (i !== null) {
+      iniziaSpostamento(i, p);
       return;
     }
     if (strumento === "sposta") {
-      const i = vicino(p);
-      setSelezionato(i);
-      if (i !== null) {
-        setStoria((s) => [...s.slice(-30), valore.elementi]);
-        gesto.current = { tipo: "sposta", x: p.x, y: p.y, indice: i };
-      }
+      setSelezionati([]);
+      gesto.current = { tipo: "lazo", da: p };
+      setLazo({ ...p, w: 0, h: 0 });
       return;
     }
-    if (strumento === "zona" || FRECCE.some((f) => f.id === strumento)) {
-      gesto.current = { tipo: strumento === "zona" ? "rett" : "freccia", x: p.x, y: p.y };
-      return;
+    setSelezionati([]);
+    const a = aggancia(p);
+    setGuide(a.guide);
+    if (disposizione !== "singolo" && inSerie(strumento)) {
+      gesto.current = { tipo: disposizione, da: a };
+      setAnteprima(serie(a, a).slice(0, 1));
+    } else {
+      gesto.current = { tipo: "piazza", da: a };
+      const n = nuovo(a);
+      setAnteprima(n ? [n] : []);
     }
-    // Posa un giocatore o un attrezzo
-    const nuovo: Elemento =
-      strumento === "giocatore"
-        ? { t: "giocatore", x: p.x, y: p.y, c: colore }
-        : strumento === "porta" || strumento === "porticina"
-          ? { t: strumento, x: p.x, y: p.y, r: p.y > area.y + area.h / 2 ? 180 : 0 }
-          : { t: strumento as "cono", x: p.x, y: p.y, c: 0 };
-    impostaElementi([...valore.elementi, nuovo]);
-    setSelezionato(null);
   }
 
   function muovi(e: EventoPuntatore<SVGSVGElement>) {
     const g = gesto.current;
     const p = punto(e);
     if (!g || !p) return;
-    const rett = { x: Math.min(g.x, p.x), y: Math.min(g.y, p.y), w: Math.abs(p.x - g.x), h: Math.abs(p.y - g.y) };
-    if (g.tipo === "rett") {
-      if (modo === "zona") setBozza(rett);
-      else setAnteprima({ t: "zona", ...rett, c: 0 });
-    } else if (g.tipo === "freccia") {
-      setAnteprima({ t: "freccia", s: strumento as "passaggio", x1: g.x, y1: g.y, x2: p.x, y2: p.y });
-    } else if (g.tipo === "sposta" && g.indice !== undefined) {
-      const dx = p.x - g.x;
-      const dy = p.y - g.y;
-      g.x = p.x;
-      g.y = p.y;
+    if (g.tipo === "rett" && modo === "zona") {
+      setBozza({ x: Math.min(g.da.x, p.x), y: Math.min(g.da.y, p.y), w: Math.abs(p.x - g.da.x), h: Math.abs(p.y - g.da.y) });
+      return;
+    }
+    if (g.tipo === "lazo") {
+      setLazo({ x: Math.min(g.da.x, p.x), y: Math.min(g.da.y, p.y), w: Math.abs(p.x - g.da.x), h: Math.abs(p.y - g.da.y) });
+      return;
+    }
+    if (g.tipo === "sposta") {
+      const dx = p.x - g.da.x;
+      const dy = p.y - g.da.y;
+      if (!g.mosso && Math.hypot(dx, dy) < u * 0.3) return;
       g.mosso = true;
-      const el = valore.elementi.map((x, i) => {
-        if (i !== g.indice) return x;
-        if (x.t === "freccia") return { ...x, x1: x.x1 + dx, y1: x.y1 + dy, x2: x.x2 + dx, y2: x.y2 + dy };
-        return { ...x, x: x.x + dx, y: x.y + dy };
-      });
-      onChange({ ...valore, elementi: el });
+      // si aggancia il perno (l'elemento preso), gli altri selezionati lo seguono
+      const a = aggancia({ x: g.perno.x + dx, y: g.perno.y + dy }, g.indici);
+      setGuide(a.guide);
+      const ddx = a.x - g.perno.x;
+      const ddy = a.y - g.perno.y;
+      onChange({ ...valore, elementi: g.origini.map((x, i) => (g.indici.includes(i) ? spostato(x, ddx, ddy) : x)) });
+      return;
+    }
+    const a = g.tipo === "freccia" ? (() => {
+      const i = vicino(p);
+      return i !== null ? { ...centro(valore.elementi[i]), guide: {} } : aggancia(p);
+    })() : aggancia(p);
+    setGuide(a.guide);
+    if (g.tipo === "freccia") setAnteprima([{ t: "freccia", s: strumento as Freccia, x1: g.da.x, y1: g.da.y, x2: a.x, y2: a.y }]);
+    else if (g.tipo === "rett")
+      setAnteprima([{ t: "zona", x: Math.min(g.da.x, a.x), y: Math.min(g.da.y, a.y), w: Math.abs(a.x - g.da.x), h: Math.abs(a.y - g.da.y), c: coloreAttrezzo }]);
+    else if (g.tipo === "fila" || g.tipo === "angoli") setAnteprima(serie(g.da, a));
+    else if (g.tipo === "piazza") {
+      const n = nuovo(a);
+      setAnteprima(n ? [n] : []);
     }
   }
 
   function su() {
     const g = gesto.current;
     gesto.current = null;
+    setGuide({});
     if (!g) return;
-    if (modo === "zona" && bozza) {
-      if (bozza.w >= 2 && bozza.h >= 2) onChange({ ...valore, area: arrotonda(bozza, m) });
+    if (modo === "zona") {
+      if (bozza && bozza.w >= 2 && bozza.h >= 2) onChange({ ...valore, area: arrotonda(bozza, m) });
       setBozza(null);
+      return;
+    }
+    if (g.tipo === "lazo") {
+      const r = lazo;
+      setLazo(null);
+      if (r && r.w > u * 0.5 && r.h > u * 0.5)
+        setSelezionati(
+          valore.elementi.flatMap((x, i) => {
+            const c = centro(x);
+            return delLivello(x) && c.x >= r.x && c.x <= r.x + r.w && c.y >= r.y && c.y <= r.y + r.h ? [i] : [];
+          }),
+        );
       return;
     }
     if (g.tipo === "sposta") {
       if (!g.mosso) setStoria((s) => s.slice(0, -1));
       return;
     }
-    const a = anteprima;
-    setAnteprima(null);
-    if (!a) return;
+    const nuovi = anteprima;
+    setAnteprima([]);
+    if (!nuovi.length) return;
+    const a = nuovi[0];
     if (a.t === "zona" && (a.w < 1 || a.h < 1)) return;
     if (a.t === "freccia" && Math.hypot(a.x2 - a.x1, a.y2 - a.y1) < u * 1.2) return;
-    impostaElementi([...valore.elementi, a.t === "zona" ? { ...a, ...arrotonda(a, m) } : a]);
+    // una fila troppo corta diventa un elemento solo
+    const daMettere = (g.tipo === "fila" || g.tipo === "angoli") && nuovi.length > 1 && Math.hypot(nuovi[0].t === "freccia" ? 0 : centro(nuovi.at(-1)!).x - centro(nuovi[0]).x, centro(nuovi.at(-1)!).y - centro(nuovi[0]).y) < u ? nuovi.slice(0, 1) : nuovi;
+    impostaElementi([...valore.elementi, ...daMettere.map((x) => (x.t === "zona" ? { ...x, ...arrotonda(x, m) } : x))]);
   }
 
-  const sel = selezionato !== null ? valore.elementi[selezionato] : null;
-  function modificaSel(campi: Partial<Elemento>) {
-    if (selezionato === null) return;
-    impostaElementi(valore.elementi.map((e, i) => (i === selezionato ? ({ ...e, ...campi } as Elemento) : e)));
+  // --- azioni sulla selezione ---
+  const sel = selezionati.map((i) => valore.elementi[i]).filter(Boolean);
+  function modificaSel(f: (e: Elemento) => Elemento) {
+    impostaElementi(valore.elementi.map((e, i) => (selezionati.includes(i) ? f(e) : e)));
+  }
+  function allinea(asse: "x" | "y") {
+    const media = tondo(sel.reduce((a, e) => a + centro(e)[asse], 0) / sel.length);
+    modificaSel((e) => (asse === "x" ? centratoIn(e, media, centro(e).y) : centratoIn(e, centro(e).x, media)));
+  }
+  function distribuisci(asse: "x" | "y") {
+    const ordine = [...selezionati].sort((a, b) => centro(valore.elementi[a])[asse] - centro(valore.elementi[b])[asse]);
+    const primo = centro(valore.elementi[ordine[0]])[asse];
+    const ultimo = centro(valore.elementi[ordine.at(-1)!])[asse];
+    const passo = (ultimo - primo) / (ordine.length - 1);
+    const pos = new Map(ordine.map((i, k) => [i, tondo(primo + passo * k)]));
+    impostaElementi(
+      valore.elementi.map((e, i) => {
+        const v = pos.get(i);
+        if (v === undefined) return e;
+        const c = centro(e);
+        return asse === "x" ? centratoIn(e, v, c.y) : centratoIn(e, c.x, v);
+      }),
+    );
+  }
+  function duplica() {
+    const copie = sel.map((e) => spostato(e, u * 1.5, u * 1.5));
+    const base = valore.elementi.length;
+    impostaElementi([...valore.elementi, ...copie]);
+    setSelezionati(copie.map((_, k) => base + k));
+  }
+  function togli() {
+    impostaElementi(valore.elementi.filter((_, i) => !selezionati.includes(i)));
+    setSelezionati([]);
+  }
+  function selezionaTutti() {
+    setStrumento("sposta");
+    setSelezionati(valore.elementi.flatMap((e, i) => (delLivello(e) ? [i] : [])));
   }
 
   const pronte = porzioniPronte(m);
+  const distanza = (() => {
+    const a = anteprima;
+    if (a.length < 2) return null;
+    const p0 = centro(a[0]);
+    const p1 = centro(a.at(-1)!);
+    if (disposizione === "angoli") return `${tondo(Math.abs(p1.x - p0.x))} × ${tondo(Math.abs(p1.y - p0.y))} m`;
+    const l = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+    return `${tondo(l)} m · uno ogni ${tondo(l / (a.length - 1))} m`;
+  })();
 
   return (
     <div className="space-y-2">
-      {/* Passo: zona o disegno */}
+      {/* Passo: spazio, materiali, movimenti */}
       <div className="grid grid-cols-3 rounded-xl bg-slate-200/70 p-1 text-[11px] font-bold leading-tight">
         {(
           [
@@ -225,7 +403,7 @@ export function EditorEsercizio({
             type="button"
             onClick={() => {
               setModo(id);
-              setSelezionato(null);
+              setSelezionati([]);
               if (id !== "zona") setStrumento(id === "materiali" ? "cono" : "giocatore");
             }}
             className={`rounded-lg py-2 ${modo === id ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`}
@@ -249,7 +427,22 @@ export function EditorEsercizio({
           ))}
         </div>
       ) : (
-        <Strumenti livello={modo} strumento={strumento} setStrumento={(s) => { setStrumento(s); setSelezionato(null); }} colore={colore} setColore={setColore} />
+        <Strumenti
+          livello={modo}
+          strumento={strumento}
+          setStrumento={(s) => {
+            setStrumento(s);
+            setSelezionati([]);
+          }}
+          colore={colore}
+          setColore={setColore}
+          coloreAttrezzo={coloreAttrezzo}
+          setColoreAttrezzo={setColoreAttrezzo}
+          disposizione={disposizione}
+          setDisposizione={setDisposizione}
+          quanti={quanti}
+          setQuanti={setQuanti}
+        />
       )}
 
       <div className="mx-auto w-full max-w-md">
@@ -265,7 +458,9 @@ export function EditorEsercizio({
           onPointerCancel={() => {
             gesto.current = null;
             setBozza(null);
-            setAnteprima(null);
+            setAnteprima([]);
+            setLazo(null);
+            setGuide({});
           }}
           style={{ maxHeight: "70vh" }}
         >
@@ -293,13 +488,30 @@ export function EditorEsercizio({
             </>
           ) : (
             <>
+              {griglia > 0 ? <Griglia area={area} passo={griglia} u={u} /> : null}
               {valore.area ? <rect x={area.x} y={area.y} width={area.w} height={area.h} fill="none" stroke="white" strokeWidth={u * 0.15} strokeDasharray={`${u * 0.8} ${u * 0.5}`} /> : null}
-              {valore.elementi.map((e, i) => (
-                <g key={i} opacity={eDiSpazio(e) === (modo === "materiali") ? 1 : 0.45}>
-                  <DisegnoElemento e={e} u={u} selezionato={selezionato === i} />
+              {/* prima le aree, poi gli attrezzi, sopra giocatori e frecce */}
+              {valore.elementi
+                .map((e, i) => ({ e, i }))
+                .sort((a, b) => (a.e.t === "zona" ? 0 : eDiSpazio(a.e) ? 1 : 2) - (b.e.t === "zona" ? 0 : eDiSpazio(b.e) ? 1 : 2))
+                .map(({ e, i }) => (
+                  <g key={i} opacity={delLivello(e) ? 1 : 0.45}>
+                    <DisegnoElemento e={e} u={u} selezionato={selezionati.includes(i)} />
+                  </g>
+                ))}
+              {anteprima.map((a, k) => (
+                <g key={k} opacity={0.75}>
+                  <DisegnoElemento e={a} u={u} />
                 </g>
               ))}
-              {anteprima ? <DisegnoElemento e={anteprima} u={u} /> : null}
+              {guide.x !== undefined ? <line x1={guide.x} y1={area.y - u} x2={guide.x} y2={area.y + area.h + u} stroke="#ef4444" strokeWidth={u * 0.1} strokeDasharray={`${u * 0.5} ${u * 0.3}`} /> : null}
+              {guide.y !== undefined ? <line x1={area.x - u} y1={guide.y} x2={area.x + area.w + u} y2={guide.y} stroke="#ef4444" strokeWidth={u * 0.1} strokeDasharray={`${u * 0.5} ${u * 0.3}`} /> : null}
+              {lazo ? <rect x={lazo.x} y={lazo.y} width={lazo.w} height={lazo.h} fill="#fde047" fillOpacity={0.12} stroke="#fde047" strokeWidth={u * 0.12} strokeDasharray={`${u * 0.4} ${u * 0.3}`} /> : null}
+              {distanza ? (
+                <Etichetta x={area.x + area.w / 2} y={area.y + u * 1.6} u={u}>
+                  {distanza}
+                </Etichetta>
+              ) : null}
             </>
           )}
         </CampoMetri>
@@ -307,9 +519,7 @@ export function EditorEsercizio({
 
       {modo === "zona" ? (
         <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
-          <span>
-            {valore.area ? `Zona: ${misuraTesto(valore.area)}` : "Scegli una zona pronta o trascina sul campo per disegnarla."}
-          </span>
+          <span>{valore.area ? `Spazio: ${misuraTesto(valore.area)}` : "Scegli una zona pronta o trascina sul campo per disegnarla."}</span>
           <button
             type="button"
             onClick={() => {
@@ -323,84 +533,216 @@ export function EditorEsercizio({
           </button>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="min-w-0 flex-1 text-slate-500">
+        <>
+          <p className="text-xs text-slate-500">
             {strumento === "sposta"
-              ? "Tocca un elemento per selezionarlo, trascinalo per spostarlo"
-              : FRECCE.some((f) => f.id === strumento) || strumento === "zona"
-                ? "Trascina dal punto di partenza a quello di arrivo"
-                : "Tocca il campo per posare"}
-          </span>
-          <button type="button" onClick={annulla} disabled={!storia.length} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-bold disabled:opacity-40">
-            ↶ Annulla
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (valore.elementi.length && confirm("Togliere tutti i disegni di questo esercizio?")) impostaElementi([]);
-            }}
-            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-bold"
-          >
-            Pulisci
-          </button>
-        </div>
+              ? "Tocca un elemento per selezionarlo, trascinalo per spostarlo. Trascina sul vuoto per selezionarne tanti."
+              : eFreccia(strumento) || strumento === "zona"
+                ? "Trascina dal punto di partenza a quello di arrivo."
+                : disposizione === "fila"
+                  ? `Trascina da dove inizia a dove finisce la fila: ne metto ${quanti}.`
+                  : disposizione === "angoli"
+                    ? "Trascina per disegnare il rettangolo: metto un elemento per angolo."
+                    : "Tocca il campo per posare. Trascina un elemento già posato per spostarlo."}
+          </p>
+          {/* Aiuti per allineare */}
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setAggancio(!aggancio)}
+              aria-pressed={aggancio}
+              className={`rounded-full border px-2.5 py-1 font-semibold ${aggancio ? "border-red-500 bg-red-50 text-red-700" : "border-slate-300 bg-white text-slate-600"}`}
+            >
+              {aggancio ? "✓ " : ""}Aggancia a linee ed elementi
+            </button>
+            <span className="ml-1 font-semibold text-slate-500">Griglia</span>
+            {[0, 1, 2, 5].map((g) => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setGriglia(g)}
+                className={`rounded-full border px-2.5 py-1 font-semibold ${griglia === g ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-600"}`}
+              >
+                {g ? `${g} m` : "Libera"}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <button type="button" onClick={annulla} disabled={!storia.length} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-bold disabled:opacity-40">
+              ↶ Annulla
+            </button>
+            <button type="button" onClick={selezionaTutti} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-bold">
+              Seleziona tutto
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const resto = valore.elementi.filter((e) => !delLivello(e));
+                if (resto.length !== valore.elementi.length && confirm(`Togliere tutti i ${livelloSpazio ? "materiali" : "giocatori e movimenti"}?`)) {
+                  impostaElementi(resto);
+                  setSelezionati([]);
+                }
+              }}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-bold"
+            >
+              Pulisci
+            </button>
+          </div>
+        </>
       )}
 
-      {/* Elemento selezionato */}
-      {modo !== "zona" && sel ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-2 text-xs">
-          <span className="font-bold capitalize">{sel.t === "freccia" ? sel.s : sel.t}</span>
-          {sel.t === "giocatore" ? (
-            <>
-              {(Object.keys(COLORI_GIOCATORE) as ColoreGiocatore[]).map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => modificaSel({ c })}
-                  className={`h-6 w-6 rounded-full border border-slate-400 ${sel.c === c ? "ring-2 ring-slate-900 ring-offset-1" : ""}`}
-                  style={{ backgroundColor: COLORI_GIOCATORE[c] }}
-                  aria-label={NOMI_COLORE[c]}
-                />
-              ))}
-              <input
-                value={sel.n ?? ""}
-                onChange={(e) => modificaSel({ n: e.target.value.slice(0, 3) || undefined })}
-                placeholder="N°"
-                className="w-12 rounded-md border border-slate-300 px-1.5 py-1"
-                aria-label="Numero o lettera"
-              />
-            </>
-          ) : null}
-          {"c" in sel && sel.t !== "giocatore"
-            ? COLORI_ATTREZZO.map((c, k) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => modificaSel({ c: k } as Partial<Elemento>)}
-                  className={`h-6 w-6 rounded-full border border-slate-400 ${sel.c === k ? "ring-2 ring-slate-900 ring-offset-1" : ""}`}
-                  style={{ backgroundColor: c }}
-                  aria-label={`Colore ${k + 1}`}
-                />
-              ))
-            : null}
-          {sel.t === "porta" || sel.t === "porticina" ? (
-            <button type="button" onClick={() => modificaSel({ r: (sel.r + 90) % 360 })} className="rounded-md border border-slate-300 bg-white px-2 py-1 font-bold">
-              ⟳ Ruota
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => {
-              impostaElementi(valore.elementi.filter((_, i) => i !== selezionato));
-              setSelezionato(null);
-            }}
-            className="ml-auto rounded-md border border-red-300 bg-white px-2 py-1 font-bold text-red-700"
-          >
-            Togli
-          </button>
-        </div>
+      {/* Elementi selezionati */}
+      {modo !== "zona" && sel.length ? (
+        <Selezione
+          sel={sel}
+          onColoreAttrezzo={(c) => modificaSel((e) => ("c" in e && e.t !== "giocatore" && e.t !== "palla" ? ({ ...e, c } as Elemento) : e))}
+          onColoreGiocatore={(c) => modificaSel((e) => (e.t === "giocatore" ? { ...e, c } : e))}
+          onNumero={(n) => modificaSel((e) => (e.t === "giocatore" ? { ...e, n: n || undefined } : e))}
+          onRuota={(d) =>
+            modificaSel((e) =>
+              e.t === "porta" || e.t === "porticina" ? { ...e, r: (e.r + d + 360) % 360 } : e.t === "ostacolo" ? { ...e, r: ((e.r ?? 0) + d + 360) % 360 } : e,
+            )
+          }
+          onAllinea={allinea}
+          onDistribuisci={distribuisci}
+          onDuplica={duplica}
+          onTogli={togli}
+          onChiudi={() => setSelezionati([])}
+        />
       ) : null}
     </div>
+  );
+}
+
+function Selezione({
+  sel,
+  onColoreAttrezzo,
+  onColoreGiocatore,
+  onNumero,
+  onRuota,
+  onAllinea,
+  onDistribuisci,
+  onDuplica,
+  onTogli,
+  onChiudi,
+}: {
+  sel: Elemento[];
+  onColoreAttrezzo: (c: number) => void;
+  onColoreGiocatore: (c: ColoreGiocatore) => void;
+  onNumero: (n: string) => void;
+  onRuota: (gradi: number) => void;
+  onAllinea: (asse: "x" | "y") => void;
+  onDistribuisci: (asse: "x" | "y") => void;
+  onDuplica: () => void;
+  onTogli: () => void;
+  onChiudi: () => void;
+}) {
+  const uno = sel.length === 1 ? sel[0] : null;
+  const attrezzi = sel.some((e) => ["cono", "cinesino", "paletto", "ostacolo", "zona"].includes(e.t));
+  const giocatori = sel.some((e) => e.t === "giocatore");
+  const ruotabili = sel.some((e) => e.t === "porta" || e.t === "porticina" || e.t === "ostacolo");
+  const bottone = "rounded-md border border-slate-300 bg-white px-2 py-1 font-bold";
+  const nome = uno ? (uno.t === "freccia" ? uno.s : uno.t) : `${sel.length} elementi`;
+  return (
+    <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-2 text-xs">
+      <div className="flex items-center gap-2">
+        <span className="font-bold capitalize">{nome}</span>
+        <button type="button" onClick={onChiudi} className="ml-auto px-1 font-bold text-slate-500" aria-label="Chiudi selezione">
+          ✕
+        </button>
+      </div>
+      {attrezzi ? (
+        <div className="flex flex-wrap gap-1.5">
+          {COLORI_ATTREZZO.map((c, k) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => onColoreAttrezzo(k)}
+              className={`h-7 w-7 rounded-full border border-slate-400 ${uno && "c" in uno && uno.c === k ? "ring-2 ring-slate-900 ring-offset-1" : ""}`}
+              style={{ backgroundColor: c }}
+              aria-label={NOMI_COLORI_ATTREZZO[k]}
+              title={NOMI_COLORI_ATTREZZO[k]}
+            />
+          ))}
+        </div>
+      ) : null}
+      {giocatori ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(Object.keys(COLORI_GIOCATORE) as ColoreGiocatore[]).map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => onColoreGiocatore(c)}
+              className={`h-7 w-7 rounded-full border border-slate-400 ${uno?.t === "giocatore" && uno.c === c ? "ring-2 ring-slate-900 ring-offset-1" : ""}`}
+              style={{ backgroundColor: COLORI_GIOCATORE[c] }}
+              aria-label={NOMI_COLORE[c]}
+            />
+          ))}
+          {uno?.t === "giocatore" ? (
+            <input
+              value={uno.n ?? ""}
+              onChange={(e) => onNumero(e.target.value.slice(0, 3))}
+              placeholder="N°"
+              className="w-12 rounded-md border border-slate-300 px-1.5 py-1"
+              aria-label="Numero o lettera"
+            />
+          ) : null}
+        </div>
+      ) : null}
+      <div className="flex flex-wrap gap-1.5">
+        {ruotabili ? (
+          <>
+            <button type="button" onClick={() => onRuota(-45)} className={bottone}>
+              ⟲ 45°
+            </button>
+            <button type="button" onClick={() => onRuota(45)} className={bottone}>
+              ⟳ 45°
+            </button>
+          </>
+        ) : null}
+        {sel.length > 1 ? (
+          <>
+            <button type="button" onClick={() => onAllinea("y")} className={bottone} title="Stessa altezza">
+              ⇹ Allinea in riga
+            </button>
+            <button type="button" onClick={() => onAllinea("x")} className={bottone} title="Stessa colonna">
+              ⇅ Allinea in colonna
+            </button>
+          </>
+        ) : null}
+        {sel.length > 2 ? (
+          <>
+            <button type="button" onClick={() => onDistribuisci("x")} className={bottone}>
+              ↔ Stessa distanza in orizzontale
+            </button>
+            <button type="button" onClick={() => onDistribuisci("y")} className={bottone}>
+              ↕ Stessa distanza in verticale
+            </button>
+          </>
+        ) : null}
+        <button type="button" onClick={onDuplica} className={bottone}>
+          ⧉ Duplica
+        </button>
+        <button type="button" onClick={onTogli} className="rounded-md border border-red-300 bg-white px-2 py-1 font-bold text-red-700">
+          Togli
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Griglia({ area, passo, u }: { area: Rettangolo; passo: number; u: number }) {
+  const xs = Array.from({ length: Math.floor(area.w / passo) + 1 }, (_, k) => area.x + k * passo);
+  const ys = Array.from({ length: Math.floor(area.h / passo) + 1 }, (_, k) => area.y + k * passo);
+  return (
+    <g pointerEvents="none" stroke="white" strokeOpacity={0.22} strokeWidth={u * 0.05}>
+      {xs.map((x) => (
+        <line key={`x${x}`} x1={x} y1={area.y} x2={x} y2={area.y + area.h} />
+      ))}
+      {ys.map((y) => (
+        <line key={`y${y}`} x1={area.x} y1={y} x2={area.x + area.w} y2={y} />
+      ))}
+    </g>
   );
 }
 
@@ -410,14 +752,26 @@ function Strumenti({
   setStrumento,
   colore,
   setColore,
+  coloreAttrezzo,
+  setColoreAttrezzo,
+  disposizione,
+  setDisposizione,
+  quanti,
+  setQuanti,
 }: {
   livello: Livello;
   strumento: Strumento;
   setStrumento: (s: Strumento) => void;
   colore: ColoreGiocatore;
   setColore: (c: ColoreGiocatore) => void;
+  coloreAttrezzo: number;
+  setColoreAttrezzo: (c: number) => void;
+  disposizione: Disposizione;
+  setDisposizione: (d: Disposizione) => void;
+  quanti: number;
+  setQuanti: (n: number) => void;
 }) {
-  const bottone = (id: Strumento, nome: string, icona: ReactNode) => (
+  const bottone = (id: Strumento, nome: string, icona: ReactNode, vista = "-2 -2 4 4") => (
     <button
       key={id}
       type="button"
@@ -426,36 +780,39 @@ function Strumenti({
         strumento === id ? "bg-emerald-700 text-white shadow" : "bg-white text-slate-700"
       }`}
     >
-      <svg viewBox="-2 -2 4 4" className="h-6 w-6">
-        <rect x={-2} y={-2} width={4} height={4} rx={0.7} fill="#047857" />
+      <svg viewBox={vista} className="h-7 w-7">
+        <rect x={-2} y={-2} width={4} height={4} rx={0.7} fill="#15803d" />
         {icona}
       </svg>
       {nome}
     </button>
   );
-  const u = 1.6;
+  const esempio = (t: TipoAttrezzo): Elemento => {
+    if (t === "porta" || t === "porticina") return { t, x: 0, y: 0.6, r: 0 };
+    if (t === "palla") return { t, x: 0, y: 0 };
+    return { t, x: 0, y: t === "paletto" ? 0.9 : t === "cono" ? 0.2 : 0, c: coloreAttrezzo, r: 0 };
+  };
   return (
     <div className="space-y-1.5">
       <div className="-mx-4 overflow-x-auto px-4">
         <div className="flex w-max gap-1 rounded-2xl bg-slate-100 p-1">
           {bottone("sposta", "Seleziona", <path d="M-1.2,-1.6 L1.2,0.2 L0.1,0.3 L0.8,1.6 L0.3,1.8 L-0.3,0.6 L-1.2,1.3 Z" fill="white" />)}
           {livello === "movimenti"
-            ? bottone("giocatore", "Giocatore", <circle r={1.2} fill={COLORI_GIOCATORE[colore]} stroke="#0f172a" strokeWidth={0.2} />)
+            ? bottone("giocatore", "Giocatore", <DisegnoElemento e={{ t: "giocatore", x: 0, y: 0, c: colore }} u={1.2} />)
             : null}
           {ATTREZZI.filter((a) => (a.id === "palla") === (livello === "movimenti")).map((a) =>
-            bottone(a.id, a.nome, <DisegnoElemento e={iconaAttrezzo(a.id)} u={a.id === "porta" ? 0.55 : a.id === "porticina" ? 1.1 : u} />),
+            bottone(a.id, a.nome, <DisegnoElemento e={esempio(a.id)} u={a.id === "porta" ? 0.5 : a.id === "porticina" ? 0.9 : 1.15} />),
           )}
           {livello === "movimenti"
-            ? FRECCE.map((f) =>
-                bottone(
-                  f.id,
-                  f.nome,
-                  <DisegnoElemento e={{ t: "freccia", s: f.id, x1: -1.5, y1: 1.3, x2: 1.5, y2: -1.3 }} u={1.1} />,
-                ),
-              )
-            : bottone("zona", "Area", <rect x={-1.5} y={-1.2} width={3} height={2.4} fill="#f97316" fillOpacity={0.3} stroke="#f97316" strokeWidth={0.2} strokeDasharray="0.5 0.3" />)}
+            ? FRECCE.map((f) => bottone(f.id, f.nome, <DisegnoElemento e={{ t: "freccia", s: f.id, x1: -1.5, y1: 1.3, x2: 1.5, y2: -1.3 }} u={1.1} />))
+            : bottone(
+                "zona",
+                "Area",
+                <rect x={-1.5} y={-1.2} width={3} height={2.4} fill={COLORI_ATTREZZO[coloreAttrezzo]} fillOpacity={0.35} stroke={COLORI_ATTREZZO[coloreAttrezzo]} strokeWidth={0.2} strokeDasharray="0.5 0.3" />,
+              )}
         </div>
       </div>
+
       {strumento === "giocatore" ? (
         <div className="flex flex-wrap gap-1.5">
           {(Object.keys(COLORI_GIOCATORE) as ColoreGiocatore[]).map((c) => (
@@ -471,13 +828,57 @@ function Strumenti({
           ))}
         </div>
       ) : null}
+
+      {colorabile(strumento) ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {COLORI_ATTREZZO.map((c, k) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => setColoreAttrezzo(k)}
+              className={`h-7 w-7 rounded-full border border-slate-400 ${coloreAttrezzo === k ? "ring-2 ring-slate-900 ring-offset-2" : ""}`}
+              style={{ backgroundColor: c }}
+              aria-label={NOMI_COLORI_ATTREZZO[k]}
+              aria-pressed={coloreAttrezzo === k}
+              title={NOMI_COLORI_ATTREZZO[k]}
+            />
+          ))}
+        </div>
+      ) : null}
+
+      {inSerie(strumento) ? (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          {(
+            [
+              ["singolo", "Uno alla volta"],
+              ["fila", "In fila"],
+              ["angoli", "4 angoli"],
+            ] as const
+          ).map(([id, t]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setDisposizione(id)}
+              className={`rounded-full border px-2.5 py-1 font-semibold ${disposizione === id ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-600"}`}
+            >
+              {t}
+            </button>
+          ))}
+          {disposizione === "fila" ? (
+            <span className="flex items-center overflow-hidden rounded-full border border-slate-300 bg-white">
+              <button type="button" onClick={() => setQuanti(Math.max(2, quanti - 1))} className="px-2 py-1 font-bold" aria-label="Uno in meno nella fila">
+                −
+              </button>
+              <span className="w-6 text-center font-bold tabular-nums">{quanti}</span>
+              <button type="button" onClick={() => setQuanti(Math.min(30, quanti + 1))} className="px-2 py-1 font-bold" aria-label="Uno in più nella fila">
+                +
+              </button>
+            </span>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
-}
-
-function iconaAttrezzo(t: TipoAttrezzo): Elemento {
-  if (t === "porta" || t === "porticina") return { t, x: 0, y: 0.5, r: 0 };
-  return { t, x: 0, y: 0, c: 0 };
 }
 
 // Oscura il campo fuori da un rettangolo
