@@ -161,17 +161,22 @@ export function testoOpzione(c: Catalogo, id: string): string | null {
 // ---------------------------------------------------------------------
 export type Alternativa = { modulo: string; quando: string | null; nota: string; contromossa?: string };
 export type ProfiloFase = { scelte: Record<string, string[]>; note: string };
+// Posizioni dei giocatori sul campo: "base" per il modulo, poi fase per fase
+// (es. in costruzione il terzino sale, il mediano si abbassa)
+export type Posizione = { sigla: string; x: number; y: number };
+export type Posizioni = Partial<Record<"base" | IdFase, Posizione[]>>;
 export type Profilo = {
   modulo: string | null;
   alternative: Alternativa[];
   fasi: Partial<Record<IdFase, ProfiloFase>>;
+  posizioni: Posizioni;
   note: string;
 };
 
 export const MAX_ALTERNATIVE = 3;
 
 export function profiloVuoto(): Profilo {
-  return { modulo: null, alternative: [], fasi: {}, note: "" };
+  return { modulo: null, alternative: [], fasi: {}, posizioni: {}, note: "" };
 }
 
 export function faseDi(p: Profilo, f: IdFase): ProfiloFase {
@@ -207,8 +212,29 @@ export function leggiProfilo(v: unknown): Profilo {
     modulo: typeof o.modulo === "string" ? o.modulo : null,
     alternative,
     fasi,
+    posizioni: leggiPosizioni(o.posizioni),
     note: typeof o.note === "string" ? o.note : "",
   };
+}
+
+function leggiPosizioni(v: unknown): Posizioni {
+  const out: Posizioni = {};
+  if (!v || typeof v !== "object") return out;
+  for (const chiave of ["base", ...FASI.map((f) => f.id)] as const) {
+    const l = (v as Record<string, unknown>)[chiave];
+    if (!Array.isArray(l)) continue;
+    const posti = l
+      .filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === "object")
+      .map((x) => ({
+        sigla: typeof x.sigla === "string" ? x.sigla.slice(0, 4) : "",
+        x: Math.min(100, Math.max(0, Math.round(Number(x.x) * 10) / 10)),
+        y: Math.min(100, Math.max(0, Math.round(Number(x.y) * 10) / 10)),
+      }))
+      .filter((x) => Number.isFinite(x.x) && Number.isFinite(x.y))
+      .slice(0, 11);
+    if (posti.length) out[chiave] = posti;
+  }
+  return out;
 }
 
 export function profiloVuotoDavvero(p: Profilo): boolean {
@@ -216,40 +242,43 @@ export function profiloVuotoDavvero(p: Profilo): boolean {
     !p.modulo &&
     p.alternative.length === 0 &&
     !p.note &&
+    Object.keys(p.posizioni).length === 0 &&
     Object.values(p.fasi).every((f) => !f || (!f.note && Object.values(f.scelte).every((s) => s.length === 0)))
   );
 }
 
-// Costruisce un profilo dai campi di un modulo (prefisso: "avv" o "noi"),
-// tenendo solo le risposte che esistono nel catalogo
+// Legge il profilo inviato dalla lavagna (campo "<prefisso>.json") e tiene
+// solo ciò che esiste nel catalogo della società
 export function profiloDaModulo(dati: FormData, p: string, catalogo: Catalogo): Profilo {
-  const t = (k: string) => {
-    const v = dati.get(`${p}.${k}`);
-    return typeof v === "string" && v.trim() ? v.trim() : null;
-  };
-  const profilo = profiloVuoto();
-  profilo.modulo = t("modulo");
-  profilo.note = t("note") ?? "";
-  const condizioni = new Set(catalogo.filter((d) => d.fase === "condizioni").flatMap((d) => d.opzioni.map((o) => o.id)));
-  for (let i = 0; i < MAX_ALTERNATIVE; i++) {
-    const modulo = t(`alt${i}.modulo`);
-    if (!modulo) continue;
-    const quando = t(`alt${i}.quando`);
-    profilo.alternative.push({
-      modulo,
-      quando: quando && condizioni.has(quando) ? quando : null,
-      nota: t(`alt${i}.nota`) ?? "",
-      contromossa: t(`alt${i}.contromossa`) ?? undefined,
-    });
+  let grezzo: unknown = null;
+  try {
+    grezzo = JSON.parse(String(dati.get(`${p}.json`) ?? "null"));
+  } catch {
+    grezzo = null;
   }
+  const letto = leggiProfilo(grezzo);
+  const condizioni = new Set(catalogo.filter((d) => d.fase === "condizioni").flatMap((d) => d.opzioni.map((o) => o.id)));
+  const profilo: Profilo = {
+    ...letto,
+    modulo: letto.modulo?.slice(0, 20) ?? null,
+    note: letto.note.slice(0, 4000),
+    alternative: letto.alternative.slice(0, MAX_ALTERNATIVE).map((a) => ({
+      modulo: a.modulo.slice(0, 20),
+      quando: a.quando && condizioni.has(a.quando) ? a.quando : null,
+      nota: a.nota.slice(0, 500),
+      contromossa: a.contromossa?.slice(0, 500) || undefined,
+    })),
+    fasi: {},
+  };
   for (const f of FASI) {
+    const x = faseDi(letto, f.id);
     const scelte: Record<string, string[]> = {};
-    for (const d of catalogo.filter((x) => x.fase === f.id)) {
+    for (const d of catalogo.filter((y) => y.fase === f.id)) {
       const valide = new Set(d.opzioni.map((o) => o.id));
-      const date = dati.getAll(`${p}.${d.id}`).filter((v): v is string => typeof v === "string" && valide.has(v));
+      const date = [...new Set((x.scelte[d.id] ?? []).filter((v) => valide.has(v)))];
       if (date.length) scelte[d.id] = d.multipla ? date : date.slice(0, 1);
     }
-    const note = t(`${f.id}.note`) ?? "";
+    const note = x.note.slice(0, 2000);
     if (Object.keys(scelte).length || note) profilo.fasi[f.id] = { scelte, note };
   }
   return profilo;

@@ -62,7 +62,11 @@ export default async function Tattiche({ params }: PageProps<"/squadre/[id]/tatt
               >
                 <div className="flex gap-3">
                   <CampoCalcio piccolo className="w-16 shrink-0 self-start">
-                    <FormazioneCampo modulo={leggiProfilo(t.profilo).modulo} giocatori={t.giocatori_per_parte as number} />
+                    <FormazioneCampo
+                      modulo={leggiProfilo(t.profilo).modulo}
+                      giocatori={t.giocatori_per_parte as number}
+                      posti={leggiProfilo(t.profilo).posizioni.base}
+                    />
                   </CampoCalcio>
                   <div className="min-w-0 flex-1">
                     <div className="mb-2 flex items-center gap-2">

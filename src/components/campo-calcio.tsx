@@ -55,12 +55,22 @@ export function ZoneCampo({
 }
 
 // Formazione di un modulo: un pallino per posizione
-export function FormazioneCampo({ modulo, giocatori, tono = "bianco" }: { modulo: string | null; giocatori: number; tono?: "bianco" | "scuro" }) {
-  const m = modulo ? moduliPer(giocatori).find((x) => x.nome === modulo) : null;
-  if (!m) return null;
+export function FormazioneCampo({
+  modulo,
+  giocatori,
+  posti: personalizzati,
+  tono = "bianco",
+}: {
+  modulo: string | null;
+  giocatori: number;
+  posti?: { sigla: string; x: number; y: number }[]; // posizioni personalizzate
+  tono?: "bianco" | "scuro";
+}) {
+  const posti = personalizzati ?? (modulo ? moduliPer(giocatori).find((x) => x.nome === modulo)?.posti : null);
+  if (!posti) return null;
   return (
     <>
-      {m.posti.map((p, i) => (
+      {posti.map((p, i) => (
         <span
           key={i}
           style={{ left: `${p.x}%`, top: `${p.y}%` }}

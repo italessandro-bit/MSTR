@@ -1,6 +1,7 @@
+import { LavagnaTattica } from "@/components/lavagna-tattica";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CampiProfilo, MappaProfilo, RiassuntoProfilo } from "@/components/campi-profilo";
+import { MappaProfilo, RiassuntoProfilo } from "@/components/campi-profilo";
 import { ModuloAzione } from "@/components/modulo-azione";
 import { titoloPartita } from "@/components/partita-ui";
 import { AreaTesto, Etichetta, Intestazione, Scelta, classiBottone } from "@/components/ui";
@@ -65,7 +66,7 @@ export default async function PianoGara({ params, searchParams }: PageProps<"/pa
   const elencoTattiche = tattiche ?? [];
   const base = elencoTattiche.find((t) => t.id === piano?.tattica_id) ?? null;
   const modificata = Boolean(noi && base && JSON.stringify(noi) !== JSON.stringify(leggiProfilo(base.profilo)));
-  const moduli = moduliPer(partita.giocatori_per_parte).map((m) => m.nome);
+  const moduli = moduliPer(partita.giocatori_per_parte).map((m) => ({ nome: m.nome, posti: m.posti }));
   const daRiprendere = (precedenti ?? []).find((p) => {
     const pg = uno(p.piano_gara as unknown) as { avversario: unknown } | null;
     return pg && !profiloVuotoDavvero(leggiProfilo(pg.avversario));
@@ -113,16 +114,15 @@ export default async function PianoGara({ params, searchParams }: PageProps<"/pa
               </ModuloAzione>
             </div>
           ) : null}
-          <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-3">
-            <MappaProfilo profilo={avversario} catalogo={catalogo} giocatori={partita.giocatori_per_parte} />
-            {profiloVuotoDavvero(avversario) ? <p className="text-sm text-slate-500">Compila la scheda: qui comparirà la mappa.</p> : null}
-          </div>
           {puo ? (
             <ModuloAzione azione={salvaAvversario.bind(null, id)} testoInvio="Salva scheda avversario">
-              <CampiProfilo prefisso="avv" valori={avversario} moduli={moduli} contromosse catalogo={catalogo} giocatori={partita.giocatori_per_parte} />
+              <LavagnaTattica prefisso="avv" iniziale={avversario} moduli={moduli} contromosse catalogo={catalogo} />
             </ModuloAzione>
           ) : (
-            <RiassuntoProfilo profilo={avversario} catalogo={catalogo} />
+            <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3">
+              <MappaProfilo profilo={avversario} catalogo={catalogo} giocatori={partita.giocatori_per_parte} />
+              <RiassuntoProfilo profilo={avversario} catalogo={catalogo} vuoto="Scheda avversario non compilata." />
+            </div>
           )}
         </section>
       ) : null}
@@ -201,20 +201,16 @@ export default async function PianoGara({ params, searchParams }: PageProps<"/pa
           ) : null}
 
           {noi ? (
-            <div className="rounded-2xl border border-emerald-200 bg-white p-3">
-              <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-emerald-700">Noi in questa partita</p>
-              <MappaProfilo profilo={noi} catalogo={catalogo} giocatori={partita.giocatori_per_parte} />
-            </div>
-          ) : null}
-
-          {noi ? (
             puo ? (
               <ModuloAzione azione={salvaNoi.bind(null, id)} testoInvio="Salva per questa partita">
                 <p className="text-xs text-slate-500">Le modifiche valgono solo per questa partita: la tattica standard non cambia.</p>
-                <CampiProfilo prefisso="noi" valori={noi} moduli={moduli} catalogo={catalogo} giocatori={partita.giocatori_per_parte} />
+                <LavagnaTattica prefisso="noi" iniziale={noi} moduli={moduli} catalogo={catalogo} avversario={avversario} />
               </ModuloAzione>
             ) : (
-              <RiassuntoProfilo profilo={noi} catalogo={catalogo} />
+              <div className="space-y-2 rounded-2xl border border-emerald-200 bg-white p-3">
+                <MappaProfilo profilo={noi} catalogo={catalogo} giocatori={partita.giocatori_per_parte} />
+                <RiassuntoProfilo profilo={noi} catalogo={catalogo} />
+              </div>
             )
           ) : null}
         </section>
