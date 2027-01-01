@@ -121,6 +121,9 @@ export function EditorEsercizio({
   const [mostraDistanze, setMostraDistanze] = useState(true);
   // domanda "figura o elemento?" dopo aver scelto un elemento che fa parte di una figura
   const [domanda, setDomanda] = useState<{ i: number; aggiungi: boolean } | null>(null);
+  // righe di riferimento mentre si traccia una linea (freccia o fila):
+  // da = punto di partenza, dir = direzione agganciata in gradi
+  const [riferimento, setRiferimento] = useState<{ da: Punto; dir?: number } | null>(null);
   const [inMoto, setInMoto] = useState<{ p: Punto; escludi: number[] } | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const gesto = useRef<
@@ -189,6 +192,22 @@ export function EditorEsercizio({
     setStoria((s) => s.slice(0, -1));
     setSelezionati([]);
     onChange({ ...valore, elementi: prima });
+  }
+
+  // Raddrizza la linea da a verso p: se l'angolo è vicino a un multiplo di 45°
+  // (entro 6°) e gli aiuti sono attivi, il punto finale va su quella direzione
+  function dritta(a: Punto, p: Punto): Punto & { dir?: number } {
+    const l = Math.hypot(p.x - a.x, p.y - a.y);
+    if (!aggancio || l < u * 0.8) return p;
+    const ang = (Math.atan2(p.y - a.y, p.x - a.x) * 180) / Math.PI;
+    const dir = Math.round(ang / 45) * 45;
+    if (Math.abs(ang - dir) > 6) return p;
+    const t = (dir * Math.PI) / 180;
+    return {
+      x: tondo(Math.min(m.larghezza, Math.max(0, a.x + l * Math.cos(t)))),
+      y: tondo(Math.min(m.lunghezza, Math.max(0, a.y + l * Math.sin(t)))),
+      dir: ((dir % 360) + 360) % 360,
+    };
   }
 
   // Elemento del livello più vicino al punto toccato
@@ -298,6 +317,7 @@ export function EditorEsercizio({
       const i = vicino(p);
       const da = i !== null ? centro(valore.elementi[i]) : aggancia(p);
       gesto.current = { tipo: "freccia", da };
+      setRiferimento({ da });
       return;
     }
     if (strumento === "zona") {
@@ -322,6 +342,7 @@ export function EditorEsercizio({
     setGuide(a.guide);
     if (disposizione !== "singolo" && inSerie(strumento)) {
       gesto.current = { tipo: disposizione, da: a };
+      if (disposizione === "fila") setRiferimento({ da: a });
       setAnteprima(serie(a, a).slice(0, 1));
     } else {
       gesto.current = { tipo: "piazza", da: a };
@@ -362,10 +383,15 @@ export function EditorEsercizio({
       onChange({ ...valore, elementi: g.origini.map((x, i) => (g.indici.includes(i) ? spostato(x, ddx, ddy) : x)) });
       return;
     }
-    const a = g.tipo === "freccia" ? (() => {
-      const i = vicino(p);
-      return i !== null ? { ...centro(valore.elementi[i]), guide: {} } : aggancia(p);
-    })() : aggancia(p);
+    let a: Punto & { guide: Guide } = aggancia(p);
+    if (g.tipo === "freccia" || g.tipo === "fila") {
+      // la linea si raddrizza vicino a 0°, 45°, 90°…; la freccia si aggancia agli elementi
+      const i = g.tipo === "freccia" ? vicino(p) : null;
+      const d = dritta(g.da, p);
+      if (i !== null) a = { ...centro(valore.elementi[i]), guide: {} };
+      else if (d.dir !== undefined) a = { ...d, guide: {} };
+      setRiferimento({ da: g.da, dir: i === null ? d.dir : undefined });
+    }
     setGuide(a.guide);
     if (g.tipo === "freccia") setAnteprima([{ t: "freccia", s: strumento as Freccia, x1: g.da.x, y1: g.da.y, x2: a.x, y2: a.y }]);
     else if (g.tipo === "rett")
@@ -383,6 +409,7 @@ export function EditorEsercizio({
     gesto.current = null;
     setGuide({});
     setInMoto(null);
+    setRiferimento(null);
     if (!g) return;
     if (modo === "zona") {
       if (bozza && bozza.w >= 2 && bozza.h >= 2) onChange({ ...valore, area: arrotonda(bozza, m) });
@@ -484,6 +511,14 @@ export function EditorEsercizio({
   const pronte = porzioniPronte(m);
   const distanza = (() => {
     const a = anteprima;
+    if (a.length === 1 && a[0].t === "freccia") {
+      const f = a[0];
+      const l = Math.hypot(f.x2 - f.x1, f.y2 - f.y1);
+      if (l < u) return null;
+      const dir = riferimento?.dir;
+      const nome = dir === undefined ? "" : dir % 180 === 0 ? " · orizzontale" : dir % 180 === 90 ? " · verticale" : " · diagonale";
+      return `${tondo(l)} m${nome}`;
+    }
     if (a.length < 2) return null;
     const p0 = centro(a[0]);
     const p1 = centro(a.at(-1)!);
@@ -578,6 +613,7 @@ export function EditorEsercizio({
             setLazo(null);
             setGuide({});
             setInMoto(null);
+            setRiferimento(null);
           }}
           style={{ maxHeight: "70vh" }}
         >
@@ -633,6 +669,7 @@ export function EditorEsercizio({
                   <DisegnoElemento e={a} u={u} />
                 </g>
               ))}
+              {riferimento ? <Riferimento r={riferimento} area={area} u={u} /> : null}
               {guide.x !== undefined ? <line x1={guide.x} y1={area.y - u} x2={guide.x} y2={area.y + area.h + u} stroke="#ef4444" strokeWidth={u * 0.1} strokeDasharray={`${u * 0.5} ${u * 0.3}`} /> : null}
               {guide.y !== undefined ? <line x1={area.x - u} y1={guide.y} x2={area.x + area.w + u} y2={guide.y} stroke="#ef4444" strokeWidth={u * 0.1} strokeDasharray={`${u * 0.5} ${u * 0.3}`} /> : null}
               {mostraDistanze
@@ -969,6 +1006,34 @@ function Quota({ x, y, u, chiara = false, children }: { x: number; y: number; u:
   );
 }
 
+// Righe di riferimento dal punto di partenza di una linea: orizzontale,
+// verticale e diagonali leggere; quella su cui la linea è agganciata in rosso
+function Riferimento({ r, area, u }: { r: { da: Punto; dir?: number }; area: Rettangolo; u: number }) {
+  const l = Math.hypot(area.w, area.h);
+  return (
+    <g pointerEvents="none">
+      {[0, 45, 90, 135].map((d) => {
+        const t = (d * Math.PI) / 180;
+        const attiva = r.dir !== undefined && r.dir % 180 === d;
+        return (
+          <line
+            key={d}
+            x1={r.da.x - l * Math.cos(t)}
+            y1={r.da.y - l * Math.sin(t)}
+            x2={r.da.x + l * Math.cos(t)}
+            y2={r.da.y + l * Math.sin(t)}
+            stroke={attiva ? "#ef4444" : "white"}
+            strokeOpacity={attiva ? 0.95 : d % 90 === 0 ? 0.45 : 0.22}
+            strokeWidth={u * (attiva ? 0.12 : 0.07)}
+            strokeDasharray={`${u * 0.5} ${u * 0.3}`}
+          />
+        );
+      })}
+      <circle cx={r.da.x} cy={r.da.y} r={u * 0.3} fill="white" stroke="#ef4444" strokeWidth={u * 0.08} />
+    </g>
+  );
+}
+
 function Griglia({ area, passo, u }: { area: Rettangolo; passo: number; u: number }) {
   const xs = Array.from({ length: Math.floor(area.w / passo) + 1 }, (_, k) => area.x + k * passo);
   const ys = Array.from({ length: Math.floor(area.h / passo) + 1 }, (_, k) => area.y + k * passo);
@@ -1152,9 +1217,10 @@ function Fuori({ r, m, opacita }: { r: Rettangolo; m: { lunghezza: number; largh
 }
 
 function Etichetta({ x, y, u, children }: { x: number; y: number; u: number; children: ReactNode }) {
+  const w = Math.max(u * 6.8, (typeof children === "string" ? children.length : 8) * u * 0.68 + u * 1.4);
   return (
     <g>
-      <rect x={x - u * 3.4} y={y - u * 0.9} width={u * 6.8} height={u * 1.8} rx={u * 0.5} fill="#0f172a" fillOpacity={0.75} />
+      <rect x={x - w / 2} y={y - u * 0.9} width={w} height={u * 1.8} rx={u * 0.5} fill="#0f172a" fillOpacity={0.75} />
       <text x={x} y={y + u * 0.45} textAnchor="middle" fontSize={u * 1.2} fontWeight={700} fill="white">
         {children}
       </text>
