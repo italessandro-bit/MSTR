@@ -1731,6 +1731,11 @@ const colore = (v: FormDataEntryValue | null) => {
   return c && /^#[0-9a-fA-F]{6}$/.test(c) ? c : "#64748b";
 };
 
+const icona = (v: FormDataEntryValue | null) => {
+  const c = testo(v);
+  return c && /^[a-z0-9-]{1,40}$/.test(c) ? c : null;
+};
+
 export async function aggiungiCategoria(_: Esito, dati: FormData): Promise<Esito> {
   const ctx = await richiediSocieta();
   const nome = testo(dati.get("nome"));
@@ -1743,7 +1748,7 @@ export async function aggiungiCategoria(_: Esito, dati: FormData): Promise<Esito
   const { data: ultima } = await q.order("ordine", { ascending: false }).limit(1).maybeSingle();
   const { error } = await ctx.supabase
     .from("categoria_lavoro")
-    .insert({ societa_id: ctx.societa.id, ambito, gruppo, nome, colore: colore(dati.get("colore")), ordine: ((ultima?.ordine as number) ?? -1) + 1 });
+    .insert({ societa_id: ctx.societa.id, ambito, gruppo, nome, colore: colore(dati.get("colore")), icona: icona(dati.get("icona")), ordine: ((ultima?.ordine as number) ?? -1) + 1 });
   if (error) return { errore: error.code === "23505" ? "C'è già una voce con questo nome." : messaggioErrore(error) };
   aggiorna();
   return { messaggio: "Aggiunto." };
@@ -1753,7 +1758,7 @@ export async function modificaCategoria(id: string, _: Esito, dati: FormData): P
   const ctx = await richiediSocieta();
   const nome = testo(dati.get("nome"));
   if (!nome) return { errore: "Il nome non può essere vuoto." };
-  const { error } = await ctx.supabase.from("categoria_lavoro").update({ nome, colore: colore(dati.get("colore")) }).eq("id", id);
+  const { error } = await ctx.supabase.from("categoria_lavoro").update({ nome, colore: colore(dati.get("colore")), icona: icona(dati.get("icona")) }).eq("id", id);
   if (error) return { errore: messaggioErrore(error) };
   aggiorna();
   return undefined;

@@ -1,3 +1,4 @@
+import { IconaLavoro } from "@/components/icona-lavoro";
 import type { Categoria } from "@/lib/categorie-lavoro";
 
 // Tipo della fase (ne è anche il nome): bottoni a scelta singola nel modulo
@@ -12,7 +13,7 @@ export function SceltaTipoFase({ tipi, scelto }: { tipi: Categoria[]; scelto?: s
             className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white"
           >
             <input type="radio" name="categoria_id" value={t.id} defaultChecked={t.id === scelto} required className="sr-only" />
-            <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: t.colore }} />
+            <IconaLavoro icona={t.icona} className="h-5 w-5 shrink-0" />
             {t.nome}
           </label>
         ))}

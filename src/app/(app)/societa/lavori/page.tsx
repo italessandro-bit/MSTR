@@ -2,6 +2,8 @@ import { ModuloAzione, ModuloCompatto } from "@/components/modulo-azione";
 import { Intestazione } from "@/components/ui";
 import { caricaCategorie, GRUPPI_ASPETTO, type Ambito, type Categoria, type GruppoAspetto } from "@/lib/categorie-lavoro";
 import { richiediSocieta } from "@/lib/contesto";
+import { IconaLavoro } from "@/components/icona-lavoro";
+import { SceltaIcona } from "@/components/scelta-icona";
 import { aggiungiCategoria, archiviaCategoria, modificaCategoria, spostaSuCategoria } from "../../azioni";
 
 const campo =
@@ -11,7 +13,7 @@ const SEZIONI: { ambito: Ambito; titolo: string; testo: string; esempio: string 
   {
     ambito: "fase",
     titolo: "Tipi di fase",
-    testo: "Ogni allenamento è fatto di fasi: il tipo è il nome della fase e il suo colore si vede nella seduta.",
+    testo: "Ogni allenamento è fatto di fasi: il tipo è il nome della fase e la sua icona si vede nella seduta.",
     esempio: "Es. Riscaldamento",
   },
   {
@@ -43,6 +45,7 @@ export default async function ListeLavori() {
             {puo ? (
               <>
                 <ModuloCompatto azione={modificaCategoria.bind(null, c.id)} testoInvio="✓" titolo="Salva" className="min-w-0 flex-1">
+                  <SceltaIcona iniziale={c.icona} />
                   {conColore ? (
                     <input type="color" name="colore" defaultValue={c.colore} className="h-9 w-10 shrink-0 cursor-pointer rounded-lg border border-slate-300 bg-white p-0.5" aria-label="Colore" />
                   ) : (
@@ -55,7 +58,7 @@ export default async function ListeLavori() {
               </>
             ) : (
               <>
-                {conColore ? <span className="h-4 w-4 rounded-full" style={{ backgroundColor: c.colore }} /> : null}
+                <IconaLavoro icona={c.icona} className="h-4 w-4" />
                 <span className="font-semibold">{c.nome}</span>
               </>
             )}
@@ -72,6 +75,7 @@ export default async function ListeLavori() {
         <input type="hidden" name="ambito" value={ambito} />
         {gruppo ? <input type="hidden" name="gruppo" value={gruppo} /> : null}
         <div className="flex gap-2">
+          <SceltaIcona iniziale={null} />
           {conColore ? (
             <input type="color" name="colore" defaultValue="#0ea5e9" className="h-10 w-12 shrink-0 cursor-pointer rounded-lg border border-slate-300 bg-white p-0.5" aria-label="Colore" />
           ) : null}
@@ -102,7 +106,8 @@ export default async function ListeLavori() {
               {s.ambito === "aspetto" ? (
                 GRUPPI_ASPETTO.map((g) => (
                   <div key={g.id} className="space-y-2">
-                    <h3 className="font-bold" style={{ color: g.colore }}>
+                    <h3 className="flex items-center gap-1.5 font-bold">
+                      <IconaLavoro icona={g.icona} className="h-4 w-4" />
                       {g.nome}
                     </h3>
                     <Elenco voci={categorie.filter((c) => c.ambito === "aspetto" && c.gruppo === g.id)} conColore={false} />
@@ -111,8 +116,8 @@ export default async function ListeLavori() {
                 ))
               ) : (
                 <>
-                  <Elenco voci={categorie.filter((c) => c.ambito === s.ambito)} conColore />
-                  <Aggiungi ambito={s.ambito} esempio={s.esempio} conColore />
+                  <Elenco voci={categorie.filter((c) => c.ambito === s.ambito)} conColore={s.ambito === "esercizio"} />
+                  <Aggiungi ambito={s.ambito} esempio={s.esempio} conColore={s.ambito === "esercizio"} />
                 </>
               )}
             </div>
@@ -126,7 +131,7 @@ export default async function ListeLavori() {
           <ul className="space-y-1 border-t border-slate-200 p-3">
             {tolte.map((c) => (
               <li key={c.id} className="flex items-center gap-2 text-sm">
-                <span className="h-3 w-3 rounded-full" style={{ backgroundColor: c.colore }} />
+                <IconaLavoro icona={c.icona} className="h-4 w-4 text-slate-500" />
                 <span className="flex-1 text-slate-500">
                   {c.nome} <span className="text-xs">· {SEZIONI.find((s) => s.ambito === c.ambito)?.titolo}</span>
                 </span>

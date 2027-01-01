@@ -8,59 +8,39 @@ type Ctx = Contesto & { societa: NonNullable<Contesto["societa"]> };
 // - aspetto: su cosa si lavora, diviso in tecnico / tattico / fisico
 export type Ambito = "fase" | "esercizio" | "aspetto";
 export type GruppoAspetto = "tecnico" | "tattico" | "fisico";
-export type Categoria = { id: string; nome: string; colore: string; archiviata: boolean; ambito: Ambito; gruppo: GruppoAspetto | null };
+export type Categoria = { id: string; nome: string; colore: string; icona: string | null; archiviata: boolean; ambito: Ambito; gruppo: GruppoAspetto | null };
 
-export const GRUPPI_ASPETTO: { id: GruppoAspetto; nome: string; colore: string }[] = [
-  { id: "tecnico", nome: "Tecnici", colore: "#2563eb" },
-  { id: "tattico", nome: "Tattici", colore: "#059669" },
-  { id: "fisico", nome: "Fisici", colore: "#ea580c" },
+export const GRUPPI_ASPETTO: { id: GruppoAspetto; nome: string; icona: string }[] = [
+  { id: "tecnico", nome: "Tecnici", icona: "circle-dot" },
+  { id: "tattico", nome: "Tattici", icona: "brain" },
+  { id: "fisico", nome: "Fisici", icona: "activity" },
 ];
 
 // Voci di partenza (metodologia FIGC - Settore Giovanile e Scolastico)
-const BASE: Record<Ambito, { nome: string; colore?: string; gruppo?: GruppoAspetto }[]> = {
+const BASE: Record<Ambito, { nome: string; colore?: string; gruppo?: GruppoAspetto; icona?: string }[]> = {
   fase: [
-    { nome: "Attivazione", colore: "#f59e0b" },
-    { nome: "Fase centrale", colore: "#2563eb" },
-    { nome: "Partita finale", colore: "#dc2626" },
-    { nome: "Defaticamento", colore: "#64748b" },
-    { nome: "Altro", colore: "#94a3b8" },
+    { nome: "Attivazione", colore: "#f59e0b", icona: "flame" },
+    { nome: "Fase centrale", colore: "#2563eb", icona: "target" },
+    { nome: "Partita finale", colore: "#dc2626", icona: "trophy" },
+    { nome: "Defaticamento", colore: "#64748b", icona: "wind" },
+    { nome: "Altro", colore: "#94a3b8", icona: "ellipsis" },
   ],
   esercizio: [
-    { nome: "Tecnico analitico", colore: "#2563eb" },
-    { nome: "Tecnica in movimento", colore: "#0284c7" },
-    { nome: "Possesso palla", colore: "#0891b2" },
-    { nome: "Situazionale", colore: "#7c3aed" },
-    { nome: "Partita a tema", colore: "#dc2626" },
-    { nome: "Tattico", colore: "#059669" },
-    { nome: "Coordinativo", colore: "#d946ef" },
-    { nome: "Fisico / condizionale", colore: "#ea580c" },
-    { nome: "Portieri", colore: "#16a34a" },
-    { nome: "Gioco", colore: "#84cc16" },
+    { nome: "Tecnico analitico", colore: "#2563eb", icona: "circle-dot" },
+    { nome: "Tecnica in movimento", colore: "#0284c7", icona: "footprints" },
+    { nome: "Possesso palla", colore: "#0891b2", icona: "repeat" },
+    { nome: "Situazionale", colore: "#7c3aed", icona: "swords" },
+    { nome: "Partita a tema", colore: "#dc2626", icona: "goal" },
+    { nome: "Tattico", colore: "#059669", icona: "network" },
+    { nome: "Coordinativo", colore: "#d946ef", icona: "waypoints" },
+    { nome: "Fisico / condizionale", colore: "#ea580c", icona: "dumbbell" },
+    { nome: "Portieri", colore: "#16a34a", icona: "hand" },
+    { nome: "Gioco", colore: "#84cc16", icona: "sparkles" },
   ],
   aspetto: [
-    ...["Conduzione", "Dribbling e finta", "Passaggio", "Ricezione e controllo", "Tiro", "Colpo di testa", "Protezione della palla", "Contrasto e intercetto", "Rimessa laterale", "Tecnica del portiere"].map(
-      (nome) => ({ nome, gruppo: "tecnico" as const }),
-    ),
-    ...[
-      "Smarcamento",
-      "Marcamento",
-      "Ampiezza",
-      "Profondità",
-      "Sostegno e scaglionamento",
-      "Mobilità",
-      "Possesso e circolazione",
-      "Costruzione dal basso",
-      "Finalizzazione",
-      "Pressing e temporeggiamento",
-      "Copertura e diagonali",
-      "Densità ed equilibrio",
-      "Transizione positiva",
-      "Transizione negativa",
-      "Palle inattive",
-    ].map((nome) => ({ nome, gruppo: "tattico" as const })),
-    ...["Resistenza", "Forza", "Velocità e rapidità", "Mobilità articolare", "Coordinazione", "Equilibrio", "Agilità e cambi di direzione", "Reazione", "Orientamento e ritmo"].map(
-      (nome) => ({ nome, gruppo: "fisico" as const }),
-    ),
+    ...[["Conduzione", "footprints"], ["Dribbling e finta", "shuffle"], ["Passaggio", "arrow-right-left"], ["Ricezione e controllo", "magnet"], ["Tiro", "goal"], ["Colpo di testa", "arrow-up-from-dot"], ["Protezione della palla", "shield"], ["Contrasto e intercetto", "shield-x"], ["Rimessa laterale", "hand"], ["Tecnica del portiere", "grab"]].map(([nome, icona]) => ({ nome, icona, gruppo: "tecnico" as const })),
+    ...[["Smarcamento", "move-up-right"], ["Marcamento", "user-check"], ["Ampiezza", "move-horizontal"], ["Profondità", "move-vertical"], ["Sostegno e scaglionamento", "network"], ["Mobilità", "orbit"], ["Possesso e circolazione", "repeat"], ["Costruzione dal basso", "arrow-up-from-line"], ["Finalizzazione", "crosshair"], ["Pressing e temporeggiamento", "shrink"], ["Copertura e diagonali", "shield-half"], ["Densità ed equilibrio", "layout-grid"], ["Transizione positiva", "trending-up"], ["Transizione negativa", "trending-down"], ["Palle inattive", "flag"]].map(([nome, icona]) => ({ nome, icona, gruppo: "tattico" as const })),
+    ...[["Resistenza", "heart-pulse"], ["Forza", "dumbbell"], ["Velocità e rapidità", "zap"], ["Mobilità articolare", "person-standing"], ["Coordinazione", "waypoints"], ["Equilibrio", "scale"], ["Agilità e cambi di direzione", "route"], ["Reazione", "timer"], ["Orientamento e ritmo", "compass"]].map(([nome, icona]) => ({ nome, icona, gruppo: "fisico" as const })),
   ],
 };
 
@@ -73,7 +53,7 @@ export async function caricaCategorie(ctx: Ctx): Promise<Categoria[]> {
   if (!mancano.length) return elenco;
   await ctx.supabase.from("categoria_lavoro").insert(
     mancano.flatMap((ambito) =>
-      BASE[ambito].map((c, i) => ({ societa_id: ctx.societa.id, ambito, nome: c.nome, colore: c.colore ?? "#64748b", gruppo: c.gruppo ?? null, ordine: i })),
+      BASE[ambito].map((c, i) => ({ societa_id: ctx.societa.id, ambito, nome: c.nome, colore: c.colore ?? "#64748b", icona: c.icona ?? null, gruppo: c.gruppo ?? null, ordine: i })),
     ),
   );
   return leggi(ctx);
@@ -82,13 +62,14 @@ export async function caricaCategorie(ctx: Ctx): Promise<Categoria[]> {
 async function leggi(ctx: Ctx): Promise<Categoria[]> {
   const { data } = await ctx.supabase
     .from("categoria_lavoro")
-    .select("id, nome, colore, ambito, gruppo, archiviato_il")
+    .select("id, nome, colore, icona, ambito, gruppo, archiviato_il")
     .eq("societa_id", ctx.societa.id)
     .order("ordine");
   return (data ?? []).map((c) => ({
     id: c.id as string,
     nome: c.nome as string,
     colore: c.colore as string,
+    icona: (c.icona as string | null) ?? null,
     ambito: c.ambito as Ambito,
     gruppo: (c.gruppo as GruppoAspetto | null) ?? null,
     archiviata: Boolean(c.archiviato_il),

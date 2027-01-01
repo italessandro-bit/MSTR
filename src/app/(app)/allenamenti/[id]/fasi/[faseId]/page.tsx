@@ -5,7 +5,8 @@ import { COLORI_PARTI } from "@/lib/configurazioni";
 import { EditorFase, type Ragazzo } from "@/components/editor-fase";
 import { ModuloAzione } from "@/components/modulo-azione";
 import { AreaTesto, Campo, Intestazione } from "@/components/ui";
-import { caricaCategorie, catalogo, diAmbito, GRUPPI_ASPETTO } from "@/lib/categorie-lavoro";
+import { caricaCategorie, catalogo, diAmbito } from "@/lib/categorie-lavoro";
+import { IconaLavoro } from "@/components/icona-lavoro";
 import { SceltaTipoFase } from "@/components/scelta-tipo-fase";
 import { richiediSocieta } from "@/lib/contesto";
 import { uno } from "@/lib/dati";
@@ -185,7 +186,8 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
                   {e.aspetti.map((a) => {
                     const v = categorie.find((c) => c.id === a);
                     return v ? (
-                      <span key={a} className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ backgroundColor: GRUPPI_ASPETTO.find((g) => g.id === v.gruppo)?.colore }}>
+                      <span key={a} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-800">
+                        <IconaLavoro icona={v.icona} className="h-3.5 w-3.5" />
                         {v.nome}
                       </span>
                     ) : null;

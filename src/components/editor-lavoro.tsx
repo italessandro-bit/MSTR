@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { Allegati } from "@/components/allegati";
+import { IconaLavoro } from "@/components/icona-lavoro";
 import { GRUPPI_ASPETTO, type Catalogo, type Categoria } from "@/lib/categorie-lavoro";
 import { EditorEsercizio } from "@/components/editor-esercizio";
 import {
@@ -508,23 +509,27 @@ function SceltaTipologia({ tipologie, scelta, onChange }: { tipologie: Categoria
     <div>
       <p className="mb-1 text-xs font-medium text-slate-600">Tipologia</p>
       <div className="flex flex-wrap gap-1.5">
-        {tipologie.map((t) => {
-          const si = t.id === scelta;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => onChange(si ? undefined : t.id)}
-              aria-pressed={si}
-              className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${si ? "text-white" : "border-slate-300 bg-white text-slate-700"}`}
-              style={si ? { backgroundColor: t.colore, borderColor: t.colore } : undefined}
-            >
-              {t.nome}
-            </button>
-          );
-        })}
+        {tipologie.map((t) => (
+          <Chip key={t.id} icona={t.icona} si={t.id === scelta} onClick={() => onChange(t.id === scelta ? undefined : t.id)}>
+            {t.nome}
+          </Chip>
+        ))}
       </div>
     </div>
+  );
+}
+
+function Chip({ icona, si, onClick, children }: { icona: string | null; si: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={si}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${si ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-700"}`}
+    >
+      <IconaLavoro icona={icona} className="h-3.5 w-3.5 shrink-0" />
+      {children}
+    </button>
   );
 }
 
@@ -534,7 +539,6 @@ function SceltaAspetti({ aspetti, scelti, onChange }: { aspetti: Categoria[]; sc
   if (!aspetti.length) return null;
   const nomi = scelti.map((id) => aspetti.find((a) => a.id === id)).filter((a): a is Categoria => Boolean(a));
   const cambia = (id: string) => onChange(scelti.includes(id) ? scelti.filter((x) => x !== id) : [...scelti, id]);
-  const colore = (g: Categoria["gruppo"]) => GRUPPI_ASPETTO.find((x) => x.id === g)?.colore ?? "#64748b";
   return (
     <div className="rounded-xl border border-slate-200 bg-white">
       <button type="button" onClick={() => setAperto(!aperto)} className="flex w-full items-start gap-2 p-2.5 text-left">
@@ -543,7 +547,8 @@ function SceltaAspetti({ aspetti, scelti, onChange }: { aspetti: Categoria[]; sc
           {nomi.length ? (
             <span className="mt-1 flex flex-wrap gap-1">
               {nomi.map((a) => (
-                <span key={a.id} className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ backgroundColor: colore(a.gruppo) }}>
+                <span key={a.id} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-800">
+                  <IconaLavoro icona={a.icona} className="h-3.5 w-3.5" />
                   {a.nome}
                 </span>
               ))}
@@ -561,26 +566,16 @@ function SceltaAspetti({ aspetti, scelti, onChange }: { aspetti: Categoria[]; sc
             if (!voci.length) return null;
             return (
               <div key={g.id}>
-                <p className="mb-1 text-xs font-bold" style={{ color: g.colore }}>
+                <p className="mb-1 flex items-center gap-1 text-xs font-bold text-slate-700">
+                  <IconaLavoro icona={g.icona} className="h-3.5 w-3.5" />
                   {g.nome}
                 </p>
                 <div className="flex flex-wrap gap-1.5">
-                  {voci.map((a) => {
-                    const si = scelti.includes(a.id);
-                    return (
-                      <button
-                        key={a.id}
-                        type="button"
-                        onClick={() => cambia(a.id)}
-                        aria-pressed={si}
-                        className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${si ? "text-white" : "bg-white text-slate-700"}`}
-                        style={si ? { backgroundColor: g.colore, borderColor: g.colore } : { borderColor: "#cbd5e1" }}
-                      >
-                        {si ? "✓ " : ""}
-                        {a.nome}
-                      </button>
-                    );
-                  })}
+                  {voci.map((a) => (
+                    <Chip key={a.id} icona={a.icona} si={scelti.includes(a.id)} onClick={() => cambia(a.id)}>
+                      {a.nome}
+                    </Chip>
+                  ))}
                 </div>
               </div>
             );

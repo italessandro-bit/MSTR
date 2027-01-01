@@ -14,6 +14,7 @@ import { haZone, leggiPreparatori, nelPeriodo, testoDove, siSovrappongono, testo
 import { ModuloCompatto } from "@/components/modulo-azione";
 import { caricaCategorie, diAmbito } from "@/lib/categorie-lavoro";
 import { SceltaTipoFase } from "@/components/scelta-tipo-fase";
+import { IconaLavoro } from "@/components/icona-lavoro";
 import { COLORI_PARTI } from "@/lib/configurazioni";
 import {
   type Esercizio,
@@ -223,13 +224,16 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
           </p>
         </div>
         {elenco.length ? (
-          <div className="mb-3 flex h-2.5 overflow-hidden rounded-full bg-slate-200">
-            {elenco.map((f) => (
+          <div className="mb-3 flex h-8 overflow-hidden rounded-xl bg-slate-200">
+            {elenco.map((f, i) => (
               <span
                 key={f.id}
-                style={{ width: `${(f.durata / Math.max(totale, disponibili ?? 0)) * 100}%`, backgroundColor: f.categoria?.colore ?? "#94a3b8" }}
-                className="border-r border-white last:border-0"
-              />
+                title={`${f.titolo} · ${f.durata} min`}
+                style={{ width: `${(f.durata / Math.max(totale, disponibili ?? 0)) * 100}%` }}
+                className={`flex items-center justify-center overflow-hidden border-r border-white text-white last:border-0 ${i % 2 ? "bg-slate-600" : "bg-slate-800"}`}
+              >
+                <IconaLavoro icona={f.categoria?.icona} className="h-4 w-4 shrink-0" />
+              </span>
             ))}
           </div>
         ) : null}
@@ -250,7 +254,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
                         {f.durata} min
                       </p>
                       <p className="flex items-center gap-1.5 truncate font-bold">
-                        <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: f.categoria?.colore ?? "#94a3b8" }} />
+                        <IconaLavoro icona={f.categoria?.icona} className="h-4 w-4 shrink-0 text-slate-700" />
                         {f.titolo}
                       </p>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
