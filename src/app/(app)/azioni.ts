@@ -817,7 +817,7 @@ export async function salvaEsercizio(esercizioId: string, _: Esito, dati: FormDa
   if (!e.titolo.trim()) return { errore: "Dai un titolo all'esercizio." };
   const { error } = await ctx.supabase
     .from("esercizio")
-    .update({ ...perLibreria(e), categoria_id: testo(dati.get("categoria_id")) })
+    .update(perLibreria(e))
     .eq("id", esercizioId);
   if (error) return { errore: messaggioErrore(error) };
   aggiorna();
@@ -1609,19 +1609,24 @@ async function misureAllenamento(ctx: Awaited<ReturnType<typeof richiediSocieta>
   return misureCampo(uno(data?.campo as unknown) as { lunghezza_m: number; larghezza_m: number; formato_massimo: number } | null);
 }
 
-function datiFase(dati: FormData) {
+// Il tipo della fase è anche il suo nome
+async function datiFase(ctx: Awaited<ReturnType<typeof richiediSocieta>>, dati: FormData) {
   const durata = intero(dati.get("durata_min"));
+  const categoria_id = testo(dati.get("categoria_id"));
+  const { data: tipo } = categoria_id
+    ? await ctx.supabase.from("categoria_lavoro").select("nome").eq("id", categoria_id).eq("ambito", "fase").maybeSingle()
+    : { data: null };
   return {
-    titolo: testo(dati.get("titolo")),
-    categoria_id: testo(dati.get("categoria_id")),
+    titolo: (tipo?.nome as string | undefined) ?? null,
+    categoria_id,
     durata_min: durata && durata >= 1 && durata <= 240 ? durata : 15,
   };
 }
 
 export async function aggiungiFase(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
   const ctx = await richiediSocieta();
-  const f = datiFase(dati);
-  if (!f.titolo) return { errore: "Dai un nome alla fase (es. Attivazione, Rondo 4 contro 2)." };
+  const f = await datiFase(ctx, dati);
+  if (!f.titolo) return { errore: "Scegli il tipo di fase (attivazione, fase centrale…)." };
   const { data: ultima } = await ctx.supabase
     .from("fase_allenamento")
     .select("ordine")
@@ -1642,8 +1647,8 @@ export async function aggiungiFase(attivitaId: string, _: Esito, dati: FormData)
 
 export async function salvaFase(faseId: string, attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
   const ctx = await richiediSocieta();
-  const f = datiFase(dati);
-  if (!f.titolo) return { errore: "La fase deve avere un nome." };
+  const f = await datiFase(ctx, dati);
+  if (!f.titolo) return { errore: "Scegli il tipo di fase." };
   const m = await misureAllenamento(ctx, attivitaId);
   let esercizi: Esercizio[] = [];
   try {
@@ -1729,20 +1734,19 @@ const colore = (v: FormDataEntryValue | null) => {
 export async function aggiungiCategoria(_: Esito, dati: FormData): Promise<Esito> {
   const ctx = await richiediSocieta();
   const nome = testo(dati.get("nome"));
-  if (!nome) return { errore: "Scrivi il nome della categoria." };
-  const { data: ultima } = await ctx.supabase
-    .from("categoria_lavoro")
-    .select("ordine")
-    .eq("societa_id", ctx.societa.id)
-    .order("ordine", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  if (!nome) return { errore: "Scrivi il nome." };
+  const ambito = ["fase", "esercizio", "aspetto"].includes(String(dati.get("ambito"))) ? String(dati.get("ambito")) : "esercizio";
+  const gruppo = ambito === "aspetto" && ["tecnico", "tattico", "fisico"].includes(String(dati.get("gruppo"))) ? String(dati.get("gruppo")) : null;
+  if (ambito === "aspetto" && !gruppo) return { errore: "Scegli se l'aspetto è tecnico, tattico o fisico." };
+  let q = ctx.supabase.from("categoria_lavoro").select("ordine").eq("societa_id", ctx.societa.id).eq("ambito", ambito);
+  if (gruppo) q = q.eq("gruppo", gruppo);
+  const { data: ultima } = await q.order("ordine", { ascending: false }).limit(1).maybeSingle();
   const { error } = await ctx.supabase
     .from("categoria_lavoro")
-    .insert({ societa_id: ctx.societa.id, nome, colore: colore(dati.get("colore")), ordine: ((ultima?.ordine as number) ?? -1) + 1 });
-  if (error) return { errore: messaggioErrore(error) };
+    .insert({ societa_id: ctx.societa.id, ambito, gruppo, nome, colore: colore(dati.get("colore")), ordine: ((ultima?.ordine as number) ?? -1) + 1 });
+  if (error) return { errore: error.code === "23505" ? "C'è già una voce con questo nome." : messaggioErrore(error) };
   aggiorna();
-  return { messaggio: "Categoria aggiunta." };
+  return { messaggio: "Aggiunto." };
 }
 
 export async function modificaCategoria(id: string, _: Esito, dati: FormData): Promise<Esito> {
@@ -1770,17 +1774,17 @@ export async function archiviaCategoria(id: string, togli: boolean, _: Esito, da
 export async function spostaSuCategoria(id: string, _: Esito, dati: FormData): Promise<Esito> {
   void dati;
   const ctx = await richiediSocieta();
-  const { data: c } = await ctx.supabase.from("categoria_lavoro").select("ordine").eq("id", id).single();
-  if (!c) return { errore: "Categoria non trovata." };
-  const { data: prima } = await ctx.supabase
+  const { data: c } = await ctx.supabase.from("categoria_lavoro").select("ordine, ambito, gruppo").eq("id", id).single();
+  if (!c) return { errore: "Voce non trovata." };
+  let q = ctx.supabase
     .from("categoria_lavoro")
     .select("id, ordine")
     .eq("societa_id", ctx.societa.id)
+    .eq("ambito", c.ambito)
     .is("archiviato_il", null)
-    .lt("ordine", c.ordine)
-    .order("ordine", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .lt("ordine", c.ordine);
+  if (c.gruppo) q = q.eq("gruppo", c.gruppo);
+  const { data: prima } = await q.order("ordine", { ascending: false }).limit(1).maybeSingle();
   if (!prima) return undefined;
   const a = await ctx.supabase.from("categoria_lavoro").update({ ordine: prima.ordine }).eq("id", id);
   const b = await ctx.supabase.from("categoria_lavoro").update({ ordine: c.ordine }).eq("id", prima.id);

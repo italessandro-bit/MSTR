@@ -4,6 +4,7 @@ import { useState } from "react";
 import { SpazioFase } from "@/components/campo-metri";
 import { Contatore, EditorLavoro, Smistamento, classiInput, dividi, type Ragazzo, type ZonaAltrui } from "@/components/editor-lavoro";
 import { COLORI_PARTI } from "@/lib/configurazioni";
+import type { Catalogo } from "@/lib/categorie-lavoro";
 import {
   MAX_ESERCIZI,
   ORGANIZZAZIONE_ATTUALE,
@@ -36,6 +37,7 @@ export function EditorFase({
   libreria = [],
   durata,
   societaId,
+  catalogo,
 }: {
   eserciziIniziali: Esercizio[];
   misure: Misure;
@@ -46,6 +48,7 @@ export function EditorFase({
   libreria?: VoceLibreria[];
   durata?: number;
   societaId: string;
+  catalogo: Catalogo;
 }) {
   const [esercizi, setEsercizi] = useState<Esercizio[]>(eserciziIniziali.length ? eserciziIniziali : [esercizioVuoto(misure, porzione)]);
   const [aperto, setAperto] = useState(eserciziIniziali.length > 1 ? -1 : 0);
@@ -83,6 +86,7 @@ export function EditorFase({
     }
   }
 
+  const nomeTipologia = (e: Esercizio) => catalogo.tipologie.find((t) => t.id === e.tipologia)?.nome;
   const trovati = libreria.filter((x) => !cerca.trim() || x.titolo.toLowerCase().includes(cerca.trim().toLowerCase()));
   const conStazioni = esercizi.some((e) => e.stazioni.length > 1);
 
@@ -173,6 +177,7 @@ export function EditorFase({
                 </span>
                 <span className="block truncate font-bold">{e.titolo || "Senza titolo"}</span>
                 <span className="block truncate text-xs text-slate-600">
+                  {nomeTipologia(e) ? `${nomeTipologia(e)} · ` : ""}
                   {riassuntoEsercizio(e)}
                   {e.mister.length ? ` · 👤 ${testoMister(e)}` : ""}
                   {n > 1 ? ` · ${ragazziDi(e).length} ragazzi` : ""}
@@ -197,6 +202,7 @@ export function EditorFase({
                   durata={durata}
                   societaId={societaId}
                   cartella="sedute"
+                  catalogo={catalogo}
                   testa={
                     <>
                       <div className="flex flex-wrap gap-1.5">

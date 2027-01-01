@@ -2,12 +2,23 @@
 
 import { useState } from "react";
 import { EditorLavoro } from "@/components/editor-lavoro";
+import type { Catalogo } from "@/lib/categorie-lavoro";
 import { misureDefault, stazioneVuota, type Esercizio } from "@/lib/seduta";
 
 // Un esercizio della libreria: stesse stazioni, squadre, disegno, link e
 // immagini di quelli degli allenamenti, ma senza ragazzi né mister.
 // Il campo su cui si disegna si sceglie tra le misure tipiche.
-export function EditorLibreria({ iniziale, societaId, esercizioId }: { iniziale: Esercizio; societaId: string; esercizioId: string }) {
+export function EditorLibreria({
+  iniziale,
+  societaId,
+  esercizioId,
+  catalogo,
+}: {
+  iniziale: Esercizio;
+  societaId: string;
+  esercizioId: string;
+  catalogo: Catalogo;
+}) {
   const [e, setE] = useState<Esercizio>(iniziale);
   const formato = e.campo.larghezza >= 68 ? 11 : e.campo.larghezza >= 50 ? 9 : e.campo.larghezza >= 40 ? 7 : 5;
   return (
@@ -42,6 +53,7 @@ export function EditorLibreria({ iniziale, societaId, esercizioId }: { iniziale:
         staff={null}
         societaId={societaId}
         cartella={esercizioId}
+        catalogo={catalogo}
       />
     </div>
   );

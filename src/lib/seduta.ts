@@ -238,6 +238,8 @@ export type Esercizio = {
   descrizione: string;
   campo: Misure;
   mister: string[]; // chi segue il lavoro (mister o collaboratori)
+  tipologia?: string; // tipologia dell'esercizio (lista della società)
+  aspetti: string[]; // aspetti tecnici, tattici e fisici su cui si lavora
   link?: Collegamento[]; // siti, video
   immagini?: string[]; // percorsi nello storage (bucket "esercizi")
   libreria?: string; // esercizio della libreria da cui viene
@@ -339,7 +341,7 @@ export function stazioneVuota(m: Misure, area: Rettangolo | null = null): Stazio
   return { titolo: "", campo: m, area, elementi: [], tipo: "individuale", perGruppo: 2, squadre: 2, jolly: 0, composizione: [], jollyPersone: [] };
 }
 export function esercizioVuoto(m: Misure, area: Rettangolo | null = null): Esercizio {
-  return { titolo: "", descrizione: "", campo: m, mister: [], link: [], immagini: [], rotazione: 8, persone: [], gruppi: [], stazioni: [stazioneVuota(m, area)] };
+  return { titolo: "", descrizione: "", campo: m, mister: [], aspetti: [], link: [], immagini: [], rotazione: 8, persone: [], gruppi: [], stazioni: [stazioneVuota(m, area)] };
 }
 
 export function leggiEsercizi(v: unknown, def: Misure): Esercizio[] {
@@ -347,6 +349,7 @@ export function leggiEsercizi(v: unknown, def: Misure): Esercizio[] {
   return v.slice(0, MAX_ESERCIZI).map((x) => leggiEsercizio(x, def));
 }
 
+const uuid = (v: unknown) => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
 const idPersone = (v: unknown, max: number) => (Array.isArray(v) ? v.filter((p): p is string => typeof p === "string").slice(0, max) : []);
 
 function leggiDisegno(o: Record<string, unknown>, def: Misure): Disegno {
@@ -400,6 +403,8 @@ export function leggiEsercizio(x: unknown, def: Misure): Esercizio {
       : [{ ...stazioneVuota(campo), ...leggiDisegno(o, campo) }];
   return {
     mister,
+    ...(uuid(o.tipologia) ? { tipologia: o.tipologia as string } : {}),
+    aspetti: (Array.isArray(o.aspetti) ? o.aspetti : []).filter(uuid).slice(0, 30) as string[],
     ...(libreria ? { libreria } : {}),
     titolo: s(o.titolo, 120),
     descrizione: s(o.descrizione, 3000),
@@ -521,18 +526,6 @@ function leggiOrganizzazione(v: unknown): OrganizzazioneVecchia {
   return { tipo: "insieme" };
 }
 
-// Categorie di partenza dei lavori (la società poi le modifica)
-export const CATEGORIE_BASE: { nome: string; colore: string }[] = [
-  { nome: "Attivazione", colore: "#f59e0b" },
-  { nome: "Tecnica", colore: "#2563eb" },
-  { nome: "Possesso", colore: "#0891b2" },
-  { nome: "Situazionale", colore: "#7c3aed" },
-  { nome: "Tattica", colore: "#059669" },
-  { nome: "Partita", colore: "#dc2626" },
-  { nome: "Atletica", colore: "#ea580c" },
-  { nome: "Portieri", colore: "#16a34a" },
-  { nome: "Defaticamento", colore: "#64748b" },
-];
 
 // "18:10" dall'ora di inizio più i minuti
 export function orarioDopo(ora: string | null, minuti: number): string | null {

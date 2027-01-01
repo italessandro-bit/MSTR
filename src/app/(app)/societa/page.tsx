@@ -16,7 +16,7 @@ export default async function Societa() {
     { href: "/", titolo: "Squadre", testo: "Squadre della stagione, rose e staff", n: squadre ?? 0, unita: "squadre" },
     { href: "/societa/gioco", titolo: "Classificazione del gioco", testo: "Domande e risposte per descrivere avversari e tattiche", n: null, unita: "" },
     { href: "/societa/esercizi", titolo: "Libreria esercizi", testo: "Esercizi salvati da riusare negli allenamenti, con link e immagini", n: esercizi ?? 0, unita: "esercizi" },
-    { href: "/societa/lavori", titolo: "Categorie dei lavori", testo: "Attivazione, tecnica, possesso… per le fasi degli allenamenti", n: null, unita: "" },
+    { href: "/societa/lavori", titolo: "Fasi, esercizi e aspetti", testo: "Tipi di fase, tipologie di esercizio, aspetti tecnici, tattici e fisici", n: null, unita: "" },
     { href: "/persone", titolo: "Persone", testo: "Anagrafica di giocatori, allenatori e collaboratori", n: persone ?? 0, unita: "persone" },
   ];
 

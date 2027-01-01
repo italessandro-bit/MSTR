@@ -4,8 +4,9 @@ import { AnteprimaEsercizio, SpazioFase } from "@/components/campo-metri";
 import { COLORI_PARTI } from "@/lib/configurazioni";
 import { EditorFase, type Ragazzo } from "@/components/editor-fase";
 import { ModuloAzione } from "@/components/modulo-azione";
-import { AreaTesto, Campo, Intestazione, Scelta } from "@/components/ui";
-import { caricaCategorie } from "@/lib/categorie-lavoro";
+import { AreaTesto, Campo, Intestazione } from "@/components/ui";
+import { caricaCategorie, catalogo, diAmbito, GRUPPI_ASPETTO } from "@/lib/categorie-lavoro";
+import { SceltaTipoFase } from "@/components/scelta-tipo-fase";
 import { richiediSocieta } from "@/lib/contesto";
 import { uno } from "@/lib/dati";
 import { leggiRettangolo, leggiSeduta, misureCampo, orarioDopo, riassuntoEsercizio, riassuntoFase, riassuntoStazione, testoMister } from "@/lib/seduta";
@@ -96,26 +97,20 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
   ]);
   const libreria = ((righeLibreria ?? []) as RigaEsercizio[]).map((r) => leggiVoce(r, categorie));
   const esercizi = leggiSeduta(fase.organizzazione, fase.esercizi, misure);
+  const cat = catalogo(categorie);
+  const tipo = categorie.find((c) => c.id === fase.categoria_id);
+  const nomeFase = tipo?.nome ?? (fase.titolo as string);
+  const nome = (id?: string) => categorie.find((c) => c.id === id)?.nome;
 
   return (
     <>
-      <Intestazione titolo={fase.titolo as string} sottotitolo="Fase della seduta" indietro={{ href: `/allenamenti/${id}`, testo: "Allenamento" }} />
+      <Intestazione titolo={nomeFase} sottotitolo={`Fase della seduta · ${fase.durata_min as number} min`} indietro={{ href: `/allenamenti/${id}`, testo: "Allenamento" }} />
 
       {ctx.puoGestire ? (
         <>
           <ModuloAzione azione={salvaFase.bind(null, faseId, id)} testoInvio="Salva fase">
-            <Campo etichetta="Nome" name="titolo" required defaultValue={fase.titolo as string} autoComplete="off" />
-            <div className="grid grid-cols-2 gap-3">
-              <Scelta etichetta="Categoria" name="categoria_id" defaultValue={(fase.categoria_id as string | null) ?? ""}>
-                <option value="">—</option>
-                {categorie
-                  .filter((c) => !c.archiviata || c.id === fase.categoria_id)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nome}
-                    </option>
-                  ))}
-              </Scelta>
+            <SceltaTipoFase tipi={diAmbito(categorie, "fase", fase.categoria_id as string | null)} scelto={fase.categoria_id as string | null} />
+            <div className="w-40">
               <Campo etichetta="Durata (min)" name="durata_min" type="number" min={1} max={240} required defaultValue={fase.durata_min as number} />
             </div>
             {occupate.length ? (
@@ -134,6 +129,7 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
               staff={staff.map((x) => x.nome)}
               libreria={libreria}
               societaId={ctx.societa.id}
+              catalogo={cat}
             />
             <AreaTesto etichetta="Note per lo staff" name="note" defaultValue={(fase.note as string | null) ?? ""} />
           </ModuloAzione>
@@ -165,6 +161,7 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
                 {e.titolo || "Esercizio"}
               </p>
               <p className="mb-2 text-xs text-slate-600">
+                {nome(e.tipologia) ? `${nome(e.tipologia)} · ` : ""}
                 {riassuntoEsercizio(e)}
                 {e.mister.length ? ` · 👤 ${testoMister(e)}` : ""}
               </p>
@@ -183,6 +180,18 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
                   </div>
                 ))}
               </div>
+              {e.aspetti.length ? (
+                <p className="mt-2 flex flex-wrap gap-1">
+                  {e.aspetti.map((a) => {
+                    const v = categorie.find((c) => c.id === a);
+                    return v ? (
+                      <span key={a} className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ backgroundColor: GRUPPI_ASPETTO.find((g) => g.id === v.gruppo)?.colore }}>
+                        {v.nome}
+                      </span>
+                    ) : null;
+                  })}
+                </p>
+              ) : null}
               {e.descrizione ? <p className="mt-2 whitespace-pre-wrap text-sm">{e.descrizione}</p> : null}
               <VediAllegati link={e.link ?? []} immagini={e.immagini ?? []} />
             </div>

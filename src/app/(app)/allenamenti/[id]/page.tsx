@@ -4,7 +4,7 @@ import { nomiStaff, staffPreparatori } from "@/lib/preparatori-staff";
 import { notFound } from "next/navigation";
 import { CampoEPorzione, Orario } from "@/components/campi-allenamento";
 import { ModuloAzione } from "@/components/modulo-azione";
-import { AreaTesto, Campo, Etichetta, Intestazione, Scelta, Scheda, Vuoto } from "@/components/ui";
+import { AreaTesto, Campo, Etichetta, Intestazione, Scheda, Vuoto } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { caricaCampi, nomeCampo } from "@/lib/luoghi";
 import { lunediDi } from "@/lib/assenze";
@@ -12,7 +12,8 @@ import { AnteprimaEsercizio, SpazioFase, MappaOccupazioni } from "@/components/c
 import { EditorPreparatoriAllenamento } from "@/components/editor-preparatore";
 import { haZone, leggiPreparatori, nelPeriodo, testoDove, siSovrappongono, testoTempo, TIPI_PREPARATORE, zoneOccupate } from "@/lib/preparatore";
 import { ModuloCompatto } from "@/components/modulo-azione";
-import { caricaCategorie } from "@/lib/categorie-lavoro";
+import { caricaCategorie, diAmbito } from "@/lib/categorie-lavoro";
+import { SceltaTipoFase } from "@/components/scelta-tipo-fase";
 import { COLORI_PARTI } from "@/lib/configurazioni";
 import {
   type Esercizio,
@@ -83,7 +84,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
   const disponibili = minutiTra(att.ora as string | null, att.ora_fine as string | null);
   const elenco = (fasi ?? []).map((f) => ({
     id: f.id as string,
-    titolo: f.titolo as string,
+    titolo: (categorie.find((c) => c.id === f.categoria_id)?.nome ?? f.titolo) as string,
     durata: f.durata_min as number,
     categoria: categorie.find((c) => c.id === f.categoria_id) ?? null,
     esercizi: leggiSeduta(f.organizzazione, f.esercizi, misure),
@@ -248,13 +249,11 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
                         {ora ? `${orarioDopo(ora, inizio)}–${orarioDopo(ora, inizio + f.durata)} · ` : ""}
                         {f.durata} min
                       </p>
-                      <p className="truncate font-bold">{f.titolo}</p>
+                      <p className="flex items-center gap-1.5 truncate font-bold">
+                        <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: f.categoria?.colore ?? "#94a3b8" }} />
+                        {f.titolo}
+                      </p>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        {f.categoria ? (
-                          <span className="rounded-full px-2 py-0.5 text-[11px] font-bold text-white" style={{ backgroundColor: f.categoria.colore }}>
-                            {f.categoria.nome}
-                          </span>
-                        ) : null}
                         <span className="text-xs text-slate-600">{riassuntoFase(f.esercizi)}</span>
                         {(() => {
                           const c = conflitti(inizio, f.durata, f.esercizi);
@@ -278,7 +277,8 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
                                 </span>
                               ) : null}
                               <span className="min-w-0 truncate">
-                                <b>{e.titolo || "Esercizio"}</b>
+                                <b>{e.titolo || categorie.find((c) => c.id === e.tipologia)?.nome || "Esercizio"}</b>
+                                {e.titolo && e.tipologia ? <span className="text-slate-500"> · {categorie.find((c) => c.id === e.tipologia)?.nome}</span> : null}
                                 <span className="text-slate-500">
                                   {" "}
                                   · {riassuntoEsercizio(e)}
@@ -309,22 +309,17 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
             <summary className="cursor-pointer list-none px-4 py-3 text-sm font-bold text-emerald-700">+ Aggiungi fase</summary>
             <div className="border-t border-slate-200 p-4">
               <ModuloAzione azione={aggiungiFase.bind(null, id)} testoInvio="Aggiungi e disegna">
-                <Campo etichetta="Nome" name="titolo" required placeholder="Es. Attivazione con palla, Rondo 4 contro 2" autoComplete="off" />
-                <div className="grid grid-cols-2 gap-3">
-                  <Scelta etichetta="Categoria" name="categoria_id" defaultValue="">
-                    <option value="">—</option>
-                    {categorie
-                      .filter((c) => !c.archiviata)
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.nome}
-                        </option>
-                      ))}
-                  </Scelta>
+                {(() => {
+                  const tipi = diAmbito(categorie, "fase");
+                  // proposta: la prima fase è l'attivazione, poi la fase centrale
+                  const proposta = tipi[elenco.length === 0 ? 0 : Math.min(1, tipi.length - 1)]?.id;
+                  return <SceltaTipoFase tipi={tipi} scelto={proposta} />;
+                })()}
+                <div className="w-40">
                   <Campo etichetta="Durata (min)" name="durata_min" type="number" min={1} max={240} defaultValue={15} required />
                 </div>
                 <Link href="/societa/lavori" className="block text-xs font-semibold text-emerald-700">
-                  Personalizza le categorie
+                  Personalizza tipi di fase, tipologie di esercizio e aspetti
                 </Link>
               </ModuloAzione>
             </div>

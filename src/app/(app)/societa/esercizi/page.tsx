@@ -3,7 +3,7 @@ import { SpazioFase } from "@/components/campo-metri";
 import { areaEsercizio, riassuntoEsercizio } from "@/lib/seduta";
 import { ModuloAzione } from "@/components/modulo-azione";
 import { Campo, Intestazione, Scelta, Vuoto } from "@/components/ui";
-import { caricaCategorie } from "@/lib/categorie-lavoro";
+import { caricaCategorie, diAmbito } from "@/lib/categorie-lavoro";
 import { richiediSocieta } from "@/lib/contesto";
 import { COLONNE_ESERCIZIO, leggiVoce, type RigaEsercizio } from "@/lib/libreria";
 import { creaEsercizio } from "../../azioni";
@@ -30,10 +30,9 @@ export default async function LibreriaEsercizi({ searchParams }: PageProps<"/soc
             <ModuloAzione azione={creaEsercizio} testoInvio="Crea e disegna">
               <Campo etichetta="Titolo" name="titolo" required placeholder="Es. Rondo 4 contro 2" autoComplete="off" />
               <div className="grid grid-cols-2 gap-3">
-                <Scelta etichetta="Categoria" name="categoria_id" defaultValue="">
+                <Scelta etichetta="Tipologia" name="categoria_id" defaultValue="">
                   <option value="">—</option>
-                  {categorie
-                    .filter((c) => !c.archiviata)
+                  {diAmbito(categorie, "esercizio")
                     .map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.nome}
@@ -61,8 +60,8 @@ export default async function LibreriaEsercizi({ searchParams }: PageProps<"/soc
           className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
         />
         <select name="categoria" defaultValue={categoria ?? ""} className="rounded-xl border border-slate-300 bg-white px-2 py-2 text-sm">
-          <option value="">Tutte</option>
-          {categorie.map((c) => (
+          <option value="">Tutte le tipologie</option>
+          {diAmbito(categorie, "esercizio").map((c) => (
             <option key={c.id} value={c.id}>
               {c.nome}
             </option>

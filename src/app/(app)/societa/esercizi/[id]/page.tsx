@@ -3,9 +3,9 @@ import { AnteprimaEsercizio } from "@/components/campo-metri";
 import { EditorLibreria } from "@/components/editor-libreria";
 import { ModuloAzione } from "@/components/modulo-azione";
 import { VediAllegati } from "@/components/vedi-allegati";
-import { Intestazione, Scelta } from "@/components/ui";
+import { Intestazione } from "@/components/ui";
 import { riassuntoEsercizio, riassuntoStazione } from "@/lib/seduta";
-import { caricaCategorie } from "@/lib/categorie-lavoro";
+import { caricaCategorie, catalogo } from "@/lib/categorie-lavoro";
 import { richiediSocieta } from "@/lib/contesto";
 import { COLONNE_ESERCIZIO, leggiVoce, type RigaEsercizio } from "@/lib/libreria";
 import { eliminaEsercizio, salvaEsercizio } from "../../../azioni";
@@ -22,6 +22,7 @@ export default async function EsercizioLibreria({ params }: PageProps<"/societa/
   const { id: _, categoria, categoriaId, ...esercizio } = v;
   void _;
   void categoria;
+  void categoriaId;
 
   return (
     <>
@@ -29,17 +30,7 @@ export default async function EsercizioLibreria({ params }: PageProps<"/societa/
       {ctx.puoGestire ? (
         <>
           <ModuloAzione azione={salvaEsercizio.bind(null, id)} testoInvio="Salva esercizio">
-            <Scelta etichetta="Categoria" name="categoria_id" defaultValue={categoriaId ?? ""}>
-              <option value="">—</option>
-              {categorie
-                .filter((c) => !c.archiviata || c.id === categoriaId)
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nome}
-                  </option>
-                ))}
-            </Scelta>
-            <EditorLibreria iniziale={esercizio} societaId={ctx.societa.id} esercizioId={id} />
+            <EditorLibreria iniziale={esercizio} societaId={ctx.societa.id} esercizioId={id} catalogo={catalogo(categorie)} />
           </ModuloAzione>
           <details className="mt-6 rounded-2xl border border-slate-200 bg-white">
             <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-red-700">Togli dalla libreria</summary>

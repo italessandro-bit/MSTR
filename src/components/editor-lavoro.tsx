@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { Allegati } from "@/components/allegati";
+import { GRUPPI_ASPETTO, type Catalogo, type Categoria } from "@/lib/categorie-lavoro";
 import { EditorEsercizio } from "@/components/editor-esercizio";
 import {
   COLORI_SQUADRE,
@@ -146,6 +147,7 @@ export function EditorLavoro({
   societaId,
   cartella,
   testa,
+  catalogo,
 }: {
   valore: Esercizio;
   onChange: (e: Esercizio) => void;
@@ -159,6 +161,7 @@ export function EditorLavoro({
   societaId: string;
   cartella: string;
   testa?: ReactNode;
+  catalogo: Catalogo;
 }) {
   const [attiva, setAttiva] = useState(0);
   const m = valore.stazioni.length;
@@ -220,6 +223,12 @@ export function EditorLavoro({
         className={classiInput}
         aria-label="Titolo dell'esercizio"
       />
+      <SceltaTipologia
+        tipologie={catalogo.tipologie.filter((c) => !c.archiviata || c.id === valore.tipologia)}
+        scelta={valore.tipologia}
+        onChange={(tipologia) => onChange({ ...valore, tipologia })}
+      />
+      <SceltaAspetti aspetti={catalogo.aspetti} scelti={valore.aspetti} onChange={(aspetti) => cambia({ aspetti })} />
       {staff ? <SceltaMister staff={staff} scelti={valore.mister} onChange={(mister) => cambia({ mister })} /> : null}
 
       {/* Stazioni e rotazione */}
@@ -488,6 +497,96 @@ function SceltaMister({ staff, scelti, onChange }: { staff: string[]; scelti: st
           ) : null}
         </span>
       </div>
+    </div>
+  );
+}
+
+// Tipologia dell'esercizio (una sola, facoltativa)
+function SceltaTipologia({ tipologie, scelta, onChange }: { tipologie: Categoria[]; scelta?: string; onChange: (id: string | undefined) => void }) {
+  if (!tipologie.length) return null;
+  return (
+    <div>
+      <p className="mb-1 text-xs font-medium text-slate-600">Tipologia</p>
+      <div className="flex flex-wrap gap-1.5">
+        {tipologie.map((t) => {
+          const si = t.id === scelta;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => onChange(si ? undefined : t.id)}
+              aria-pressed={si}
+              className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${si ? "text-white" : "border-slate-300 bg-white text-slate-700"}`}
+              style={si ? { backgroundColor: t.colore, borderColor: t.colore } : undefined}
+            >
+              {t.nome}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// Aspetti su cui si lavora: tecnici, tattici, fisici (più d'uno)
+function SceltaAspetti({ aspetti, scelti, onChange }: { aspetti: Categoria[]; scelti: string[]; onChange: (l: string[]) => void }) {
+  const [aperto, setAperto] = useState(false);
+  if (!aspetti.length) return null;
+  const nomi = scelti.map((id) => aspetti.find((a) => a.id === id)).filter((a): a is Categoria => Boolean(a));
+  const cambia = (id: string) => onChange(scelti.includes(id) ? scelti.filter((x) => x !== id) : [...scelti, id]);
+  const colore = (g: Categoria["gruppo"]) => GRUPPI_ASPETTO.find((x) => x.id === g)?.colore ?? "#64748b";
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white">
+      <button type="button" onClick={() => setAperto(!aperto)} className="flex w-full items-start gap-2 p-2.5 text-left">
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs font-medium text-slate-600">Su cosa si lavora {nomi.length ? `(${nomi.length})` : ""}</span>
+          {nomi.length ? (
+            <span className="mt-1 flex flex-wrap gap-1">
+              {nomi.map((a) => (
+                <span key={a.id} className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ backgroundColor: colore(a.gruppo) }}>
+                  {a.nome}
+                </span>
+              ))}
+            </span>
+          ) : (
+            <span className="block text-sm text-slate-400">Aspetti tecnici, tattici e fisici</span>
+          )}
+        </span>
+        <span className="text-xs font-bold text-emerald-700">{aperto ? "Chiudi" : nomi.length ? "Modifica" : "Scegli"}</span>
+      </button>
+      {aperto ? (
+        <div className="space-y-2.5 border-t border-slate-100 p-2.5">
+          {GRUPPI_ASPETTO.map((g) => {
+            const voci = aspetti.filter((a) => a.gruppo === g.id && (!a.archiviata || scelti.includes(a.id)));
+            if (!voci.length) return null;
+            return (
+              <div key={g.id}>
+                <p className="mb-1 text-xs font-bold" style={{ color: g.colore }}>
+                  {g.nome}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {voci.map((a) => {
+                    const si = scelti.includes(a.id);
+                    return (
+                      <button
+                        key={a.id}
+                        type="button"
+                        onClick={() => cambia(a.id)}
+                        aria-pressed={si}
+                        className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${si ? "text-white" : "bg-white text-slate-700"}`}
+                        style={si ? { backgroundColor: g.colore, borderColor: g.colore } : { borderColor: "#cbd5e1" }}
+                      >
+                        {si ? "✓ " : ""}
+                        {a.nome}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }

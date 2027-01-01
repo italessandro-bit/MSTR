@@ -12,12 +12,13 @@ export type RigaEsercizio = {
   area: unknown;
   elementi: unknown;
   stazioni: unknown;
+  aspetti: unknown;
   rotazione: number | null;
   link: unknown;
   immagini: unknown;
 };
 
-export const COLONNE_ESERCIZIO = "id, titolo, descrizione, categoria_id, campo, area, elementi, stazioni, rotazione, link, immagini";
+export const COLONNE_ESERCIZIO = "id, titolo, descrizione, categoria_id, campo, area, elementi, stazioni, aspetti, rotazione, link, immagini";
 
 export function leggiVoce(r: RigaEsercizio, categorie: { id: string; nome: string }[] = []): VoceLibreria {
   const e = leggiEsercizio(
@@ -28,6 +29,8 @@ export function leggiVoce(r: RigaEsercizio, categorie: { id: string; nome: strin
       // esercizi salvati prima: un solo disegno
       ...(Array.isArray(r.stazioni) && r.stazioni.length ? { stazioni: r.stazioni } : { area: r.area, elementi: r.elementi }),
       rotazione: r.rotazione,
+      tipologia: r.categoria_id,
+      aspetti: r.aspetti,
       link: r.link,
       immagini: r.immagini,
     },
@@ -47,6 +50,8 @@ export function perLibreria(e: Esercizio) {
     elementi: [],
     stazioni: e.stazioni.map((s) => ({ titolo: s.titolo, campo, area: s.area, elementi: s.elementi, tipo: s.tipo, perGruppo: s.perGruppo, squadre: s.squadre, jolly: s.jolly })),
     rotazione: e.rotazione,
+    categoria_id: e.tipologia ?? null,
+    aspetti: e.aspetti,
     link: e.link ?? [],
     immagini: e.immagini ?? [],
   };
@@ -91,6 +96,8 @@ export function adattaDaLibreria(v: VoceLibreria, m: Misure, destinazione: Retta
     titolo: v.titolo,
     descrizione: v.descrizione,
     campo: m,
+    ...(v.tipologia ? { tipologia: v.tipologia } : {}),
+    aspetti: v.aspetti,
     link: v.link ?? [],
     immagini: v.immagini ?? [],
     libreria: v.id,
