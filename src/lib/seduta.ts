@@ -206,18 +206,45 @@ export type Elemento =
 
 export type TipoAttrezzo = "cono" | "cinesino" | "paletto" | "palla" | "ostacolo" | "porta" | "porticina";
 
+export type Collegamento = { url: string; titolo: string };
 export type Esercizio = {
   titolo: string;
   descrizione: string;
   campo: Misure; // misure del campo quando è stato disegnato
   area: Rettangolo | null; // zona del campo in cui si svolge
   elementi: Elemento[];
+  mister?: string; // chi segue il lavoro (mister o collaboratore)
+  link?: Collegamento[]; // siti, video
+  immagini?: string[]; // percorsi nello storage (bucket "esercizi")
+  libreria?: string; // esercizio della libreria da cui viene
 };
+
+// Materiali e delimitazioni (lo spazio) / giocatori, movimenti e pallone
+export const ELEMENTI_SPAZIO = ["cono", "cinesino", "paletto", "ostacolo", "porta", "porticina", "zona"] as const;
+export const eDiSpazio = (e: Elemento) => (ELEMENTI_SPAZIO as readonly string[]).includes(e.t);
+
+export const MAX_ESERCIZI = 8;
+export const MAX_LINK = 6;
+export const MAX_IMMAGINI = 8;
+
+export function leggiLink(v: unknown): Collegamento[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, MAX_LINK).flatMap((x) => {
+    const o = (x ?? {}) as Record<string, unknown>;
+    const url = typeof o.url === "string" ? o.url.trim().slice(0, 500) : "";
+    if (!/^https?:\/\/[^\s]+$/i.test(url)) return [];
+    return [{ url, titolo: typeof o.titolo === "string" ? o.titolo.trim().slice(0, 80) : "" }];
+  });
+}
+export function leggiImmagini(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((x): x is string => typeof x === "string" && /^[0-9a-f-]{36}\/[\w./-]{1,200}$/i.test(x) && !x.includes("..")).slice(0, MAX_IMMAGINI);
+}
 
 export type Gruppo = { nome: string; persone: string[] };
 export type Organizzazione =
   | { tipo: "insieme" }
-  | { tipo: "stazioni"; rotazione: number; gruppi: Gruppo[] }
+  | { tipo: "stazioni"; rotazione: number; ruotano: boolean; gruppi: Gruppo[] }
   | { tipo: "squadre"; numero: number; jolly: number; gruppi: Gruppo[]; jollyPersone: string[] };
 
 export const TIPI_ORGANIZZAZIONE = [
@@ -281,15 +308,24 @@ function leggiElemento(v: unknown, m: Misure): Elemento | null {
 }
 
 export function esercizioVuoto(m: Misure, area: Rettangolo | null = null): Esercizio {
-  return { titolo: "", descrizione: "", campo: m, area, elementi: [] };
+  return { titolo: "", descrizione: "", campo: m, area, elementi: [], link: [], immagini: [] };
 }
 
 export function leggiEsercizi(v: unknown, def: Misure): Esercizio[] {
   if (!Array.isArray(v)) return [];
-  return v.slice(0, 8).map((x) => {
+  return v.slice(0, MAX_ESERCIZI).map((x) => leggiEsercizio(x, def));
+}
+
+export function leggiEsercizio(x: unknown, def: Misure): Esercizio {
     const o = (x ?? {}) as Record<string, unknown>;
     const campo = { ...def, ...leggiMisure(o.campo, def) };
+    const mister = s(o.mister, 80).trim();
+    const libreria = typeof o.libreria === "string" && /^[0-9a-f-]{36}$/i.test(o.libreria) ? o.libreria : undefined;
     return {
+      ...(mister ? { mister } : {}),
+      link: leggiLink(o.link),
+      immagini: leggiImmagini(o.immagini),
+      ...(libreria ? { libreria } : {}),
       titolo: s(o.titolo, 120),
       descrizione: s(o.descrizione, 3000),
       campo,
@@ -298,7 +334,6 @@ export function leggiEsercizi(v: unknown, def: Misure): Esercizio[] {
         ? o.elementi.slice(0, 120).map((e) => leggiElemento(e, campo)).filter((e): e is Elemento => e !== null)
         : [],
     };
-  });
 }
 
 function leggiGruppi(v: unknown): Gruppo[] {
@@ -314,7 +349,8 @@ function leggiGruppi(v: unknown): Gruppo[] {
 
 export function leggiOrganizzazione(v: unknown): Organizzazione {
   const o = (v ?? {}) as Record<string, unknown>;
-  if (o.tipo === "stazioni") return { tipo: "stazioni", rotazione: n(o.rotazione, 1, 120, 8), gruppi: leggiGruppi(o.gruppi) };
+  if (o.tipo === "stazioni")
+    return { tipo: "stazioni", rotazione: n(o.rotazione, 1, 120, 8), ruotano: o.ruotano !== false, gruppi: leggiGruppi(o.gruppi) };
   if (o.tipo === "squadre")
     return {
       tipo: "squadre",
@@ -355,7 +391,8 @@ export function minutiTra(ora: string | null, fine: string | null): number | nul
 }
 
 export function riassuntoOrganizzazione(o: Organizzazione, esercizi: number): string {
-  if (o.tipo === "stazioni") return `${esercizi} stazioni · cambio ogni ${o.rotazione}'`;
+  if (o.tipo === "stazioni")
+    return o.ruotano ? `${esercizi} stazioni · cambio ogni ${o.rotazione}'` : `${esercizi} esercizi in contemporanea · gruppi fissi`;
   if (o.tipo === "squadre") return `${o.numero} squadre${o.jolly ? ` + ${o.jolly} jolly` : ""}`;
   return "Tutti insieme";
 }

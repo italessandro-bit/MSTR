@@ -20,7 +20,9 @@ import {
   arrotonda,
   leggiConfini,
   leggiEsercizi,
+  leggiEsercizio,
   leggiOrganizzazione,
+  misureDefault,
   leggiRettangolo,
   misureCampo,
   type Esercizio,
@@ -746,6 +748,102 @@ export async function ripristinaLuogo(luogoId: string, _: Esito, dati: FormData)
   }
   aggiorna();
   return { messaggio: "Luogo ripristinato." };
+}
+
+// ---------------------------------------------------------------------
+// Libreria degli esercizi
+// ---------------------------------------------------------------------
+function rigaLibreria(e: Esercizio) {
+  return {
+    titolo: e.titolo.trim(),
+    descrizione: e.descrizione.trim() || null,
+    campo: { lunghezza: e.campo.lunghezza, larghezza: e.campo.larghezza },
+    area: e.area,
+    elementi: e.elementi,
+    link: e.link ?? [],
+    immagini: e.immagini ?? [],
+  };
+}
+
+// Dalla fase di un allenamento: salva l'esercizio nella libreria (o
+// aggiorna quello da cui viene). Chiamata dal browser, non da un modulo.
+export async function salvaInLibreria(grezzo: unknown): Promise<{ id: string; nuovo: boolean } | { errore: string }> {
+  const ctx = await richiediSocieta();
+  if (!ctx.puoGestire) return { errore: "Non puoi modificare la libreria." };
+  const def = misureDefault(11);
+  const e = leggiEsercizio(grezzo, def);
+  if (!e.titolo.trim()) return { errore: "Dai un titolo all'esercizio." };
+  if (e.libreria) {
+    const { data, error } = await ctx.supabase.from("esercizio").update(rigaLibreria(e)).eq("id", e.libreria).is("archiviato_il", null).select("id");
+    if (error) return { errore: messaggioErrore(error) };
+    if (data?.length) {
+      aggiorna();
+      return { id: e.libreria, nuovo: false };
+    }
+  }
+  const { data, error } = await ctx.supabase
+    .from("esercizio")
+    .insert({ societa_id: ctx.societa.id, ...rigaLibreria(e) })
+    .select("id")
+    .single();
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { id: data.id as string, nuovo: true };
+}
+
+function esercizioDalModulo(dati: FormData) {
+  let grezzo: unknown = null;
+  try {
+    grezzo = JSON.parse(String(dati.get("esercizio") ?? "null"));
+  } catch {
+    return null;
+  }
+  const def = misureDefault(11);
+  return leggiEsercizio(grezzo, def);
+}
+
+export async function creaEsercizio(_: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const titolo = testo(dati.get("titolo"));
+  if (!titolo) return { errore: "Dai un titolo all'esercizio." };
+  const m = misureDefault(Number(dati.get("formato")) || 11);
+  const { data, error } = await ctx.supabase
+    .from("esercizio")
+    .insert({
+      societa_id: ctx.societa.id,
+      titolo,
+      categoria_id: testo(dati.get("categoria_id")),
+      campo: { lunghezza: m.lunghezza, larghezza: m.larghezza },
+    })
+    .select("id")
+    .single();
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  redirect(`/societa/esercizi/${data.id}`);
+}
+
+export async function salvaEsercizio(esercizioId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const e = esercizioDalModulo(dati);
+  if (!e) return { errore: "Dati non validi: ricarica la pagina e riprova." };
+  const titolo = testo(dati.get("titolo"));
+  if (!titolo) return { errore: "Dai un titolo all'esercizio." };
+  const { error } = await ctx.supabase
+    .from("esercizio")
+    .update({ ...rigaLibreria({ ...e, titolo, descrizione: testo(dati.get("descrizione")) ?? "" }), categoria_id: testo(dati.get("categoria_id")) })
+    .eq("id", esercizioId);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: "Esercizio salvato." };
+}
+
+export async function eliminaEsercizio(esercizioId: string, _: Esito, dati: FormData): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const { error } = await ctx.supabase.from("esercizio").update({ archiviato_il: new Date().toISOString() }).eq("id", esercizioId);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  redirect("/societa/esercizi");
 }
 
 // ---------------------------------------------------------------------

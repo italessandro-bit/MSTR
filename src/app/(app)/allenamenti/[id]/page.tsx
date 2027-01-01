@@ -8,11 +8,12 @@ import { AreaTesto, Campo, Etichetta, Intestazione, Scelta, Scheda, Vuoto } from
 import { richiediSocieta } from "@/lib/contesto";
 import { caricaCampi, nomeCampo } from "@/lib/luoghi";
 import { lunediDi } from "@/lib/assenze";
-import { AnteprimaEsercizio, MappaOccupazioni } from "@/components/campo-metri";
+import { AnteprimaEsercizio, SpazioFase, MappaOccupazioni } from "@/components/campo-metri";
 import { EditorPreparatoriAllenamento } from "@/components/editor-preparatore";
 import { haZone, leggiPreparatori, nelPeriodo, testoDove, siSovrappongono, testoTempo, TIPI_PREPARATORE, zoneOccupate } from "@/lib/preparatore";
 import { ModuloCompatto } from "@/components/modulo-azione";
 import { caricaCategorie } from "@/lib/categorie-lavoro";
+import { COLORI_PARTI } from "@/lib/configurazioni";
 import {
   leggiEsercizi,
   leggiOrganizzazione,
@@ -236,13 +237,10 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
           <ol className="space-y-2">
             {elenco.map((f, i) => {
               const inizio = elenco.slice(0, i).reduce((a, x) => a + x.durata, 0);
-              const primo = f.esercizi[0];
               return (
                 <li key={f.id} className="rounded-2xl border border-slate-200 bg-white shadow-sm">
                   <Link href={`/allenamenti/${id}/fasi/${f.id}`} className="flex gap-3 p-3 active:bg-slate-50">
-                    {primo ? (
-                      <AnteprimaEsercizio misure={primo.campo} area={primo.area} elementi={primo.elementi} className="w-16 shrink-0 self-start rounded-lg" />
-                    ) : null}
+                    <SpazioFase misure={misure} esercizi={f.esercizi} porzione={porzione} className="w-20 shrink-0 self-start rounded-lg" />
                     <div className="min-w-0 flex-1">
                       <p className="text-xs text-slate-500">
                         {ora ? `${orarioDopo(ora, inizio)}–${orarioDopo(ora, inizio + f.durata)} · ` : ""}
@@ -265,6 +263,27 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
                           ) : null;
                         })()}
                       </div>
+                      {f.esercizi.some((e) => e.titolo || e.mister) ? (
+                        <ul className="mt-1.5 space-y-0.5 text-xs">
+                          {f.esercizi.map((e, k) => (
+                            <li key={k} className="flex items-center gap-1.5">
+                              {f.esercizi.length > 1 ? (
+                                <span
+                                  className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-black text-white"
+                                  style={{ backgroundColor: COLORI_PARTI[k % COLORI_PARTI.length] }}
+                                >
+                                  {k + 1}
+                                </span>
+                              ) : null}
+                              <span className="min-w-0 truncate">
+                                <b>{e.titolo || "Esercizio"}</b>
+                                {e.area ? <span className="text-slate-500"> · {misuraTesto(e.area)}</span> : null}
+                                {e.mister ? <span className="text-slate-600"> · 👤 {e.mister}</span> : null}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
                     </div>
                   </Link>
                   {ctx.puoGestire ? (

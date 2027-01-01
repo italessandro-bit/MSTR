@@ -4,16 +4,18 @@ import { richiediSocieta } from "@/lib/contesto";
 
 export default async function Societa() {
   const ctx = await richiediSocieta();
-  const [{ count: luoghi }, { count: squadre }, { count: persone }] = await Promise.all([
+  const [{ count: luoghi }, { count: squadre }, { count: persone }, { count: esercizi }] = await Promise.all([
     ctx.supabase.from("luogo").select("id", { count: "exact", head: true }).is("archiviato_il", null),
     ctx.supabase.from("squadra").select("id", { count: "exact", head: true }).eq("stato", "attiva"),
     ctx.supabase.from("persona").select("id", { count: "exact", head: true }).is("archiviato_il", null),
+    ctx.supabase.from("esercizio").select("id", { count: "exact", head: true }).is("archiviato_il", null),
   ]);
 
   const voci = [
     { href: "/societa/luoghi", titolo: "Luoghi e campi", testo: "Centri sportivi, stadi, oratori e i loro campi", n: luoghi ?? 0, unita: "luoghi" },
     { href: "/", titolo: "Squadre", testo: "Squadre della stagione, rose e staff", n: squadre ?? 0, unita: "squadre" },
     { href: "/societa/gioco", titolo: "Classificazione del gioco", testo: "Domande e risposte per descrivere avversari e tattiche", n: null, unita: "" },
+    { href: "/societa/esercizi", titolo: "Libreria esercizi", testo: "Esercizi salvati da riusare negli allenamenti, con link e immagini", n: esercizi ?? 0, unita: "esercizi" },
     { href: "/societa/lavori", titolo: "Categorie dei lavori", testo: "Attivazione, tecnica, possesso… per le fasi degli allenamenti", n: null, unita: "" },
     { href: "/persone", titolo: "Persone", testo: "Anagrafica di giocatori, allenatori e collaboratori", n: persone ?? 0, unita: "persone" },
   ];

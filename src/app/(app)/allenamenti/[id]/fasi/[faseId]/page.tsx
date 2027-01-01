@@ -10,6 +10,9 @@ import { uno } from "@/lib/dati";
 import { leggiEsercizi, leggiOrganizzazione, leggiRettangolo, misureCampo, orarioDopo, riassuntoOrganizzazione } from "@/lib/seduta";
 import { leggiPreparatori, zoneOccupate } from "@/lib/preparatore";
 import { salvaFase, togliFase } from "../../../../azioni";
+import { nomiStaff } from "@/lib/preparatori-staff";
+import { COLONNE_ESERCIZIO, leggiVoce, type RigaEsercizio } from "@/lib/libreria";
+import { VediAllegati } from "@/components/vedi-allegati";
 
 type Membro = {
   persona: { id: string; nome: string; cognome: string; profilo_giocatore: { ruolo: string | null } | { ruolo: string | null }[] | null } | null;
@@ -84,6 +87,13 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
       portiere: uno(p.profilo_giocatore as unknown as { ruolo: string | null } | null)?.ruolo === "Portiere",
     }));
 
+  const [staff, { data: righeLibreria }] = await Promise.all([
+    ctx.puoGestire ? nomiStaff(ctx.supabase) : Promise.resolve([]),
+    ctx.puoGestire
+      ? ctx.supabase.from("esercizio").select(COLONNE_ESERCIZIO).is("archiviato_il", null).order("titolo")
+      : Promise.resolve({ data: [] }),
+  ]);
+  const libreria = ((righeLibreria ?? []) as RigaEsercizio[]).map((r) => leggiVoce(r, categorie));
   const org = leggiOrganizzazione(fase.organizzazione);
   const esercizi = leggiEsercizi(fase.esercizi, misure);
 
@@ -121,6 +131,9 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
               porzione={porzione}
               ragazzi={ragazzi}
               occupate={occupate}
+              staff={staff.map((x) => x.nome)}
+              libreria={libreria}
+              societaId={ctx.societa.id}
             />
             <AreaTesto etichetta="Note per lo staff" name="note" defaultValue={(fase.note as string | null) ?? ""} />
           </ModuloAzione>
@@ -140,9 +153,11 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
           </p>
           {esercizi.map((e, i) => (
             <div key={i} className="rounded-2xl border border-slate-200 bg-white p-3">
-              <p className="mb-2 font-bold">{e.titolo || (org.tipo === "stazioni" ? `Stazione ${i + 1}` : "Esercizio")}</p>
+              <p className="font-bold">{e.titolo || (org.tipo === "stazioni" ? `Stazione ${i + 1}` : "Esercizio")}</p>
+              {e.mister ? <p className="mb-2 text-xs text-slate-600">Segue: {e.mister}</p> : <div className="mb-2" />}
               <AnteprimaEsercizio misure={e.campo} area={e.area} elementi={e.elementi} className="mx-auto w-full max-w-sm rounded-xl" />
               {e.descrizione ? <p className="mt-2 whitespace-pre-wrap text-sm">{e.descrizione}</p> : null}
+              <VediAllegati link={e.link ?? []} immagini={e.immagini ?? []} />
             </div>
           ))}
           <Link href={`/allenamenti/${id}`} className="block text-center text-sm font-semibold text-emerald-700">

@@ -473,3 +473,57 @@ export function PartiCampo({
     </g>
   );
 }
+
+// Lo spazio di una fase: gli esercizi che si fanno nello stesso tempo,
+// ognuno nella sua area (colorata e numerata), col disegno dentro
+export function SpazioFase({
+  misure,
+  esercizi,
+  porzione,
+  className = "",
+}: {
+  misure: Misure;
+  esercizi: { area: Rettangolo | null; elementi: Elemento[] }[];
+  porzione?: Rettangolo | null;
+  className?: string;
+}) {
+  const intero = { x: 0, y: 0, w: misure.larghezza, h: misure.lunghezza };
+  const u = unitaVista(intero);
+  const piu = esercizi.length > 1;
+  return (
+    <CampoMetri misure={misure} className={className}>
+      {porzione ? (
+        <path
+          d={`M0,0 H${misure.larghezza} V${misure.lunghezza} H0 Z M${porzione.x},${porzione.y} V${porzione.y + porzione.h} H${porzione.x + porzione.w} V${porzione.y} Z`}
+          fill="#0f172a"
+          fillOpacity={0.3}
+          fillRule="evenodd"
+        />
+      ) : null}
+      {esercizi.map((e, i) => {
+        const c = piu ? COLORI_PARTI[i % COLORI_PARTI.length] : "#ffffff";
+        const a = e.area;
+        return (
+          <g key={i}>
+            {e.elementi.map((el, k) => (
+              <DisegnoElemento key={k} e={el} u={u * 0.8} />
+            ))}
+            {a ? (
+              <>
+                <rect x={a.x} y={a.y} width={a.w} height={a.h} fill={c} fillOpacity={piu ? 0.18 : 0} stroke={c} strokeWidth={u * 0.35} strokeDasharray={piu ? undefined : `${u} ${u * 0.6}`} />
+                {piu ? (
+                  <>
+                    <circle cx={a.x + u * 2} cy={a.y + u * 2} r={u * 1.7} fill={c} />
+                    <text x={a.x + u * 2} y={a.y + u * 2.65} textAnchor="middle" fontSize={u * 2} fontWeight={800} fill="white">
+                      {i + 1}
+                    </text>
+                  </>
+                ) : null}
+              </>
+            ) : null}
+          </g>
+        );
+      })}
+    </CampoMetri>
+  );
+}

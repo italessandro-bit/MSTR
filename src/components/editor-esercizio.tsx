@@ -6,6 +6,7 @@ import {
   COLORI_ATTREZZO,
   COLORI_GIOCATORE,
   arrotonda,
+  eDiSpazio,
   misuraTesto,
   porzioniPronte,
   type ColoreGiocatore,
@@ -15,6 +16,7 @@ import {
   type TipoAttrezzo,
 } from "@/lib/seduta";
 
+type Livello = "zona" | "materiali" | "movimenti";
 type Strumento = "sposta" | "giocatore" | TipoAttrezzo | "passaggio" | "movimento" | "conduzione" | "tiro" | "zona";
 
 const ATTREZZI: { id: TipoAttrezzo; nome: string }[] = [
@@ -53,7 +55,7 @@ export function EditorEsercizio({
   porzione: Rettangolo | null; // porzione di campo dell'allenamento
   occupate?: { area: Rettangolo; colore?: string; n?: number }[]; // zone occupate da altri in quel momento
 }) {
-  const [modo, setModo] = useState<"zona" | "disegno">(valore.area ? "disegno" : "zona");
+  const [modo, setModo] = useState<Livello>(valore.area ? "materiali" : "zona");
   const [strumento, setStrumento] = useState<Strumento>("giocatore");
   const [colore, setColore] = useState<ColoreGiocatore>("rosso");
   const [selezionato, setSelezionato] = useState<number | null>(null);
@@ -101,6 +103,8 @@ export function EditorEsercizio({
     let migliore: number | null = null;
     let distanza = u * 1.8;
     valore.elementi.forEach((e, i) => {
+      // si toccano solo gli elementi del livello che si sta disegnando
+      if (eDiSpazio(e) !== (modo === "materiali")) return;
       let d: number;
       if (e.t === "freccia") {
         const mx = (e.x1 + e.x2) / 2;
@@ -208,11 +212,12 @@ export function EditorEsercizio({
   return (
     <div className="space-y-2">
       {/* Passo: zona o disegno */}
-      <div className="grid grid-cols-2 rounded-xl bg-slate-200/70 p-1 text-xs font-bold">
+      <div className="grid grid-cols-3 rounded-xl bg-slate-200/70 p-1 text-[11px] font-bold leading-tight">
         {(
           [
-            ["zona", "1 · Zona del campo"],
-            ["disegno", "2 · Disegna il lavoro"],
+            ["zona", "1 · Spazio"],
+            ["materiali", "2 · Materiali"],
+            ["movimenti", "3 · Movimenti e palla"],
           ] as const
         ).map(([id, t]) => (
           <button
@@ -221,6 +226,7 @@ export function EditorEsercizio({
             onClick={() => {
               setModo(id);
               setSelezionato(null);
+              if (id !== "zona") setStrumento(id === "materiali" ? "cono" : "giocatore");
             }}
             className={`rounded-lg py-2 ${modo === id ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`}
           >
@@ -243,7 +249,7 @@ export function EditorEsercizio({
           ))}
         </div>
       ) : (
-        <Strumenti strumento={strumento} setStrumento={(s) => { setStrumento(s); setSelezionato(null); }} colore={colore} setColore={setColore} />
+        <Strumenti livello={modo} strumento={strumento} setStrumento={(s) => { setStrumento(s); setSelezionato(null); }} colore={colore} setColore={setColore} />
       )}
 
       <div className="mx-auto w-full max-w-md">
@@ -289,7 +295,9 @@ export function EditorEsercizio({
             <>
               {valore.area ? <rect x={area.x} y={area.y} width={area.w} height={area.h} fill="none" stroke="white" strokeWidth={u * 0.15} strokeDasharray={`${u * 0.8} ${u * 0.5}`} /> : null}
               {valore.elementi.map((e, i) => (
-                <DisegnoElemento key={i} e={e} u={u} selezionato={selezionato === i} />
+                <g key={i} opacity={eDiSpazio(e) === (modo === "materiali") ? 1 : 0.45}>
+                  <DisegnoElemento e={e} u={u} selezionato={selezionato === i} />
+                </g>
               ))}
               {anteprima ? <DisegnoElemento e={anteprima} u={u} /> : null}
             </>
@@ -305,12 +313,13 @@ export function EditorEsercizio({
           <button
             type="button"
             onClick={() => {
-              setModo("disegno");
+              setModo("materiali");
+              setStrumento("cono");
               requestAnimationFrame(() => svg.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
             }}
             className="shrink-0 rounded-lg bg-emerald-700 px-3 py-1.5 font-bold text-white"
           >
-            Disegna →
+            Materiali →
           </button>
         </div>
       ) : (
@@ -338,7 +347,7 @@ export function EditorEsercizio({
       )}
 
       {/* Elemento selezionato */}
-      {modo === "disegno" && sel ? (
+      {modo !== "zona" && sel ? (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-2 text-xs">
           <span className="font-bold capitalize">{sel.t === "freccia" ? sel.s : sel.t}</span>
           {sel.t === "giocatore" ? (
@@ -396,11 +405,13 @@ export function EditorEsercizio({
 }
 
 function Strumenti({
+  livello,
   strumento,
   setStrumento,
   colore,
   setColore,
 }: {
+  livello: Livello;
   strumento: Strumento;
   setStrumento: (s: Strumento) => void;
   colore: ColoreGiocatore;
@@ -428,16 +439,21 @@ function Strumenti({
       <div className="-mx-4 overflow-x-auto px-4">
         <div className="flex w-max gap-1 rounded-2xl bg-slate-100 p-1">
           {bottone("sposta", "Seleziona", <path d="M-1.2,-1.6 L1.2,0.2 L0.1,0.3 L0.8,1.6 L0.3,1.8 L-0.3,0.6 L-1.2,1.3 Z" fill="white" />)}
-          {bottone("giocatore", "Giocatore", <circle r={1.2} fill={COLORI_GIOCATORE[colore]} stroke="#0f172a" strokeWidth={0.2} />)}
-          {ATTREZZI.map((a) => bottone(a.id, a.nome, <DisegnoElemento e={iconaAttrezzo(a.id)} u={a.id === "porta" ? 0.55 : a.id === "porticina" ? 1.1 : u} />))}
-          {FRECCE.map((f) =>
-            bottone(
-              f.id,
-              f.nome,
-              <DisegnoElemento e={{ t: "freccia", s: f.id, x1: -1.5, y1: 1.3, x2: 1.5, y2: -1.3 }} u={1.1} />,
-            ),
+          {livello === "movimenti"
+            ? bottone("giocatore", "Giocatore", <circle r={1.2} fill={COLORI_GIOCATORE[colore]} stroke="#0f172a" strokeWidth={0.2} />)
+            : null}
+          {ATTREZZI.filter((a) => (a.id === "palla") === (livello === "movimenti")).map((a) =>
+            bottone(a.id, a.nome, <DisegnoElemento e={iconaAttrezzo(a.id)} u={a.id === "porta" ? 0.55 : a.id === "porticina" ? 1.1 : u} />),
           )}
-          {bottone("zona", "Area", <rect x={-1.5} y={-1.2} width={3} height={2.4} fill="#f97316" fillOpacity={0.3} stroke="#f97316" strokeWidth={0.2} strokeDasharray="0.5 0.3" />)}
+          {livello === "movimenti"
+            ? FRECCE.map((f) =>
+                bottone(
+                  f.id,
+                  f.nome,
+                  <DisegnoElemento e={{ t: "freccia", s: f.id, x1: -1.5, y1: 1.3, x2: 1.5, y2: -1.3 }} u={1.1} />,
+                ),
+              )
+            : bottone("zona", "Area", <rect x={-1.5} y={-1.2} width={3} height={2.4} fill="#f97316" fillOpacity={0.3} stroke="#f97316" strokeWidth={0.2} strokeDasharray="0.5 0.3" />)}
         </div>
       </div>
       {strumento === "giocatore" ? (
