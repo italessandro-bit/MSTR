@@ -96,6 +96,8 @@ export function EditorEsercizio({
   const [anteprima, setAnteprima] = useState<Elemento[]>([]);
   const [lazo, setLazo] = useState<Rettangolo | null>(null);
   const [guide, setGuide] = useState<Guide>({});
+  const [mostraDistanze, setMostraDistanze] = useState(true);
+  const [inMoto, setInMoto] = useState<{ p: Punto; escludi: number[] } | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const gesto = useRef<
     | { tipo: "rett" | "freccia" | "fila" | "angoli" | "piazza" | "lazo"; da: Punto }
@@ -257,6 +259,7 @@ export function EditorEsercizio({
       gesto.current = { tipo: "piazza", da: a };
       const n = nuovo(a);
       setAnteprima(n ? [n] : []);
+      setInMoto({ p: a, escludi: [] });
     }
   }
 
@@ -280,6 +283,7 @@ export function EditorEsercizio({
       // si aggancia il perno (l'elemento preso), gli altri selezionati lo seguono
       const a = aggancia({ x: g.perno.x + dx, y: g.perno.y + dy }, g.indici);
       setGuide(a.guide);
+      if (g.indici.length === 1 && g.origini[g.indici[0]].t !== "freccia" && g.origini[g.indici[0]].t !== "zona") setInMoto({ p: { x: a.x, y: a.y }, escludi: g.indici });
       const ddx = a.x - g.perno.x;
       const ddy = a.y - g.perno.y;
       onChange({ ...valore, elementi: g.origini.map((x, i) => (g.indici.includes(i) ? spostato(x, ddx, ddy) : x)) });
@@ -297,6 +301,7 @@ export function EditorEsercizio({
     else if (g.tipo === "piazza") {
       const n = nuovo(a);
       setAnteprima(n ? [n] : []);
+      setInMoto({ p: a, escludi: [] });
     }
   }
 
@@ -304,6 +309,7 @@ export function EditorEsercizio({
     const g = gesto.current;
     gesto.current = null;
     setGuide({});
+    setInMoto(null);
     if (!g) return;
     if (modo === "zona") {
       if (bozza && bozza.w >= 2 && bozza.h >= 2) onChange({ ...valore, area: arrotonda(bozza, m) });
@@ -461,6 +467,7 @@ export function EditorEsercizio({
             setAnteprima([]);
             setLazo(null);
             setGuide({});
+            setInMoto(null);
           }}
           style={{ maxHeight: "70vh" }}
         >
@@ -506,6 +513,13 @@ export function EditorEsercizio({
               ))}
               {guide.x !== undefined ? <line x1={guide.x} y1={area.y - u} x2={guide.x} y2={area.y + area.h + u} stroke="#ef4444" strokeWidth={u * 0.1} strokeDasharray={`${u * 0.5} ${u * 0.3}`} /> : null}
               {guide.y !== undefined ? <line x1={area.x - u} y1={guide.y} x2={area.x + area.w + u} y2={guide.y} stroke="#ef4444" strokeWidth={u * 0.1} strokeDasharray={`${u * 0.5} ${u * 0.3}`} /> : null}
+              {mostraDistanze
+                ? (() => {
+                    const uno = selezionati.length === 1 ? valore.elementi[selezionati[0]] : null;
+                    const rif = inMoto ?? (uno && uno.t !== "freccia" && uno.t !== "zona" ? { p: centro(uno), escludi: selezionati } : null);
+                    return rif ? <Distanze da={rif.p} elementi={valore.elementi} escludi={rif.escludi} area={area} u={u} /> : null;
+                  })()
+                : null}
               {lazo ? <rect x={lazo.x} y={lazo.y} width={lazo.w} height={lazo.h} fill="#fde047" fillOpacity={0.12} stroke="#fde047" strokeWidth={u * 0.12} strokeDasharray={`${u * 0.4} ${u * 0.3}`} /> : null}
               {distanza ? (
                 <Etichetta x={area.x + area.w / 2} y={area.y + u * 1.6} u={u}>
@@ -547,6 +561,14 @@ export function EditorEsercizio({
           </p>
           {/* Aiuti per allineare */}
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setMostraDistanze(!mostraDistanze)}
+              aria-pressed={mostraDistanze}
+              className={`rounded-full border px-2.5 py-1 font-semibold ${mostraDistanze ? "border-sky-600 bg-sky-50 text-sky-800" : "border-slate-300 bg-white text-slate-600"}`}
+            >
+              {mostraDistanze ? "✓ " : ""}Mostra distanze
+            </button>
             <button
               type="button"
               onClick={() => setAggancio(!aggancio)}
@@ -728,6 +750,62 @@ function Selezione({
         </button>
       </div>
     </div>
+  );
+}
+
+// Distanze in metri dal punto agli elementi più vicini (al massimo 3) e ai
+// due bordi più vicini dello spazio
+function Distanze({ da, elementi, escludi, area, u }: { da: Punto; elementi: Elemento[]; escludi: number[]; area: Rettangolo; u: number }) {
+  const vicini = elementi
+    .map((e, i) => ({ e, i }))
+    .filter(({ e, i }) => !escludi.includes(i) && e.t !== "freccia" && e.t !== "zona")
+    .map(({ e }) => ({ p: centro(e), d: Math.hypot(centro(e).x - da.x, centro(e).y - da.y) }))
+    .filter((v) => v.d >= 0.3)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 3);
+  const dentro = da.x >= area.x && da.x <= area.x + area.w && da.y >= area.y && da.y <= area.y + area.h;
+  const sx = da.x - area.x;
+  const dx = area.x + area.w - da.x;
+  const sy = da.y - area.y;
+  const dy = area.y + area.h - da.y;
+  const bordi = dentro
+    ? [
+        sx <= dx ? { p: { x: area.x, y: da.y }, d: sx } : { p: { x: area.x + area.w, y: da.y }, d: dx },
+        sy <= dy ? { p: { x: da.x, y: area.y }, d: sy } : { p: { x: da.x, y: area.y + area.h }, d: dy },
+      ].filter((b) => b.d >= 0.3)
+    : [];
+  const testo = (d: number) => `${d < 10 ? tondo(d) : Math.round(d)} m`;
+  return (
+    <g pointerEvents="none">
+      {bordi.map((b, k) => (
+        <g key={`b${k}`}>
+          <line x1={da.x} y1={da.y} x2={b.p.x} y2={b.p.y} stroke="white" strokeOpacity={0.8} strokeWidth={u * 0.08} strokeDasharray={`${u * 0.25} ${u * 0.25}`} />
+          <Quota x={(da.x + b.p.x) / 2} y={(da.y + b.p.y) / 2} u={u} chiara>
+            {testo(b.d)}
+          </Quota>
+        </g>
+      ))}
+      {vicini.map((v, k) => (
+        <g key={`e${k}`}>
+          <line x1={da.x} y1={da.y} x2={v.p.x} y2={v.p.y} stroke="#38bdf8" strokeWidth={u * 0.1} strokeDasharray={`${u * 0.35} ${u * 0.2}`} />
+          <Quota x={(da.x + v.p.x) / 2} y={(da.y + v.p.y) / 2} u={u}>
+            {testo(v.d)}
+          </Quota>
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function Quota({ x, y, u, chiara = false, children }: { x: number; y: number; u: number; chiara?: boolean; children: string }) {
+  const w = u * (0.55 * children.length + 0.5);
+  return (
+    <g>
+      <rect x={x - w / 2} y={y - u * 0.6} width={w} height={u * 1.2} rx={u * 0.35} fill={chiara ? "#f8fafc" : "#0c4a6e"} fillOpacity={0.9} />
+      <text x={x} y={y + u * 0.33} textAnchor="middle" fontSize={u * 0.9} fontWeight={700} fill={chiara ? "#0f172a" : "white"}>
+        {children}
+      </text>
+    </g>
   );
 }
 
