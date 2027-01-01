@@ -68,6 +68,8 @@ const inSerie = (s: Strumento) => s === "giocatore" || ["cono", "cinesino", "pal
 const tondo = (v: number) => Math.round(v * 10) / 10;
 
 // Punto di riferimento di un elemento (dove si aggancia e da dove si sposta)
+const nuovaFigura = () => Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, "") || "f";
+
 function centroDi(p: Punto[]): Punto {
   return { x: p.reduce((t, q) => t + q.x, 0) / p.length, y: p.reduce((t, q) => t + q.y, 0) / p.length };
 }
@@ -117,11 +119,13 @@ export function EditorEsercizio({
   const [lazo, setLazo] = useState<Rettangolo | null>(null);
   const [guide, setGuide] = useState<Guide>({});
   const [mostraDistanze, setMostraDistanze] = useState(true);
+  // domanda "figura o elemento?" dopo aver scelto un elemento che fa parte di una figura
+  const [domanda, setDomanda] = useState<{ i: number; aggiungi: boolean } | null>(null);
   const [inMoto, setInMoto] = useState<{ p: Punto; escludi: number[] } | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const gesto = useRef<
     | { tipo: "rett" | "freccia" | "fila" | "angoli" | "forma" | "piazza" | "lazo"; da: Punto }
-    | { tipo: "sposta"; da: Punto; indici: number[]; origini: Elemento[]; perno: Punto; mosso: boolean }
+    | { tipo: "sposta"; da: Punto; i: number; indici: number[]; origini: Elemento[]; perno: Punto; mosso: boolean; tenuto: boolean; timer?: ReturnType<typeof setTimeout> }
     | null
   >(null);
 
@@ -239,11 +243,45 @@ export function EditorEsercizio({
     );
   }
 
+  // Indici degli elementi della stessa figura (fila, forma…) di i
+  function figuraDi(i: number): number[] {
+    const g = valore.elementi[i]?.g;
+    if (!g) return [i];
+    return valore.elementi.flatMap((e, k) => (e.g === g ? [k] : []));
+  }
+  // Sceglie l'elemento i: da solo o aggiunto alla selezione; se fa parte di
+  // una figura chiede se prendere la figura intera o solo lui
+  function scegli(i: number, aggiungi: boolean) {
+    if (aggiungi && selezionati.includes(i)) {
+      // già selezionato: tenendo premuto lo si toglie (con la sua figura se era tutta presa)
+      const fig = figuraDi(i);
+      const tutta = fig.length > 1 && fig.every((k) => selezionati.includes(k));
+      setSelezionati(selezionati.filter((k) => (tutta ? !fig.includes(k) : k !== i)));
+      return;
+    }
+    if (figuraDi(i).length > 1) setDomanda({ i, aggiungi });
+    else setSelezionati(aggiungi ? [...selezionati, i] : [i]);
+  }
+  function rispondi(figura: boolean) {
+    if (!domanda) return;
+    const nuovi = figura ? figuraDi(domanda.i) : [domanda.i];
+    setSelezionati(domanda.aggiungi ? [...new Set([...selezionati, ...nuovi])] : nuovi);
+    setDomanda(null);
+  }
+
   function iniziaSpostamento(i: number, p: Punto) {
+    // si sposta la selezione se l'elemento ne fa parte, altrimenti solo lui
     const indici = selezionati.includes(i) ? selezionati : [i];
-    setSelezionati(indici);
     setStoria((s) => [...s.slice(-40), valore.elementi]);
-    gesto.current = { tipo: "sposta", da: p, indici, origini: valore.elementi, perno: centro(valore.elementi[i]), mosso: false };
+    const g = { tipo: "sposta" as const, da: p, i, indici, origini: valore.elementi, perno: centro(valore.elementi[i]), mosso: false, tenuto: false, timer: undefined as ReturnType<typeof setTimeout> | undefined };
+    // tenendo premuto senza muoversi, l'elemento si aggiunge alla selezione
+    g.timer = setTimeout(() => {
+      if (gesto.current !== g || g.mosso) return;
+      g.tenuto = true;
+      navigator.vibrate?.(25);
+      scegli(i, selezionati.length > 0);
+    }, 450);
+    gesto.current = g;
   }
 
   function giu(e: EventoPuntatore<SVGSVGElement>) {
@@ -308,7 +346,12 @@ export function EditorEsercizio({
     if (g.tipo === "sposta") {
       const dx = p.x - g.da.x;
       const dy = p.y - g.da.y;
+      if (g.tenuto) return;
       if (!g.mosso && Math.hypot(dx, dy) < u * 0.3) return;
+      if (!g.mosso) {
+        clearTimeout(g.timer);
+        if (!selezionati.includes(g.i)) setSelezionati([g.i]);
+      }
       g.mosso = true;
       // si aggancia il perno (l'elemento preso), gli altri selezionati lo seguono
       const a = aggancia({ x: g.perno.x + dx, y: g.perno.y + dy }, g.indici);
@@ -359,7 +402,12 @@ export function EditorEsercizio({
       return;
     }
     if (g.tipo === "sposta") {
-      if (!g.mosso) setStoria((s) => s.slice(0, -1));
+      clearTimeout(g.timer);
+      if (!g.mosso) {
+        setStoria((s) => s.slice(0, -1));
+        // tocco breve: seleziona l'elemento (o la figura)
+        if (!g.tenuto) scegli(g.i, false);
+      }
       return;
     }
     const nuovi = anteprima;
@@ -370,7 +418,8 @@ export function EditorEsercizio({
     if (a.t === "freccia" && Math.hypot(a.x2 - a.x1, a.y2 - a.y1) < u * 1.2) return;
     // una fila troppo corta diventa un elemento solo
     const daMettere = (g.tipo === "fila" || g.tipo === "angoli" || g.tipo === "forma") && nuovi.length > 1 && Math.hypot(nuovi[0].t === "freccia" ? 0 : centro(nuovi.at(-1)!).x - centro(nuovi[0]).x, centro(nuovi.at(-1)!).y - centro(nuovi[0]).y) < u ? nuovi.slice(0, 1) : nuovi;
-    impostaElementi([...valore.elementi, ...daMettere.map((x) => (x.t === "zona" ? { ...x, ...arrotonda(x, m) } : x))]);
+    const figura = daMettere.length > 1 ? nuovaFigura() : undefined;
+    impostaElementi([...valore.elementi, ...daMettere.map((x) => (x.t === "zona" ? { ...x, ...arrotonda(x, m) } : figura ? { ...x, g: figura } : x))]);
   }
 
   // --- azioni sulla selezione ---
@@ -408,10 +457,17 @@ export function EditorEsercizio({
     const r = ordine.reduce((t, i) => t + Math.hypot(centro(valore.elementi[i]).x - c.x, centro(valore.elementi[i]).y - c.y), 0) / ordine.length;
     const v = vertici(c, r, ordine.length, (ang(ordine[0]) * 180) / Math.PI);
     const pos = new Map(ordine.map((i, k) => [i, v[k]]));
-    impostaElementi(valore.elementi.map((e, i) => (pos.has(i) ? centratoIn(e, pos.get(i)!.x, pos.get(i)!.y) : e)));
+    const figura = nuovaFigura();
+    impostaElementi(valore.elementi.map((e, i) => (pos.has(i) ? { ...centratoIn(e, pos.get(i)!.x, pos.get(i)!.y), g: figura } : e)));
   }
   function duplica() {
-    const copie = sel.map((e) => spostato(e, u * 1.5, u * 1.5));
+    const nuoveFigure = new Map<string, string>();
+    const copie = sel.map((e) => {
+      const c = spostato(e, u * 1.5, u * 1.5);
+      if (!e.g) return c;
+      if (!nuoveFigure.has(e.g)) nuoveFigure.set(e.g, nuovaFigura());
+      return { ...c, g: nuoveFigure.get(e.g) };
+    });
     const base = valore.elementi.length;
     impostaElementi([...valore.elementi, ...copie]);
     setSelezionati(copie.map((_, k) => base + k));
@@ -512,7 +568,10 @@ export function EditorEsercizio({
           onPointerDown={giu}
           onPointerMove={muovi}
           onPointerUp={su}
+          onContextMenu={(e) => e.preventDefault()}
           onPointerCancel={() => {
+            const g = gesto.current;
+            if (g?.tipo === "sposta") clearTimeout(g.timer);
             gesto.current = null;
             setBozza(null);
             setAnteprima([]);
@@ -594,6 +653,47 @@ export function EditorEsercizio({
         </CampoMetri>
       </div>
 
+      {domanda ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-300 bg-sky-50 p-2 text-xs">
+          <span className="w-full font-bold">Questo elemento fa parte di una figura. Cosa selezioni?</span>
+          <button type="button" onClick={() => rispondi(true)} className="rounded-lg bg-sky-700 px-3 py-1.5 font-bold text-white">
+            Tutta la figura ({figuraDi(domanda.i).length})
+          </button>
+          <button type="button" onClick={() => rispondi(false)} className="rounded-lg border border-sky-700 bg-white px-3 py-1.5 font-bold text-sky-800">
+            Solo l&apos;elemento
+          </button>
+          <button type="button" onClick={() => setDomanda(null)} className="ml-auto px-1 font-bold text-slate-500" aria-label="Annulla">
+            ✕
+          </button>
+        </div>
+      ) : null}
+
+      {/* Elementi selezionati */}
+      {modo !== "zona" && sel.length ? (
+        <Selezione
+          sel={sel}
+          onColoreAttrezzo={(c) => modificaSel((e) => ("c" in e && e.t !== "giocatore" && e.t !== "palla" ? ({ ...e, c } as Elemento) : e))}
+          onColoreGiocatore={(c) => modificaSel((e) => (e.t === "giocatore" ? { ...e, c } : e))}
+          onNumero={(n) => modificaSel((e) => (e.t === "giocatore" ? { ...e, n: n || undefined } : e))}
+          onRuota={(d) =>
+            modificaSel((e) =>
+              e.t === "porta" || e.t === "porticina" ? { ...e, r: (e.r + d + 360) % 360 } : e.t === "ostacolo" ? { ...e, r: ((e.r ?? 0) + d + 360) % 360 } : e,
+            )
+          }
+          onAllinea={allinea}
+          onDistribuisci={distribuisci}
+          onDuplica={duplica}
+          onForma={formaRegolare}
+          onTogli={togli}
+          onSciogli={
+            sel.some((e) => e.g)
+              ? () => impostaElementi(valore.elementi.map((e, i) => (selezionati.includes(i) && e.g ? (({ g: _g, ...resto }) => (void _g, resto as Elemento))(e) : e)))
+              : undefined
+          }
+          onChiudi={() => setSelezionati([])}
+        />
+      ) : null}
+
       {modo === "zona" ? (
         <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
           <span>{valore.area ? `Spazio: ${misuraTesto(valore.area)}` : "Scegli una zona pronta o trascina sul campo per disegnarla."}</span>
@@ -613,7 +713,7 @@ export function EditorEsercizio({
         <>
           <p className="text-xs text-slate-500">
             {strumento === "sposta"
-              ? "Tocca un elemento per selezionarlo, trascinalo per spostarlo. Trascina sul vuoto per selezionarne tanti."
+              ? "Tocca un elemento per selezionarlo, tienilo premuto per aggiungerlo alla selezione, trascinalo per spostarlo. Trascina sul vuoto per selezionarne tanti."
               : eFreccia(strumento) || strumento === "zona"
                 ? "Trascina dal punto di partenza a quello di arrivo."
                 : disposizione === "fila"
@@ -622,7 +722,7 @@ export function EditorEsercizio({
                     ? "Tocca il centro della forma e trascina fino a un vertice: decidi grandezza e rotazione."
                     : disposizione === "angoli"
                     ? "Trascina per disegnare il rettangolo: metto un elemento per angolo."
-                    : "Tocca il campo per posare. Trascina un elemento già posato per spostarlo."}
+                    : "Tocca il campo per posare. Trascina un elemento per spostarlo, tienilo premuto per selezionarne più di uno."}
           </p>
           {/* Aiuti per allineare */}
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -678,26 +778,6 @@ export function EditorEsercizio({
         </>
       )}
 
-      {/* Elementi selezionati */}
-      {modo !== "zona" && sel.length ? (
-        <Selezione
-          sel={sel}
-          onColoreAttrezzo={(c) => modificaSel((e) => ("c" in e && e.t !== "giocatore" && e.t !== "palla" ? ({ ...e, c } as Elemento) : e))}
-          onColoreGiocatore={(c) => modificaSel((e) => (e.t === "giocatore" ? { ...e, c } : e))}
-          onNumero={(n) => modificaSel((e) => (e.t === "giocatore" ? { ...e, n: n || undefined } : e))}
-          onRuota={(d) =>
-            modificaSel((e) =>
-              e.t === "porta" || e.t === "porticina" ? { ...e, r: (e.r + d + 360) % 360 } : e.t === "ostacolo" ? { ...e, r: ((e.r ?? 0) + d + 360) % 360 } : e,
-            )
-          }
-          onAllinea={allinea}
-          onDistribuisci={distribuisci}
-          onDuplica={duplica}
-          onForma={formaRegolare}
-          onTogli={togli}
-          onChiudi={() => setSelezionati([])}
-        />
-      ) : null}
     </div>
   );
 }
@@ -712,6 +792,7 @@ function Selezione({
   onDistribuisci,
   onDuplica,
   onForma,
+  onSciogli,
   onTogli,
   onChiudi,
 }: {
@@ -724,6 +805,7 @@ function Selezione({
   onDistribuisci: (asse: "x" | "y") => void;
   onDuplica: () => void;
   onForma: () => void;
+  onSciogli?: () => void;
   onTogli: () => void;
   onChiudi: () => void;
 }) {
@@ -813,6 +895,11 @@ function Selezione({
         {sel.filter((e) => e.t !== "freccia" && e.t !== "zona").length > 2 ? (
           <button type="button" onClick={onForma} className={bottone} title="Li mette ai vertici di una forma regolare">
             ⬠ Forma regolare ({sel.filter((e) => e.t !== "freccia" && e.t !== "zona").length} vertici)
+          </button>
+        ) : null}
+        {onSciogli ? (
+          <button type="button" onClick={onSciogli} className={bottone} title="Gli elementi non fanno più parte di una figura">
+            ✂ Sciogli figura
           </button>
         ) : null}
         <button type="button" onClick={onDuplica} className={bottone}>

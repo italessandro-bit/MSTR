@@ -199,12 +199,13 @@ export type ColoreGiocatore = keyof typeof COLORI_GIOCATORE;
 export const COLORI_ATTREZZO = ["#f97316", "#facc15", "#2563eb", "#ef4444", "#f8fafc", "#22c55e", "#ec4899", "#06b6d4", "#1e293b"];
 export const NOMI_COLORI_ATTREZZO = ["Arancione", "Giallo", "Blu", "Rosso", "Bianco", "Verde", "Fucsia", "Azzurro", "Nero"];
 
-export type Elemento =
+export type Elemento = (
   | { t: "giocatore"; x: number; y: number; c: ColoreGiocatore; n?: string }
   | { t: "cono" | "cinesino" | "paletto" | "palla" | "ostacolo"; x: number; y: number; c?: number; r?: number }
   | { t: "porta" | "porticina"; x: number; y: number; r: number }
   | { t: "freccia"; s: "passaggio" | "movimento" | "conduzione" | "tiro"; x1: number; y1: number; x2: number; y2: number }
-  | { t: "zona"; x: number; y: number; w: number; h: number; c?: number };
+  | { t: "zona"; x: number; y: number; w: number; h: number; c?: number }
+) & { g?: string }; // g: figura (fila, forma…) di cui l'elemento fa parte
 
 export type TipoAttrezzo = "cono" | "cinesino" | "paletto" | "palla" | "ostacolo" | "porta" | "porticina";
 
@@ -314,6 +315,12 @@ const angolo = (v: unknown) => {
 };
 
 function leggiElemento(v: unknown, m: Misure): Elemento | null {
+  const e = leggiElementoBase(v, m);
+  const g = (v as { g?: unknown } | null)?.g;
+  if (e && typeof g === "string" && /^[a-z0-9]{1,12}$/.test(g)) e.g = g;
+  return e;
+}
+function leggiElementoBase(v: unknown, m: Misure): Elemento | null {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
   const x = n(o.x, 0, m.larghezza, 0);
