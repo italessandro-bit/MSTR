@@ -3,7 +3,8 @@ import { AnteprimaEsercizio } from "@/components/campo-metri";
 import { EditorLibreria } from "@/components/editor-libreria";
 import { ModuloAzione } from "@/components/modulo-azione";
 import { VediAllegati } from "@/components/vedi-allegati";
-import { AreaTesto, Campo, Intestazione, Scelta } from "@/components/ui";
+import { Intestazione, Scelta } from "@/components/ui";
+import { riassuntoEsercizio, riassuntoStazione } from "@/lib/seduta";
 import { caricaCategorie } from "@/lib/categorie-lavoro";
 import { richiediSocieta } from "@/lib/contesto";
 import { COLONNE_ESERCIZIO, leggiVoce, type RigaEsercizio } from "@/lib/libreria";
@@ -28,7 +29,6 @@ export default async function EsercizioLibreria({ params }: PageProps<"/societa/
       {ctx.puoGestire ? (
         <>
           <ModuloAzione azione={salvaEsercizio.bind(null, id)} testoInvio="Salva esercizio">
-            <Campo etichetta="Titolo" name="titolo" required defaultValue={v.titolo} autoComplete="off" />
             <Scelta etichetta="Categoria" name="categoria_id" defaultValue={categoriaId ?? ""}>
               <option value="">—</option>
               {categorie
@@ -40,7 +40,6 @@ export default async function EsercizioLibreria({ params }: PageProps<"/societa/
                 ))}
             </Scelta>
             <EditorLibreria iniziale={esercizio} societaId={ctx.societa.id} esercizioId={id} />
-            <AreaTesto etichetta="Descrizione" name="descrizione" rows={5} defaultValue={v.descrizione} placeholder="Regole, varianti, punti chiave" />
           </ModuloAzione>
           <details className="mt-6 rounded-2xl border border-slate-200 bg-white">
             <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-red-700">Togli dalla libreria</summary>
@@ -53,7 +52,19 @@ export default async function EsercizioLibreria({ params }: PageProps<"/societa/
         </>
       ) : (
         <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3">
-          <AnteprimaEsercizio misure={v.campo} area={v.area} elementi={v.elementi} className="mx-auto w-full max-w-sm rounded-xl" />
+          <p className="text-sm text-slate-600">{riassuntoEsercizio(v)}</p>
+          {v.stazioni.map((st, k) => (
+            <div key={k}>
+              {v.stazioni.length > 1 ? (
+                <p className="mb-1 text-sm font-semibold">
+                  Stazione {k + 1}
+                  {st.titolo ? ` · ${st.titolo}` : ""}
+                  <span className="font-normal text-slate-500"> · {riassuntoStazione(st)}</span>
+                </p>
+              ) : null}
+              <AnteprimaEsercizio misure={st.campo} area={st.area} elementi={st.elementi} className="mx-auto w-full max-w-sm rounded-xl" />
+            </div>
+          ))}
           {v.descrizione ? <p className="whitespace-pre-wrap text-sm">{v.descrizione}</p> : null}
           <VediAllegati link={v.link ?? []} immagini={v.immagini ?? []} />
         </div>

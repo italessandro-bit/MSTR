@@ -207,23 +207,45 @@ export type Elemento =
 export type TipoAttrezzo = "cono" | "cinesino" | "paletto" | "palla" | "ostacolo" | "porta" | "porticina";
 
 export type Collegamento = { url: string; titolo: string };
+
+// La fase è un blocco di tempo. Dentro ci sono N esercizi in contemporanea
+// (in spazi diversi, ognuno col suo mister); ogni esercizio ha M stazioni
+// (se più di una, i gruppi ruotano); ogni stazione ha il suo spazio, il suo
+// disegno e si gioca tutti insieme o a squadre, con eventuali jolly.
+export type Disegno = {
+  campo: Misure; // misure del campo quando è stato disegnato
+  area: Rettangolo | null; // spazio in cui si svolge
+  elementi: Elemento[];
+};
+export type Stazione = Disegno & {
+  titolo: string;
+  squadre: number; // 1 = tutti insieme
+  jolly: number;
+  composizione: Gruppo[]; // chi è in ogni squadra (quando l'esercizio ha una stazione sola)
+  jollyPersone: string[];
+};
 export type Esercizio = {
   titolo: string;
   descrizione: string;
-  campo: Misure; // misure del campo quando è stato disegnato
-  area: Rettangolo | null; // zona del campo in cui si svolge
-  elementi: Elemento[];
+  campo: Misure;
   mister?: string; // chi segue il lavoro (mister o collaboratore)
   link?: Collegamento[]; // siti, video
   immagini?: string[]; // percorsi nello storage (bucket "esercizi")
   libreria?: string; // esercizio della libreria da cui viene
+  rotazione: number; // minuti per stazione, se ce n'è più di una
+  persone: string[]; // ragazzi di questo esercizio (se nella fase ce n'è più d'uno)
+  gruppi: Gruppo[]; // gruppi che ruotano tra le stazioni
+  stazioni: Stazione[]; // almeno una
 };
 
 // Materiali e delimitazioni (lo spazio) / giocatori, movimenti e pallone
 export const ELEMENTI_SPAZIO = ["cono", "cinesino", "paletto", "ostacolo", "porta", "porticina", "zona"] as const;
 export const eDiSpazio = (e: Elemento) => (ELEMENTI_SPAZIO as readonly string[]).includes(e.t);
 
-export const MAX_ESERCIZI = 8;
+export const MAX_ESERCIZI = 6;
+export const MAX_STAZIONI = 8;
+export const MAX_SQUADRE = 6;
+export const MAX_JOLLY = 6;
 export const MAX_LINK = 6;
 export const MAX_IMMAGINI = 8;
 
@@ -242,16 +264,13 @@ export function leggiImmagini(v: unknown): string[] {
 }
 
 export type Gruppo = { nome: string; persone: string[] };
-export type Organizzazione =
+// Come si salvava una fase prima degli esercizi a stazioni (si converte in lettura)
+type OrganizzazioneVecchia =
   | { tipo: "insieme" }
   | { tipo: "stazioni"; rotazione: number; ruotano: boolean; gruppi: Gruppo[] }
   | { tipo: "squadre"; numero: number; jolly: number; gruppi: Gruppo[]; jollyPersone: string[] };
-
-export const TIPI_ORGANIZZAZIONE = [
-  { id: "insieme", nome: "Tutti insieme", aiuto: "Un solo esercizio per tutto il gruppo" },
-  { id: "stazioni", nome: "Stazioni", aiuto: "Più esercizi in contemporanea, i gruppi ruotano" },
-  { id: "squadre", nome: "Squadre", aiuto: "N squadre più eventuali jolly" },
-] as const;
+// Cosa si salva oggi in fase_allenamento.organizzazione
+export const ORGANIZZAZIONE_ATTUALE = { v: 2 } as const;
 
 export const COLORI_SQUADRE = ["#ef4444", "#2563eb", "#facc15", "#16a34a", "#f97316", "#a855f7"];
 export const NOMI_SQUADRE = ["Rossi", "Blu", "Gialli", "Verdi", "Arancioni", "Viola"];
@@ -307,8 +326,11 @@ function leggiElemento(v: unknown, m: Misure): Elemento | null {
   return null;
 }
 
+export function stazioneVuota(m: Misure, area: Rettangolo | null = null): Stazione {
+  return { titolo: "", campo: m, area, elementi: [], squadre: 1, jolly: 0, composizione: [], jollyPersone: [] };
+}
 export function esercizioVuoto(m: Misure, area: Rettangolo | null = null): Esercizio {
-  return { titolo: "", descrizione: "", campo: m, area, elementi: [], link: [], immagini: [] };
+  return { titolo: "", descrizione: "", campo: m, link: [], immagini: [], rotazione: 8, persone: [], gruppi: [], stazioni: [stazioneVuota(m, area)] };
 }
 
 export function leggiEsercizi(v: unknown, def: Misure): Esercizio[] {
@@ -316,24 +338,131 @@ export function leggiEsercizi(v: unknown, def: Misure): Esercizio[] {
   return v.slice(0, MAX_ESERCIZI).map((x) => leggiEsercizio(x, def));
 }
 
+const idPersone = (v: unknown, max: number) => (Array.isArray(v) ? v.filter((p): p is string => typeof p === "string").slice(0, max) : []);
+
+function leggiDisegno(o: Record<string, unknown>, def: Misure): Disegno {
+  const campo = { ...def, ...leggiMisure(o.campo, def) };
+  return {
+    campo,
+    area: leggiRettangolo(o.area, campo),
+    elementi: Array.isArray(o.elementi)
+      ? o.elementi.slice(0, 120).map((e) => leggiElemento(e, campo)).filter((e): e is Elemento => e !== null)
+      : [],
+  };
+}
+
+export function leggiStazione(x: unknown, def: Misure): Stazione {
+  const o = (x ?? {}) as Record<string, unknown>;
+  return {
+    ...leggiDisegno(o, def),
+    titolo: s(o.titolo, 120),
+    squadre: n(o.squadre, 1, MAX_SQUADRE, 1),
+    jolly: n(o.jolly, 0, MAX_JOLLY, 0),
+    composizione: leggiGruppi(o.composizione),
+    jollyPersone: idPersone(o.jollyPersone, MAX_JOLLY),
+  };
+}
+
+// Legge un esercizio; quelli salvati prima (un solo disegno) diventano
+// un esercizio con una stazione
 export function leggiEsercizio(x: unknown, def: Misure): Esercizio {
-    const o = (x ?? {}) as Record<string, unknown>;
-    const campo = { ...def, ...leggiMisure(o.campo, def) };
-    const mister = s(o.mister, 80).trim();
-    const libreria = typeof o.libreria === "string" && /^[0-9a-f-]{36}$/i.test(o.libreria) ? o.libreria : undefined;
-    return {
-      ...(mister ? { mister } : {}),
-      link: leggiLink(o.link),
-      immagini: leggiImmagini(o.immagini),
-      ...(libreria ? { libreria } : {}),
-      titolo: s(o.titolo, 120),
-      descrizione: s(o.descrizione, 3000),
-      campo,
-      area: leggiRettangolo(o.area, campo),
-      elementi: Array.isArray(o.elementi)
-        ? o.elementi.slice(0, 120).map((e) => leggiElemento(e, campo)).filter((e): e is Elemento => e !== null)
-        : [],
-    };
+  const o = (x ?? {}) as Record<string, unknown>;
+  const campo = { ...def, ...leggiMisure(o.campo, def) };
+  const mister = s(o.mister, 80).trim();
+  const libreria = typeof o.libreria === "string" && /^[0-9a-f-]{36}$/i.test(o.libreria) ? o.libreria : undefined;
+  const stazioni =
+    Array.isArray(o.stazioni) && o.stazioni.length
+      ? o.stazioni.slice(0, MAX_STAZIONI).map((st) => leggiStazione(st, campo))
+      : [{ ...stazioneVuota(campo), ...leggiDisegno(o, campo) }];
+  return {
+    ...(mister ? { mister } : {}),
+    ...(libreria ? { libreria } : {}),
+    titolo: s(o.titolo, 120),
+    descrizione: s(o.descrizione, 3000),
+    campo,
+    link: leggiLink(o.link),
+    immagini: leggiImmagini(o.immagini),
+    rotazione: n(o.rotazione, 1, 120, 8),
+    persone: idPersone(o.persone, 60),
+    gruppi: leggiGruppi(o.gruppi),
+    stazioni,
+  };
+}
+
+// Gli esercizi di una fase, convertendo quelle salvate col vecchio schema
+export function leggiSeduta(organizzazione: unknown, esercizi: unknown, def: Misure): Esercizio[] {
+  const lista = leggiEsercizi(esercizi, def);
+  const o = (organizzazione ?? {}) as Record<string, unknown>;
+  if (o.v === 2 || !lista.length) return lista;
+  const org = leggiOrganizzazione(o);
+  if (org.tipo === "stazioni" && org.ruotano && lista.length > 1) {
+    // le vecchie "stazioni" erano un unico esercizio con più stazioni
+    return [
+      {
+        ...lista[0],
+        titolo: "",
+        descrizione: lista
+          .map((e, i) => (e.descrizione ? `Stazione ${i + 1}: ${e.descrizione}` : ""))
+          .filter(Boolean)
+          .join("\n"),
+        link: lista.flatMap((e) => e.link ?? []).slice(0, MAX_LINK),
+        immagini: lista.flatMap((e) => e.immagini ?? []).slice(0, MAX_IMMAGINI),
+        rotazione: org.rotazione,
+        gruppi: org.gruppi,
+        stazioni: lista.map((e) => ({ ...e.stazioni[0], titolo: e.titolo })),
+      },
+    ];
+  }
+  if (org.tipo === "stazioni") return lista.map((e, i) => ({ ...e, persone: org.gruppi[i]?.persone ?? [] }));
+  if (org.tipo === "squadre") {
+    const e = lista[0];
+    return [
+      {
+        ...e,
+        stazioni: [{ ...e.stazioni[0], squadre: org.numero, jolly: org.jolly, composizione: org.gruppi, jollyPersone: org.jollyPersone }],
+      },
+    ];
+  }
+  return lista.slice(0, 1);
+}
+
+// Spazio occupato da un esercizio: il rettangolo che contiene le sue stazioni
+export function areaEsercizio(e: Esercizio): Rettangolo | null {
+  const aree = e.stazioni.map((st) => st.area).filter((a): a is Rettangolo => a !== null);
+  if (!aree.length) return null;
+  const x = Math.min(...aree.map((a) => a.x));
+  const y = Math.min(...aree.map((a) => a.y));
+  return { x, y, w: Math.max(...aree.map((a) => a.x + a.w)) - x, h: Math.max(...aree.map((a) => a.y + a.h)) - y };
+}
+
+// Ogni stazione della fase, col numero del suo esercizio e un'etichetta
+// ("2" se l'esercizio ha una stazione sola, "2.1", "2.2"… altrimenti)
+export function stazioniDellaFase(esercizi: Esercizio[]) {
+  return esercizi.flatMap((e, i) =>
+    e.stazioni.map((st, k) => ({
+      ...st,
+      esercizio: i,
+      stazione: k,
+      etichetta: e.stazioni.length > 1 ? `${i + 1}.${k + 1}` : `${i + 1}`,
+    })),
+  );
+}
+
+export function riassuntoStazione(st: Stazione): string {
+  if (st.squadre <= 1) return st.jolly ? `Tutti insieme + ${st.jolly} jolly` : "Tutti insieme";
+  return `${st.squadre} squadre${st.jolly ? ` + ${st.jolly} jolly` : ""}`;
+}
+
+export function riassuntoEsercizio(e: Esercizio): string {
+  if (e.stazioni.length === 1) return riassuntoStazione(e.stazioni[0]);
+  return `${e.stazioni.length} stazioni · cambio ogni ${e.rotazione}'`;
+}
+
+export function riassuntoFase(esercizi: Esercizio[]): string {
+  if (!esercizi.length) return "Da preparare";
+  if (esercizi.length === 1) return riassuntoEsercizio(esercizi[0]);
+  const st = esercizi.reduce((a, e) => a + e.stazioni.length, 0);
+  return `${esercizi.length} esercizi in contemporanea${st > esercizi.length ? ` · ${st} stazioni` : ""}`;
 }
 
 function leggiGruppi(v: unknown): Gruppo[] {
@@ -347,7 +476,7 @@ function leggiGruppi(v: unknown): Gruppo[] {
   });
 }
 
-export function leggiOrganizzazione(v: unknown): Organizzazione {
+function leggiOrganizzazione(v: unknown): OrganizzazioneVecchia {
   const o = (v ?? {}) as Record<string, unknown>;
   if (o.tipo === "stazioni")
     return { tipo: "stazioni", rotazione: n(o.rotazione, 1, 120, 8), ruotano: o.ruotano !== false, gruppi: leggiGruppi(o.gruppi) };
@@ -390,9 +519,3 @@ export function minutiTra(ora: string | null, fine: string | null): number | nul
   return b[0] * 60 + b[1] - (a[0] * 60 + a[1]);
 }
 
-export function riassuntoOrganizzazione(o: Organizzazione, esercizi: number): string {
-  if (o.tipo === "stazioni")
-    return o.ruotano ? `${esercizi} stazioni · cambio ogni ${o.rotazione}'` : `${esercizi} esercizi in contemporanea · gruppi fissi`;
-  if (o.tipo === "squadre") return `${o.numero} squadre${o.jolly ? ` + ${o.jolly} jolly` : ""}`;
-  return "Tutti insieme";
-}

@@ -11,7 +11,7 @@ import {
   porzioniPronte,
   type ColoreGiocatore,
   type Elemento,
-  type Esercizio,
+  type Disegno,
   type Rettangolo,
   type TipoAttrezzo,
 } from "@/lib/seduta";
@@ -50,8 +50,8 @@ export function EditorEsercizio({
   porzione,
   occupate = [],
 }: {
-  valore: Esercizio;
-  onChange: (e: Esercizio) => void;
+  valore: Disegno;
+  onChange: (e: Disegno) => void;
   porzione: Rettangolo | null; // porzione di campo dell'allenamento
   occupate?: { area: Rettangolo; colore?: string; n?: number }[]; // zone occupate da altri in quel momento
 }) {

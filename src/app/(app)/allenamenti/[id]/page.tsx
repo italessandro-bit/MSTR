@@ -15,14 +15,16 @@ import { ModuloCompatto } from "@/components/modulo-azione";
 import { caricaCategorie } from "@/lib/categorie-lavoro";
 import { COLORI_PARTI } from "@/lib/configurazioni";
 import {
-  leggiEsercizi,
-  leggiOrganizzazione,
+  type Esercizio,
   leggiRettangolo,
   minutiTra,
   misuraTesto,
   misureCampo,
   orarioDopo,
-  riassuntoOrganizzazione,
+  riassuntoEsercizio,
+  riassuntoFase,
+  leggiSeduta,
+  areaEsercizio,
   nomeParte,
 } from "@/lib/seduta";
 import {
@@ -83,8 +85,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
     titolo: f.titolo as string,
     durata: f.durata_min as number,
     categoria: categorie.find((c) => c.id === f.categoria_id) ?? null,
-    org: leggiOrganizzazione(f.organizzazione),
-    esercizi: leggiEsercizi(f.esercizi, misure),
+    esercizi: leggiSeduta(f.organizzazione, f.esercizi, misure),
   }));
   const totale = elenco.reduce((a, f) => a + f.durata, 0);
   const ora = String(att.ora ?? "").slice(0, 5) || null;
@@ -96,9 +97,9 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
   ]);
   const presenti = TIPI_PREPARATORE.filter((t) => haZone(t.id, preparatori[t.id]));
   // Per ogni fase: un preparatore occupa parte della zona in cui lavoriamo?
-  const conflitti = (inizio: number, durata: number, esercizi: { area: { x: number; y: number; w: number; h: number } | null }[]) => {
+  const conflitti = (inizio: number, durata: number, esercizi: Esercizio[]) => {
     const nelTempo = presenti.flatMap((t) => preparatori[t.id].zone.filter((z) => nelPeriodo(z, inizio, inizio + durata)));
-    const aree = esercizi.map((e) => e.area ?? porzione ?? { x: 0, y: 0, w: misure.larghezza, h: misure.lunghezza });
+    const aree = esercizi.flatMap((e) => e.stazioni).map((st) => st.area ?? porzione ?? { x: 0, y: 0, w: misure.larghezza, h: misure.lunghezza });
     return {
       sovrapposti: nelTempo.filter((o) => o.area && aree.some((a) => siSovrappongono(a, o.area!))).length,
       inCampo: presenti.length > 0,
@@ -253,7 +254,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
                             {f.categoria.nome}
                           </span>
                         ) : null}
-                        <span className="text-xs text-slate-600">{riassuntoOrganizzazione(f.org, f.esercizi.length)}</span>
+                        <span className="text-xs text-slate-600">{riassuntoFase(f.esercizi)}</span>
                         {(() => {
                           const c = conflitti(inizio, f.durata, f.esercizi);
                           return c.sovrapposti ? (
@@ -263,7 +264,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
                           ) : null;
                         })()}
                       </div>
-                      {f.esercizi.some((e) => e.titolo || e.mister) ? (
+                      {f.esercizi.length > 1 || f.esercizi.some((e) => e.titolo || e.mister || e.stazioni.length > 1) ? (
                         <ul className="mt-1.5 space-y-0.5 text-xs">
                           {f.esercizi.map((e, k) => (
                             <li key={k} className="flex items-center gap-1.5">
@@ -277,7 +278,11 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
                               ) : null}
                               <span className="min-w-0 truncate">
                                 <b>{e.titolo || "Esercizio"}</b>
-                                {e.area ? <span className="text-slate-500"> · {misuraTesto(e.area)}</span> : null}
+                                <span className="text-slate-500">
+                                  {" "}
+                                  · {riassuntoEsercizio(e)}
+                                  {areaEsercizio(e) ? ` · ${misuraTesto(areaEsercizio(e)!)}` : ""}
+                                </span>
                                 {e.mister ? <span className="text-slate-600"> · 👤 {e.mister}</span> : null}
                               </span>
                             </li>

@@ -13,6 +13,7 @@ import { uno } from "@/lib/dati";
 import { oggiIso } from "@/lib/formato";
 import { leggiLinkMappa } from "@/lib/luoghi";
 import { leggiParti } from "@/lib/configurazioni";
+import { perLibreria } from "@/lib/libreria";
 import { leggiAspetto, leggiColore, leggiFondo, leggiLinee } from "@/lib/disegno-campo";
 import { leggiPreparatori } from "@/lib/preparatore";
 import { giornoDellaData, leggiSettimana, NOMI_GIORNI, settimanaDelProgramma } from "@/lib/settimana";
@@ -21,12 +22,11 @@ import {
   leggiConfini,
   leggiEsercizi,
   leggiEsercizio,
-  leggiOrganizzazione,
   misureDefault,
+  ORGANIZZAZIONE_ATTUALE,
   leggiRettangolo,
   misureCampo,
   type Esercizio,
-  type Organizzazione,
   type Rettangolo,
   type Misure,
 } from "@/lib/seduta";
@@ -753,18 +753,6 @@ export async function ripristinaLuogo(luogoId: string, _: Esito, dati: FormData)
 // ---------------------------------------------------------------------
 // Libreria degli esercizi
 // ---------------------------------------------------------------------
-function rigaLibreria(e: Esercizio) {
-  return {
-    titolo: e.titolo.trim(),
-    descrizione: e.descrizione.trim() || null,
-    campo: { lunghezza: e.campo.lunghezza, larghezza: e.campo.larghezza },
-    area: e.area,
-    elementi: e.elementi,
-    link: e.link ?? [],
-    immagini: e.immagini ?? [],
-  };
-}
-
 // Dalla fase di un allenamento: salva l'esercizio nella libreria (o
 // aggiorna quello da cui viene). Chiamata dal browser, non da un modulo.
 export async function salvaInLibreria(grezzo: unknown): Promise<{ id: string; nuovo: boolean } | { errore: string }> {
@@ -774,7 +762,7 @@ export async function salvaInLibreria(grezzo: unknown): Promise<{ id: string; nu
   const e = leggiEsercizio(grezzo, def);
   if (!e.titolo.trim()) return { errore: "Dai un titolo all'esercizio." };
   if (e.libreria) {
-    const { data, error } = await ctx.supabase.from("esercizio").update(rigaLibreria(e)).eq("id", e.libreria).is("archiviato_il", null).select("id");
+    const { data, error } = await ctx.supabase.from("esercizio").update(perLibreria(e)).eq("id", e.libreria).is("archiviato_il", null).select("id");
     if (error) return { errore: messaggioErrore(error) };
     if (data?.length) {
       aggiorna();
@@ -783,7 +771,7 @@ export async function salvaInLibreria(grezzo: unknown): Promise<{ id: string; nu
   }
   const { data, error } = await ctx.supabase
     .from("esercizio")
-    .insert({ societa_id: ctx.societa.id, ...rigaLibreria(e) })
+    .insert({ societa_id: ctx.societa.id, ...perLibreria(e) })
     .select("id")
     .single();
   if (error) return { errore: messaggioErrore(error) };
@@ -826,11 +814,10 @@ export async function salvaEsercizio(esercizioId: string, _: Esito, dati: FormDa
   const ctx = await richiediSocieta();
   const e = esercizioDalModulo(dati);
   if (!e) return { errore: "Dati non validi: ricarica la pagina e riprova." };
-  const titolo = testo(dati.get("titolo"));
-  if (!titolo) return { errore: "Dai un titolo all'esercizio." };
+  if (!e.titolo.trim()) return { errore: "Dai un titolo all'esercizio." };
   const { error } = await ctx.supabase
     .from("esercizio")
-    .update({ ...rigaLibreria({ ...e, titolo, descrizione: testo(dati.get("descrizione")) ?? "" }), categoria_id: testo(dati.get("categoria_id")) })
+    .update({ ...perLibreria(e), categoria_id: testo(dati.get("categoria_id")) })
     .eq("id", esercizioId);
   if (error) return { errore: messaggioErrore(error) };
   aggiorna();
@@ -1658,17 +1645,16 @@ export async function salvaFase(faseId: string, attivitaId: string, _: Esito, da
   const f = datiFase(dati);
   if (!f.titolo) return { errore: "La fase deve avere un nome." };
   const m = await misureAllenamento(ctx, attivitaId);
-  let organizzazione: Organizzazione = { tipo: "insieme" };
   let esercizi: Esercizio[] = [];
   try {
-    organizzazione = leggiOrganizzazione(JSON.parse(String(dati.get("organizzazione") ?? "{}")));
     esercizi = leggiEsercizi(JSON.parse(String(dati.get("esercizi") ?? "[]")), m);
   } catch {
     return { errore: "Dati della fase non validi: ricarica la pagina e riprova." };
   }
-  if (organizzazione.tipo !== "stazioni") esercizi = esercizi.slice(0, 1);
+  const organizzazione = ORGANIZZAZIONE_ATTUALE;
   // Del campo si salvano solo le misure (fondo e confini stanno sul campo)
-  esercizi = esercizi.map((e) => ({ ...e, campo: { lunghezza: e.campo.lunghezza, larghezza: e.campo.larghezza } }));
+  const misure = (c: Misure) => ({ lunghezza: c.lunghezza, larghezza: c.larghezza });
+  esercizi = esercizi.map((e) => ({ ...e, campo: misure(e.campo), stazioni: e.stazioni.map((st) => ({ ...st, campo: misure(st.campo) })) }));
   const { error } = await ctx.supabase
     .from("fase_allenamento")
     .update({ ...f, note: testo(dati.get("note")), organizzazione, esercizi })

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { AnteprimaEsercizio } from "@/components/campo-metri";
+import { SpazioFase } from "@/components/campo-metri";
+import { areaEsercizio, riassuntoEsercizio } from "@/lib/seduta";
 import { ModuloAzione } from "@/components/modulo-azione";
 import { Campo, Intestazione, Scelta, Vuoto } from "@/components/ui";
 import { caricaCategorie } from "@/lib/categorie-lavoro";
@@ -81,7 +82,7 @@ export default async function LibreriaEsercizi({ searchParams }: PageProps<"/soc
           {voci.map((v) => (
             <li key={v.id}>
               <Link href={`/societa/esercizi/${v.id}`} className="block h-full rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
-                <AnteprimaEsercizio misure={v.campo} area={v.area} elementi={v.elementi} className="mx-auto h-28 w-full rounded-lg" />
+                <SpazioFase misure={v.campo} esercizi={[v]} vista={areaEsercizio(v)} className="mx-auto h-28 w-full rounded-lg" />
                 <p className="mt-1.5 line-clamp-2 text-sm font-bold leading-tight">{v.titolo}</p>
                 <p className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
                   {v.categoria ? (
@@ -89,6 +90,7 @@ export default async function LibreriaEsercizi({ searchParams }: PageProps<"/soc
                       {v.categoria}
                     </span>
                   ) : null}
+                  <span>{riassuntoEsercizio(v)}</span>
                   {v.link?.length ? <span>🔗 {v.link.length}</span> : null}
                   {v.immagini?.length ? <span>🖼 {v.immagini.length}</span> : null}
                 </p>

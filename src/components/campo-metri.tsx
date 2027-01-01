@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { lineeAutomatiche, segnatureDelCampo, type Aspetto, type TipoLinee } from "@/lib/disegno-campo";
 import { COLORI_PARTI, type Parte } from "@/lib/configurazioni";
-import { aspettoDi, COLORI_ATTREZZO, COLORI_GIOCATORE, lineeDi, type Elemento, type Misure, type Rettangolo } from "@/lib/seduta";
+import { aspettoDi, COLORI_ATTREZZO, COLORI_GIOCATORE, lineeDi, stazioniDellaFase, type Elemento, type Esercizio, type Misure, type Rettangolo } from "@/lib/seduta";
 
 // Colori di ogni aspetto del fondo: bordo attorno, campo, linee
 const ASPETTO: Record<Aspetto, { fuori: string; campo: string; linee: string; opacita: number }> = {
@@ -474,24 +474,29 @@ export function PartiCampo({
   );
 }
 
-// Lo spazio di una fase: gli esercizi che si fanno nello stesso tempo,
-// ognuno nella sua area (colorata e numerata), col disegno dentro
+// Lo spazio di una fase: gli esercizi che si fanno nello stesso tempo, ognuno
+// col suo colore, e le loro stazioni (numerate "2" o "2.1", "2.2"…) col disegno
 export function SpazioFase({
   misure,
   esercizi,
   porzione,
+  vista,
+  evidenzia,
   className = "",
 }: {
   misure: Misure;
-  esercizi: { area: Rettangolo | null; elementi: Elemento[] }[];
+  esercizi: Esercizio[];
   porzione?: Rettangolo | null;
+  vista?: Rettangolo | null;
+  evidenzia?: number; // esercizio da mettere in risalto
   className?: string;
 }) {
-  const intero = { x: 0, y: 0, w: misure.larghezza, h: misure.lunghezza };
-  const u = unitaVista(intero);
-  const piu = esercizi.length > 1;
+  const v = vista ?? { x: 0, y: 0, w: misure.larghezza, h: misure.lunghezza };
+  const u = unitaVista(v);
+  const stazioni = stazioniDellaFase(esercizi);
+  const colorate = stazioni.length > 1;
   return (
-    <CampoMetri misure={misure} className={className}>
+    <CampoMetri misure={misure} vista={v} className={className}>
       {porzione ? (
         <path
           d={`M0,0 H${misure.larghezza} V${misure.lunghezza} H0 Z M${porzione.x},${porzione.y} V${porzione.y + porzione.h} H${porzione.x + porzione.w} V${porzione.y} Z`}
@@ -500,22 +505,33 @@ export function SpazioFase({
           fillRule="evenodd"
         />
       ) : null}
-      {esercizi.map((e, i) => {
-        const c = piu ? COLORI_PARTI[i % COLORI_PARTI.length] : "#ffffff";
-        const a = e.area;
+      {stazioni.map((st, i) => {
+        const c = colorate ? COLORI_PARTI[st.esercizio % COLORI_PARTI.length] : "#ffffff";
+        const a = st.area;
+        const spenta = evidenzia !== undefined && evidenzia !== st.esercizio;
         return (
-          <g key={i}>
-            {e.elementi.map((el, k) => (
+          <g key={i} opacity={spenta ? 0.35 : 1}>
+            {st.elementi.map((el, k) => (
               <DisegnoElemento key={k} e={el} u={u * 0.8} />
             ))}
             {a ? (
               <>
-                <rect x={a.x} y={a.y} width={a.w} height={a.h} fill={c} fillOpacity={piu ? 0.18 : 0} stroke={c} strokeWidth={u * 0.35} strokeDasharray={piu ? undefined : `${u} ${u * 0.6}`} />
-                {piu ? (
+                <rect
+                  x={a.x}
+                  y={a.y}
+                  width={a.w}
+                  height={a.h}
+                  fill={c}
+                  fillOpacity={colorate ? 0.18 : 0}
+                  stroke={c}
+                  strokeWidth={u * 0.35}
+                  strokeDasharray={colorate ? undefined : `${u} ${u * 0.6}`}
+                />
+                {colorate ? (
                   <>
-                    <circle cx={a.x + u * 2} cy={a.y + u * 2} r={u * 1.7} fill={c} />
-                    <text x={a.x + u * 2} y={a.y + u * 2.65} textAnchor="middle" fontSize={u * 2} fontWeight={800} fill="white">
-                      {i + 1}
+                    <rect x={a.x + u * 0.4} y={a.y + u * 0.4} width={u * (1.6 + st.etichetta.length * 1.1)} height={u * 2.6} rx={u * 1.3} fill={c} />
+                    <text x={a.x + u * (1.2 + st.etichetta.length * 0.55)} y={a.y + u * 2.3} textAnchor="middle" fontSize={u * 1.8} fontWeight={800} fill="white">
+                      {st.etichetta}
                     </text>
                   </>
                 ) : null}

@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AnteprimaEsercizio } from "@/components/campo-metri";
+import { AnteprimaEsercizio, SpazioFase } from "@/components/campo-metri";
+import { COLORI_PARTI } from "@/lib/configurazioni";
 import { EditorFase, type Ragazzo } from "@/components/editor-fase";
 import { ModuloAzione } from "@/components/modulo-azione";
 import { AreaTesto, Campo, Intestazione, Scelta } from "@/components/ui";
 import { caricaCategorie } from "@/lib/categorie-lavoro";
 import { richiediSocieta } from "@/lib/contesto";
 import { uno } from "@/lib/dati";
-import { leggiEsercizi, leggiOrganizzazione, leggiRettangolo, misureCampo, orarioDopo, riassuntoOrganizzazione } from "@/lib/seduta";
+import { leggiRettangolo, leggiSeduta, misureCampo, orarioDopo, riassuntoEsercizio, riassuntoFase, riassuntoStazione } from "@/lib/seduta";
 import { leggiPreparatori, zoneOccupate } from "@/lib/preparatore";
 import { salvaFase, togliFase } from "../../../../azioni";
 import { nomiStaff } from "@/lib/preparatori-staff";
@@ -94,8 +95,7 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
       : Promise.resolve({ data: [] }),
   ]);
   const libreria = ((righeLibreria ?? []) as RigaEsercizio[]).map((r) => leggiVoce(r, categorie));
-  const org = leggiOrganizzazione(fase.organizzazione);
-  const esercizi = leggiEsercizi(fase.esercizi, misure);
+  const esercizi = leggiSeduta(fase.organizzazione, fase.esercizi, misure);
 
   return (
     <>
@@ -125,7 +125,7 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
               </p>
             ) : null}
             <EditorFase
-              organizzazioneIniziale={org}
+              durata={fase.durata_min as number}
               eserciziIniziali={esercizi}
               misure={misure}
               porzione={porzione}
@@ -149,13 +149,40 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
       ) : (
         <div className="space-y-3">
           <p className="text-sm text-slate-600">
-            {fase.durata_min as number} min · {riassuntoOrganizzazione(org, esercizi.length)}
+            {fase.durata_min as number} min · {riassuntoFase(esercizi)}
           </p>
+          {esercizi.length > 1 || esercizi.some((e) => e.stazioni.length > 1) ? (
+            <SpazioFase misure={misure} esercizi={esercizi} porzione={porzione} className="mx-auto w-full max-w-xs rounded-2xl" />
+          ) : null}
           {esercizi.map((e, i) => (
-            <div key={i} className="rounded-2xl border border-slate-200 bg-white p-3">
-              <p className="font-bold">{e.titolo || (org.tipo === "stazioni" ? `Stazione ${i + 1}` : "Esercizio")}</p>
-              {e.mister ? <p className="mb-2 text-xs text-slate-600">Segue: {e.mister}</p> : <div className="mb-2" />}
-              <AnteprimaEsercizio misure={e.campo} area={e.area} elementi={e.elementi} className="mx-auto w-full max-w-sm rounded-xl" />
+            <div
+              key={i}
+              className="rounded-2xl border border-slate-200 bg-white p-3"
+              style={esercizi.length > 1 ? { borderLeft: `5px solid ${COLORI_PARTI[i % COLORI_PARTI.length]}` } : undefined}
+            >
+              <p className="font-bold">
+                {esercizi.length > 1 ? `${i + 1} · ` : ""}
+                {e.titolo || "Esercizio"}
+              </p>
+              <p className="mb-2 text-xs text-slate-600">
+                {riassuntoEsercizio(e)}
+                {e.mister ? ` · 👤 ${e.mister}` : ""}
+              </p>
+              <div className="space-y-3">
+                {e.stazioni.map((st, k) => (
+                  <div key={k}>
+                    {e.stazioni.length > 1 ? (
+                      <p className="mb-1 text-sm font-semibold">
+                        Stazione {esercizi.length > 1 ? `${i + 1}.` : ""}
+                        {k + 1}
+                        {st.titolo ? ` · ${st.titolo}` : ""}
+                        <span className="font-normal text-slate-500"> · {riassuntoStazione(st)}</span>
+                      </p>
+                    ) : null}
+                    <AnteprimaEsercizio misure={st.campo} area={st.area} elementi={st.elementi} className="mx-auto w-full max-w-sm rounded-xl" />
+                  </div>
+                ))}
+              </div>
               {e.descrizione ? <p className="mt-2 whitespace-pre-wrap text-sm">{e.descrizione}</p> : null}
               <VediAllegati link={e.link ?? []} immagini={e.immagini ?? []} />
             </div>

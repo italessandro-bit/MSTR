@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Allegati } from "@/components/allegati";
-import { EditorEsercizio } from "@/components/editor-esercizio";
-import { misureDefault, type Esercizio } from "@/lib/seduta";
+import { EditorLavoro } from "@/components/editor-lavoro";
+import { misureDefault, stazioneVuota, type Esercizio } from "@/lib/seduta";
 
-// Disegno, link e immagini di un esercizio della libreria.
+// Un esercizio della libreria: stesse stazioni, squadre, disegno, link e
+// immagini di quelli degli allenamenti, ma senza ragazzi né mister.
 // Il campo su cui si disegna si sceglie tra le misure tipiche.
 export function EditorLibreria({ iniziale, societaId, esercizioId }: { iniziale: Esercizio; societaId: string; esercizioId: string }) {
   const [e, setE] = useState<Esercizio>(iniziale);
@@ -13,7 +13,7 @@ export function EditorLibreria({ iniziale, societaId, esercizioId }: { iniziale:
   return (
     <div className="space-y-3">
       <input type="hidden" name="esercizio" value={JSON.stringify(e)} />
-      <div className="flex items-center gap-1.5 text-xs">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
         <span className="font-semibold text-slate-600">Campo del disegno:</span>
         {[11, 9, 7, 5].map((f) => (
           <button
@@ -21,8 +21,10 @@ export function EditorLibreria({ iniziale, societaId, esercizioId }: { iniziale:
             type="button"
             onClick={() => {
               if (f === formato) return;
-              if ((e.area || e.elementi.length) && !confirm("Cambiando campo lo spazio e il disegno ripartono da zero. Procedere?")) return;
-              setE({ ...e, campo: misureDefault(f), area: null, elementi: [] });
+              const disegnato = e.stazioni.some((s) => s.area || s.elementi.length);
+              if (disegnato && !confirm("Cambiando campo spazi e disegni ripartono da zero. Procedere?")) return;
+              const m = misureDefault(f);
+              setE({ ...e, campo: m, stazioni: e.stazioni.map((s) => ({ ...stazioneVuota(m), titolo: s.titolo, squadre: s.squadre, jolly: s.jolly })) });
             }}
             className={`rounded-full border px-2.5 py-1 font-bold ${f === formato ? "border-emerald-700 bg-emerald-700 text-white" : "border-slate-300 bg-white"}`}
           >
@@ -30,14 +32,16 @@ export function EditorLibreria({ iniziale, societaId, esercizioId }: { iniziale:
           </button>
         ))}
       </div>
-      <EditorEsercizio key={e.campo.larghezza} valore={e} onChange={setE} porzione={null} />
-      <Allegati
+      <EditorLavoro
+        key={e.campo.larghezza}
+        valore={e}
+        onChange={setE}
+        colore="#047857"
+        porzione={null}
+        ragazzi={null}
+        staff={null}
         societaId={societaId}
         cartella={esercizioId}
-        link={e.link ?? []}
-        onLink={(link) => setE({ ...e, link })}
-        immagini={e.immagini ?? []}
-        onImmagini={(immagini) => setE({ ...e, immagini })}
       />
     </div>
   );
