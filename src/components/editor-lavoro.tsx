@@ -554,7 +554,7 @@ function SceltaAspetti({ aspetti, scelti, onChange }: { aspetti: Categoria[]; sc
               ))}
             </span>
           ) : (
-            <span className="block text-sm text-slate-400">Aspetti tecnici, tattici e fisici</span>
+            <span className="block text-sm text-slate-400">Aspetti tecnici, tattici, fisici e del portiere</span>
           )}
         </span>
         <span className="text-xs font-bold text-emerald-700">{aperto ? "Chiudi" : nomi.length ? "Modifica" : "Scegli"}</span>

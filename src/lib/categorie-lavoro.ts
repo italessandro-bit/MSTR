@@ -7,13 +7,14 @@ type Ctx = Contesto & { societa: NonNullable<Contesto["societa"]> };
 // - esercizio: tipologia dell'esercizio
 // - aspetto: su cosa si lavora, diviso in tecnico / tattico / fisico
 export type Ambito = "fase" | "esercizio" | "aspetto";
-export type GruppoAspetto = "tecnico" | "tattico" | "fisico";
+export type GruppoAspetto = "tecnico" | "tattico" | "fisico" | "portiere";
 export type Categoria = { id: string; nome: string; colore: string; icona: string | null; archiviata: boolean; ambito: Ambito; gruppo: GruppoAspetto | null };
 
 export const GRUPPI_ASPETTO: { id: GruppoAspetto; nome: string; icona: string }[] = [
   { id: "tecnico", nome: "Tecnici", icona: "sport-shoe" },
   { id: "tattico", nome: "Tattici", icona: "brain" },
   { id: "fisico", nome: "Fisici", icona: "activity" },
+  { id: "portiere", nome: "Tecnica del portiere", icona: "guantone" },
 ];
 
 // Voci di partenza (metodologia FIGC - Settore Giovanile e Scolastico)
@@ -34,13 +35,25 @@ const BASE: Record<Ambito, { nome: string; colore?: string; gruppo?: GruppoAspet
     { nome: "Tattico", colore: "#059669", icona: "network" },
     { nome: "Coordinativo", colore: "#d946ef", icona: "person-running" },
     { nome: "Fisico / condizionale", colore: "#ea580c", icona: "dumbbell" },
-    { nome: "Portieri", colore: "#16a34a", icona: "guantone" },
+    { nome: "Portieri", colore: "#16a34a", icona: "porta" },
     { nome: "Gioco", colore: "#84cc16", icona: "sparkles" },
   ],
   aspetto: [
-    ...[["Conduzione", "route"], ["Dribbling e finta", "shuffle"], ["Passaggio", "arrow-right-left"], ["Ricezione e controllo", "magnet"], ["Tiro", "tiro"], ["Colpo di testa", "arrow-up-from-dot"], ["Protezione della palla", "shield"], ["Contrasto e intercetto", "shield-x"], ["Rimessa laterale", "hand"], ["Tecnica del portiere", "grab"]].map(([nome, icona]) => ({ nome, icona, gruppo: "tecnico" as const })),
+    ...[["Conduzione", "route"], ["Dribbling e finta", "shuffle"], ["Passaggio", "arrow-right-left"], ["Ricezione e controllo", "magnet"], ["Tiro", "tiro"], ["Colpo di testa", "testa"], ["Protezione della palla", "shield"], ["Contrasto e intercetto", "shield-x"], ["Rimessa laterale", "due-mani"]].map(([nome, icona]) => ({ nome, icona, gruppo: "tecnico" as const })),
     ...[["Smarcamento", "move-up-right"], ["Marcamento", "user-check"], ["Ampiezza", "move-horizontal"], ["Profondità", "move-vertical"], ["Sostegno e scaglionamento", "triangle"], ["Mobilità", "orbit"], ["Possesso e circolazione", "refresh-cw"], ["Costruzione dal basso", "arrow-up-from-line"], ["Finalizzazione", "crosshair"], ["Pressing e temporeggiamento", "shrink"], ["Copertura e diagonali", "shield-half"], ["Densità ed equilibrio", "layout-grid"], ["Transizione positiva", "trending-up"], ["Transizione negativa", "trending-down"], ["Palle inattive", "flag"]].map(([nome, icona]) => ({ nome, icona, gruppo: "tattico" as const })),
-    ...[["Resistenza", "heart-pulse"], ["Forza", "hand-fist"], ["Velocità e rapidità", "zap"], ["Mobilità articolare", "person-standing"], ["Coordinazione", "person-arms-spread"], ["Equilibrio", "scale"], ["Agilità e cambi di direzione", "traffic-cone"], ["Reazione", "timer"], ["Orientamento e ritmo", "compass"]].map(([nome, icona]) => ({ nome, icona, gruppo: "fisico" as const })),
+    ...[["Resistenza", "heart-pulse"], ["Forza", "hand-fist"], ["Velocità e rapidità", "zap"], ["Mobilità articolare", "bone"], ["Coordinazione", "person-arms-spread"], ["Equilibrio", "scale"], ["Agilità e cambi di direzione", "traffic-cone"], ["Reazione", "timer"], ["Orientamento e ritmo", "compass"]].map(([nome, icona]) => ({ nome, icona, gruppo: "fisico" as const })),
+    ...[
+      ["Posizione di attesa", "hourglass"],
+      ["Spostamenti", "chevrons-left-right"],
+      ["Piazzamento", "locate-fixed"],
+      ["Presa", "grab"],
+      ["Tuffo", "tuffo"],
+      ["Deviazione e respinta", "corner-up-left"],
+      ["Uscita alta", "arrow-big-up-dash"],
+      ["Uscita bassa e uno contro uno", "arrow-big-down-dash"],
+      ["Rimessa con le mani", "send"],
+      ["Rinvio e gioco con i piedi", "rocket"],
+    ].map(([nome, icona]) => ({ nome, icona, gruppo: "portiere" as const })),
   ],
 };
 

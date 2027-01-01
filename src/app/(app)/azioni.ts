@@ -1753,8 +1753,8 @@ export async function aggiungiCategoria(_: Esito, dati: FormData): Promise<Esito
   const nome = testo(dati.get("nome"));
   if (!nome) return { errore: "Scrivi il nome." };
   const ambito = ["fase", "esercizio", "aspetto"].includes(String(dati.get("ambito"))) ? String(dati.get("ambito")) : "esercizio";
-  const gruppo = ambito === "aspetto" && ["tecnico", "tattico", "fisico"].includes(String(dati.get("gruppo"))) ? String(dati.get("gruppo")) : null;
-  if (ambito === "aspetto" && !gruppo) return { errore: "Scegli se l'aspetto è tecnico, tattico o fisico." };
+  const gruppo = ambito === "aspetto" && ["tecnico", "tattico", "fisico", "portiere"].includes(String(dati.get("gruppo"))) ? String(dati.get("gruppo")) : null;
+  if (ambito === "aspetto" && !gruppo) return { errore: "Scegli il gruppo dell'aspetto." };
   const usata = await iconaGiaUsata(ctx, icona(dati.get("icona")));
   if (usata) return { errore: `Questa icona è già usata da «${usata}»: scegline un'altra.` };
   let q = ctx.supabase.from("categoria_lavoro").select("ordine").eq("societa_id", ctx.societa.id).eq("ambito", ambito);

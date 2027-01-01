@@ -25,7 +25,7 @@ const SEZIONI: { ambito: Ambito; titolo: string; testo: string; esempio: string 
   {
     ambito: "aspetto",
     titolo: "Aspetti su cui si lavora",
-    testo: "In ogni esercizio si scelgono gli aspetti tecnici, tattici e fisici allenati.",
+    testo: "In ogni esercizio si scelgono gli aspetti tecnici, tattici, fisici e di tecnica del portiere allenati.",
     esempio: "Es. Tiro al volo",
   },
 ];
