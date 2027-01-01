@@ -19,6 +19,7 @@ type Seduta = {
   ora_fine: string | null;
   stato: string;
   programma_id: string | null;
+  personalizzato: boolean;
   campo: { nome: string; luogo: { nome: string } | null } | null;
 };
 
@@ -45,7 +46,7 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
     caricaCampi(ctx.supabase),
     ctx.supabase
       .from("attivita")
-      .select("id, data, ora, ora_fine, stato, programma_id, campo (nome, luogo (nome))")
+      .select("id, data, ora, ora_fine, stato, programma_id, personalizzato, campo (nome, luogo (nome))")
       .eq("squadra_id", id)
       .eq("tipo", "allenamento")
       .is("archiviato_il", null)
@@ -134,6 +135,7 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
                 </span>
                 {s.stato === "annullata" ? <Etichetta tono="ambra">Annullato</Etichetta> : null}
                 {s.stato !== "annullata" && !s.programma_id ? <Etichetta>Singolo</Etichetta> : null}
+                {s.stato !== "annullata" && s.personalizzato ? <Etichetta tono="ambra">Modificato</Etichetta> : null}
               </Link>
             </li>
           ))}

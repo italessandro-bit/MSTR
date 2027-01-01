@@ -733,12 +733,13 @@ export async function modificaProgramma(programmaId: string, _: Esito, dati: For
     return { errore: messaggioErrore(error) };
   }
   aggiorna();
-  const e = esito as { aggiornati: number; creati: number; tolti: number; annullati: number };
+  const e = esito as { aggiornati: number; creati: number; tolti: number; annullati: number; personalizzati?: number };
   const parti = [
     `${e.aggiornati} aggiornati`,
     e.creati ? `${e.creati} aggiunti` : null,
     e.tolti ? `${e.tolti} tolti` : null,
     e.annullati ? `${e.annullati} annullati perché avevano già la seduta` : null,
+    e.personalizzati ? `${e.personalizzati} modificati a mano lasciati come sono` : null,
   ].filter(Boolean);
   return { messaggio: `Programma modificato: ${parti.join(", ")}.` };
 }
@@ -756,7 +757,10 @@ export async function interrompiProgramma(programmaId: string, _: Esito, dati: F
   return { messaggio: `Programma interrotto: ${annullate} allenamenti annullati.` };
 }
 
-// Modifica o sposta una singola seduta (data, orario, campo, note)
+// Modifica o sposta una singola seduta (data, orario, campo, porzione, note).
+// Se fa parte di un programma resta nel programma, ma se è diversa da come
+// il programma l'aveva prevista diventa "personalizzata": le modifiche
+// successive del programma non la toccano.
 export async function aggiornaAllenamento(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
   const ctx = await richiediSocieta();
   const data = testo(dati.get("data"));
@@ -765,6 +769,25 @@ export async function aggiornaAllenamento(attivitaId: string, _: Esito, dati: Fo
   if (o.errore) return { errore: o.errore };
   const campo = testo(dati.get("campo"));
   if (!campo) return { errore: "Scegli il campo." };
+  const porzione = await porzioneDelCampo(ctx, campo, dati);
+  const { data: att } = await ctx.supabase
+    .from("attivita")
+    .select("data_programma, programma_allenamento (ora_inizio, ora_fine, campo_id, porzione)")
+    .eq("id", attivitaId)
+    .single();
+  const prog = uno(att?.programma_allenamento as unknown) as {
+    ora_inizio: string;
+    ora_fine: string;
+    campo_id: string;
+    porzione: unknown;
+  } | null;
+  const personalizzato = prog
+    ? data !== att?.data_programma ||
+      o.inizio !== prog.ora_inizio.slice(0, 5) ||
+      o.fine !== prog.ora_fine.slice(0, 5) ||
+      campo !== prog.campo_id ||
+      JSON.stringify(porzione) !== JSON.stringify(prog.porzione ?? null)
+    : false;
   const { error } = await ctx.supabase
     .from("attivita")
     .update({
@@ -772,14 +795,52 @@ export async function aggiornaAllenamento(attivitaId: string, _: Esito, dati: Fo
       ora: o.inizio,
       ora_fine: o.fine,
       campo_id: campo,
-      porzione: await porzioneDelCampo(ctx, campo, dati),
+      porzione,
+      personalizzato,
       note: testo(dati.get("note")),
     })
     .eq("id", attivitaId)
     .eq("tipo", "allenamento");
   if (error) return { errore: messaggioErrore(error) };
   aggiorna();
-  return { messaggio: "Allenamento aggiornato." };
+  return {
+    messaggio: personalizzato
+      ? "Allenamento aggiornato. Resta nel programma, con le sue caratteristiche."
+      : "Allenamento aggiornato.",
+  };
+}
+
+// Riporta un allenamento modificato a come lo prevede il suo programma
+export async function ripristinaDaProgramma(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const { data: att, error } = await ctx.supabase
+    .from("attivita")
+    .select("data_programma, programma_allenamento (ora_inizio, ora_fine, campo_id, porzione)")
+    .eq("id", attivitaId)
+    .single();
+  if (error) return { errore: messaggioErrore(error) };
+  const prog = uno(att.programma_allenamento as unknown) as {
+    ora_inizio: string;
+    ora_fine: string;
+    campo_id: string;
+    porzione: unknown;
+  } | null;
+  if (!prog || !att.data_programma) return { errore: "Questo allenamento non fa parte di un programma." };
+  const { error: e2 } = await ctx.supabase
+    .from("attivita")
+    .update({
+      data: att.data_programma,
+      ora: prog.ora_inizio,
+      ora_fine: prog.ora_fine,
+      campo_id: prog.campo_id,
+      porzione: prog.porzione ?? null,
+      personalizzato: false,
+    })
+    .eq("id", attivitaId);
+  if (e2) return { errore: messaggioErrore(e2) };
+  aggiorna();
+  return { messaggio: "Allenamento riportato come da programma." };
 }
 
 // Annulla o ripristina una qualsiasi attività (allenamento o partita)

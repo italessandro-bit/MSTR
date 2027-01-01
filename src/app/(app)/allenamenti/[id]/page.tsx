@@ -24,6 +24,7 @@ import {
   aggiungiFase,
   annullaAttivita,
   duplicaFase,
+  ripristinaDaProgramma,
   spostaSuFase,
 } from "../../azioni";
 
@@ -42,7 +43,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
     ctx.supabase
       .from("attivita")
       .select(
-        "id, data, ora, ora_fine, stato, note, programma_id, campo_id, porzione, squadra (id, nome), campo (nome, lunghezza_m, larghezza_m, formato_massimo, luogo (nome))",
+        "id, data, data_programma, personalizzato, ora, ora_fine, stato, note, programma_id, campo_id, porzione, squadra (id, nome), campo (nome, lunghezza_m, larghezza_m, formato_massimo, luogo (nome))",
       )
       .eq("id", id)
       .eq("tipo", "allenamento")
@@ -100,6 +101,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
         <div className="mt-2 flex flex-wrap gap-2">
           {annullato ? <Etichetta tono="ambra">Annullato</Etichetta> : null}
           <Etichetta>{att.programma_id ? "Da programma ricorrente" : "Allenamento singolo"}</Etichetta>
+          {att.personalizzato ? <Etichetta tono="ambra">Modificato rispetto al programma</Etichetta> : null}
         </div>
         {att.note ? <p className="mt-2 text-sm text-slate-700">{att.note}</p> : null}
       </Scheda>
@@ -223,7 +225,9 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
           ) : (
             <ModuloAzione azione={aggiornaAllenamento.bind(null, id)} testoInvio="Salva modifiche">
               <p className="text-xs text-slate-500">
-                Le modifiche valgono solo per questo allenamento, non per il resto del programma.
+                {att.programma_id
+                  ? "Le modifiche valgono solo per questo allenamento: resta parte del programma, ma con le sue caratteristiche, e le modifiche future del programma non lo cambiano."
+                  : "Cambia data, orario, campo o parte di campo di questo allenamento."}
               </p>
               <Campo etichetta="Data" name="data" type="date" required defaultValue={att.data as string} />
               <Orario ora={att.ora as string | null} oraFine={att.ora_fine as string | null} />
@@ -233,6 +237,21 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
           )}
         </div>
       </details>
+
+      {att.personalizzato && ctx.puoGestire ? (
+        <div className="mb-3 rounded-2xl border border-amber-200 bg-amber-50 p-3">
+          <p className="mb-2 text-sm text-amber-900">
+            Modificato a mano
+            {att.data_programma && att.data_programma !== att.data
+              ? ` (il programma lo prevedeva ${dataLunga.format(new Date(`${att.data_programma}T00:00:00Z`))})`
+              : ""}
+            . Puoi riportarlo come da programma.
+          </p>
+          <ModuloAzione azione={ripristinaDaProgramma.bind(null, id)} testoInvio="Riporta come da programma" variante="secondario">
+            {null}
+          </ModuloAzione>
+        </div>
+      ) : null}
 
       <ModuloAzione
         azione={annullaAttivita.bind(null, id)}
