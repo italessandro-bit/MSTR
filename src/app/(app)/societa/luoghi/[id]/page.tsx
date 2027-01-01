@@ -10,6 +10,8 @@ type CampoRiga = {
   nome: string;
   fondo: string | null;
   formato_massimo: number | null;
+  lunghezza_m: number | null;
+  larghezza_m: number | null;
   note: string | null;
   archiviato_il: string | null;
 };
@@ -36,6 +38,11 @@ function CampiCampo({ c }: { c?: CampoRiga }) {
           ))}
         </Scelta>
       </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Campo etichetta="Lunghezza (m)" name="lunghezza_m" inputMode="decimal" defaultValue={c?.lunghezza_m ?? ""} placeholder="Es. 100" />
+        <Campo etichetta="Larghezza (m)" name="larghezza_m" inputMode="decimal" defaultValue={c?.larghezza_m ?? ""} placeholder="Es. 60" />
+      </div>
+      <p className="-mt-1 text-xs text-slate-500">Le misure servono per disegnare gli esercizi in scala. Se mancano si usano quelle tipiche del formato.</p>
     </>
   );
 }
@@ -45,7 +52,7 @@ export default async function SchedaLuogo({ params }: PageProps<"/societa/luoghi
   const ctx = await richiediSocieta();
   const { data: luogo } = await ctx.supabase
     .from("luogo")
-    .select("id, nome, tipo, indirizzo, note, campo (id, nome, fondo, formato_massimo, note, archiviato_il)")
+    .select("id, nome, tipo, indirizzo, note, campo (id, nome, fondo, formato_massimo, lunghezza_m, larghezza_m, note, archiviato_il)")
     .eq("id", id)
     .maybeSingle();
   if (!luogo) notFound();
@@ -68,7 +75,11 @@ export default async function SchedaLuogo({ params }: PageProps<"/societa/luoghi
             <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3">
               <span className="font-semibold">{c.nome}</span>
               <span className="text-sm text-slate-600">
-                {[c.fondo ? NOMI_FONDO[c.fondo] : null, c.formato_massimo ? `${c.formato_massimo} vs ${c.formato_massimo}` : null]
+                {[
+                  c.fondo ? NOMI_FONDO[c.fondo] : null,
+                  c.formato_massimo ? `${c.formato_massimo} vs ${c.formato_massimo}` : null,
+                  c.lunghezza_m && c.larghezza_m ? `${c.lunghezza_m}×${c.larghezza_m} m` : null,
+                ]
                   .filter(Boolean)
                   .join(" · ") || "Modifica"}
               </span>

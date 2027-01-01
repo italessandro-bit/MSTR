@@ -2,11 +2,32 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Orario, SceltaCampo } from "@/components/campi-allenamento";
 import { ModuloAzione } from "@/components/modulo-azione";
-import { AreaTesto, Campo, Etichetta, Intestazione, Scheda } from "@/components/ui";
+import { AreaTesto, Campo, Etichetta, Intestazione, Scelta, Scheda, Vuoto } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { caricaCampi, nomeCampo } from "@/lib/luoghi";
 import { lunediDi } from "@/lib/assenze";
-import { aggiornaAllenamento, annullaAttivita } from "../../azioni";
+import { AnteprimaEsercizio } from "@/components/campo-metri";
+import { EditorPorzione } from "@/components/editor-esercizio";
+import { ModuloCompatto } from "@/components/modulo-azione";
+import { caricaCategorie } from "@/lib/categorie-lavoro";
+import {
+  leggiEsercizi,
+  leggiOrganizzazione,
+  leggiRettangolo,
+  minutiTra,
+  misuraTesto,
+  misureCampo,
+  orarioDopo,
+  riassuntoOrganizzazione,
+} from "@/lib/seduta";
+import {
+  aggiornaAllenamento,
+  aggiungiFase,
+  annullaAttivita,
+  duplicaFase,
+  salvaPorzione,
+  spostaSuFase,
+} from "../../azioni";
 
 const dataLunga = new Intl.DateTimeFormat("it-IT", {
   weekday: "long",
@@ -19,19 +40,47 @@ const dataLunga = new Intl.DateTimeFormat("it-IT", {
 export default async function SchedaAllenamento({ params }: PageProps<"/allenamenti/[id]">) {
   const { id } = await params;
   const ctx = await richiediSocieta();
-  const [{ data: att }, campi] = await Promise.all([
+  const [{ data: att }, campi, { data: fasi }, categorie] = await Promise.all([
     ctx.supabase
       .from("attivita")
-      .select("id, data, ora, ora_fine, stato, note, programma_id, campo_id, squadra (id, nome), campo (nome, luogo (nome))")
+      .select(
+        "id, data, ora, ora_fine, stato, note, programma_id, campo_id, porzione, squadra (id, nome), campo (nome, lunghezza_m, larghezza_m, formato_massimo, luogo (nome))",
+      )
       .eq("id", id)
       .eq("tipo", "allenamento")
       .maybeSingle(),
     caricaCampi(ctx.supabase),
+    ctx.supabase
+      .from("fase_allenamento")
+      .select("id, titolo, categoria_id, durata_min, organizzazione, esercizi")
+      .eq("attivita_id", id)
+      .is("archiviato_il", null)
+      .order("ordine"),
+    caricaCategorie(ctx),
   ]);
   if (!att) notFound();
   const squadra = att.squadra as unknown as { id: string; nome: string };
-  const campo = att.campo as unknown as { nome: string; luogo: { nome: string } | null } | null;
+  const campo = att.campo as unknown as {
+    nome: string;
+    lunghezza_m: number | null;
+    larghezza_m: number | null;
+    formato_massimo: number | null;
+    luogo: { nome: string } | null;
+  } | null;
   const annullato = att.stato === "annullata";
+  const misure = misureCampo(campo);
+  const porzione = leggiRettangolo(att.porzione, misure);
+  const disponibili = minutiTra(att.ora as string | null, att.ora_fine as string | null);
+  const elenco = (fasi ?? []).map((f) => ({
+    id: f.id as string,
+    titolo: f.titolo as string,
+    durata: f.durata_min as number,
+    categoria: categorie.find((c) => c.id === f.categoria_id) ?? null,
+    org: leggiOrganizzazione(f.organizzazione),
+    esercizi: leggiEsercizi(f.esercizi, misure),
+  }));
+  const totale = elenco.reduce((a, f) => a + f.durata, 0);
+  const ora = String(att.ora ?? "").slice(0, 5) || null;
 
   return (
     <>
@@ -54,21 +103,129 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
         {att.note ? <p className="mt-2 text-sm text-slate-700">{att.note}</p> : null}
       </Scheda>
 
-      <div className="mb-5 grid grid-cols-2 gap-3">
-        <Link
-          href={`/squadre/${squadra.id}/presenze?dal=${lunediDi(att.data as string)}`}
-          className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm active:scale-[0.99]"
-        >
-          <p className="font-bold">Presenze</p>
-          <p className="text-sm text-slate-500">Assenze preavvisate ›</p>
-        </Link>
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-4">
-          <p className="font-bold">Seduta</p>
-          <p className="text-sm text-slate-500">In arrivo</p>
-        </div>
-      </div>
+      <Link
+        href={`/squadre/${squadra.id}/presenze?dal=${lunediDi(att.data as string)}`}
+        className="mb-5 flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm active:scale-[0.99]"
+      >
+        <span className="font-bold">Presenze</span>
+        <span className="text-sm text-slate-500">Assenze preavvisate ›</span>
+      </Link>
 
-      <details className="mb-3 rounded-2xl border border-slate-200 bg-white" open={!annullato}>
+      {/* Seduta */}
+      <section className="mb-5">
+        <div className="mb-2 flex items-end justify-between gap-2">
+          <h2 className="text-lg font-bold">Seduta</h2>
+          <p className={`text-sm ${disponibili !== null && totale > disponibili ? "font-bold text-amber-700" : "text-slate-600"}`}>
+            {totale} min{disponibili !== null ? ` su ${disponibili}` : ""}
+          </p>
+        </div>
+        {elenco.length ? (
+          <div className="mb-3 flex h-2.5 overflow-hidden rounded-full bg-slate-200">
+            {elenco.map((f) => (
+              <span
+                key={f.id}
+                style={{ width: `${(f.durata / Math.max(totale, disponibili ?? 0)) * 100}%`, backgroundColor: f.categoria?.colore ?? "#94a3b8" }}
+                className="border-r border-white last:border-0"
+              />
+            ))}
+          </div>
+        ) : null}
+
+        {elenco.length === 0 ? (
+          <Vuoto>Nessuna fase. Aggiungi la prima: attivazione, tecnica, possesso…</Vuoto>
+        ) : (
+          <ol className="space-y-2">
+            {elenco.map((f, i) => {
+              const inizio = elenco.slice(0, i).reduce((a, x) => a + x.durata, 0);
+              const primo = f.esercizi[0];
+              return (
+                <li key={f.id} className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+                  <Link href={`/allenamenti/${id}/fasi/${f.id}`} className="flex gap-3 p-3 active:bg-slate-50">
+                    {primo ? (
+                      <AnteprimaEsercizio misure={primo.campo} area={primo.area} elementi={primo.elementi} className="w-16 shrink-0 self-start rounded-lg" />
+                    ) : null}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs text-slate-500">
+                        {ora ? `${orarioDopo(ora, inizio)}–${orarioDopo(ora, inizio + f.durata)} · ` : ""}
+                        {f.durata} min
+                      </p>
+                      <p className="truncate font-bold">{f.titolo}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        {f.categoria ? (
+                          <span className="rounded-full px-2 py-0.5 text-[11px] font-bold text-white" style={{ backgroundColor: f.categoria.colore }}>
+                            {f.categoria.nome}
+                          </span>
+                        ) : null}
+                        <span className="text-xs text-slate-600">{riassuntoOrganizzazione(f.org, f.esercizi.length)}</span>
+                      </div>
+                    </div>
+                  </Link>
+                  {ctx.puoGestire ? (
+                    <div className="flex justify-end gap-1.5 border-t border-slate-100 px-3 py-1.5">
+                      {i > 0 ? <ModuloCompatto azione={spostaSuFase.bind(null, f.id)} testoInvio="↑ Su" /> : null}
+                      <ModuloCompatto azione={duplicaFase.bind(null, f.id)} testoInvio="Duplica" />
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+
+        {ctx.puoGestire ? (
+          <details className="mt-3 rounded-2xl border border-slate-200 bg-white" open={elenco.length === 0}>
+            <summary className="cursor-pointer list-none px-4 py-3 text-sm font-bold text-emerald-700">+ Aggiungi fase</summary>
+            <div className="border-t border-slate-200 p-4">
+              <ModuloAzione azione={aggiungiFase.bind(null, id)} testoInvio="Aggiungi e disegna">
+                <Campo etichetta="Nome" name="titolo" required placeholder="Es. Attivazione con palla, Rondo 4 contro 2" autoComplete="off" />
+                <div className="grid grid-cols-2 gap-3">
+                  <Scelta etichetta="Categoria" name="categoria_id" defaultValue="">
+                    <option value="">—</option>
+                    {categorie
+                      .filter((c) => !c.archiviata)
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.nome}
+                        </option>
+                      ))}
+                  </Scelta>
+                  <Campo etichetta="Durata (min)" name="durata_min" type="number" min={1} max={240} defaultValue={15} required />
+                </div>
+                <Link href="/societa/lavori" className="block text-xs font-semibold text-emerald-700">
+                  Personalizza le categorie
+                </Link>
+              </ModuloAzione>
+            </div>
+          </details>
+        ) : null}
+
+        <details className="mt-3 rounded-2xl border border-slate-200 bg-white">
+          <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm">
+            <span className="font-semibold text-slate-700">Porzione di campo</span>
+            <span className="text-slate-500">{porzione ? misuraTesto(porzione) : "Tutto il campo"}</span>
+          </summary>
+          <div className="border-t border-slate-200 p-4">
+            {ctx.puoGestire ? (
+              <ModuloAzione azione={salvaPorzione.bind(null, id)} testoInvio="Salva porzione">
+                <EditorPorzione misure={misure} iniziale={porzione} />
+                {!campo?.lunghezza_m ? (
+                  <p className="text-xs text-slate-500">
+                    Misure tipiche: indica quelle vere del campo in{" "}
+                    <Link href="/societa/luoghi" className="font-semibold text-emerald-700">
+                      Luoghi e campi
+                    </Link>
+                    .
+                  </p>
+                ) : null}
+              </ModuloAzione>
+            ) : (
+              <AnteprimaEsercizio misure={misure} area={porzione} elementi={[]} className="mx-auto w-full max-w-xs rounded-2xl" />
+            )}
+          </div>
+        </details>
+      </section>
+
+      <details className="mb-3 rounded-2xl border border-slate-200 bg-white">
         <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-slate-700">
           Modifica o sposta
         </summary>

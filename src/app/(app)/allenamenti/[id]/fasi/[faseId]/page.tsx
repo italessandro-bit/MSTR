@@ -1,0 +1,128 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { AnteprimaEsercizio } from "@/components/campo-metri";
+import { EditorFase, type Ragazzo } from "@/components/editor-fase";
+import { ModuloAzione } from "@/components/modulo-azione";
+import { AreaTesto, Campo, Intestazione, Scelta } from "@/components/ui";
+import { caricaCategorie } from "@/lib/categorie-lavoro";
+import { richiediSocieta } from "@/lib/contesto";
+import { uno } from "@/lib/dati";
+import { leggiEsercizi, leggiOrganizzazione, leggiRettangolo, misureCampo, riassuntoOrganizzazione } from "@/lib/seduta";
+import { salvaFase, togliFase } from "../../../../azioni";
+
+type Membro = {
+  persona: { id: string; nome: string; cognome: string; profilo_giocatore: { ruolo: string | null } | { ruolo: string | null }[] | null } | null;
+};
+
+export default async function FaseAllenamento({ params }: PageProps<"/allenamenti/[id]/fasi/[faseId]">) {
+  const { id, faseId } = await params;
+  const ctx = await richiediSocieta();
+  const [{ data: att }, { data: fase }, categorie] = await Promise.all([
+    ctx.supabase
+      .from("attivita")
+      .select("id, data, squadra_id, porzione, campo (lunghezza_m, larghezza_m, formato_massimo)")
+      .eq("id", id)
+      .eq("tipo", "allenamento")
+      .maybeSingle(),
+    ctx.supabase
+      .from("fase_allenamento")
+      .select("id, titolo, categoria_id, durata_min, organizzazione, esercizi, note")
+      .eq("id", faseId)
+      .eq("attivita_id", id)
+      .is("archiviato_il", null)
+      .maybeSingle(),
+    caricaCategorie(ctx),
+  ]);
+  if (!att || !fase) notFound();
+  const giorno = att.data as string;
+  const misure = misureCampo(uno(att.campo as unknown) as { lunghezza_m: number; larghezza_m: number; formato_massimo: number } | null);
+  const porzione = leggiRettangolo(att.porzione, misure);
+
+  // Ragazzi della rosa in quel giorno, meno gli assenti preavvisati
+  const { data: membri } = await ctx.supabase
+    .from("appartenenza")
+    .select("persona (id, nome, cognome, profilo_giocatore (ruolo))")
+    .eq("squadra_id", att.squadra_id as string)
+    .eq("tipo", "giocatore")
+    .is("archiviato_il", null)
+    .lte("data_inizio", giorno)
+    .or(`data_fine.is.null,data_fine.gte.${giorno}`);
+  const persone = ((membri ?? []) as unknown as Membro[]).map((m) => m.persona).filter((p): p is NonNullable<Membro["persona"]> => Boolean(p));
+  const { data: assenze } = persone.length
+    ? await ctx.supabase
+        .from("assenza")
+        .select("persona_id")
+        .in(
+          "persona_id",
+          persone.map((p) => p.id),
+        )
+        .is("archiviato_il", null)
+        .lte("data_inizio", giorno)
+        .gte("data_fine", giorno)
+    : { data: [] };
+  const assenti = new Set((assenze ?? []).map((a) => a.persona_id as string));
+  const ragazzi: Ragazzo[] = [...new Map(persone.map((p) => [p.id, p])).values()]
+    .filter((p) => !assenti.has(p.id))
+    .sort((a, b) => a.cognome.localeCompare(b.cognome))
+    .map((p) => ({
+      id: p.id,
+      nome: `${p.cognome} ${p.nome.charAt(0)}.`,
+      portiere: uno(p.profilo_giocatore as unknown as { ruolo: string | null } | null)?.ruolo === "Portiere",
+    }));
+
+  const org = leggiOrganizzazione(fase.organizzazione);
+  const esercizi = leggiEsercizi(fase.esercizi, misure);
+
+  return (
+    <>
+      <Intestazione titolo={fase.titolo as string} sottotitolo="Fase della seduta" indietro={{ href: `/allenamenti/${id}`, testo: "Allenamento" }} />
+
+      {ctx.puoGestire ? (
+        <>
+          <ModuloAzione azione={salvaFase.bind(null, faseId, id)} testoInvio="Salva fase">
+            <Campo etichetta="Nome" name="titolo" required defaultValue={fase.titolo as string} autoComplete="off" />
+            <div className="grid grid-cols-2 gap-3">
+              <Scelta etichetta="Categoria" name="categoria_id" defaultValue={(fase.categoria_id as string | null) ?? ""}>
+                <option value="">—</option>
+                {categorie
+                  .filter((c) => !c.archiviata || c.id === fase.categoria_id)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome}
+                    </option>
+                  ))}
+              </Scelta>
+              <Campo etichetta="Durata (min)" name="durata_min" type="number" min={1} max={240} required defaultValue={fase.durata_min as number} />
+            </div>
+            <EditorFase organizzazioneIniziale={org} eserciziIniziali={esercizi} misure={misure} porzione={porzione} ragazzi={ragazzi} />
+            <AreaTesto etichetta="Note per lo staff" name="note" defaultValue={(fase.note as string | null) ?? ""} />
+          </ModuloAzione>
+          <details className="mt-6 rounded-2xl border border-slate-200 bg-white">
+            <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-red-700">Togli questa fase</summary>
+            <div className="border-t border-slate-200 p-4">
+              <ModuloAzione azione={togliFase.bind(null, faseId, id)} testoInvio="Togli" variante="pericolo">
+                <p className="text-sm text-slate-600">La fase sparisce dalla seduta, con i suoi esercizi.</p>
+              </ModuloAzione>
+            </div>
+          </details>
+        </>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-sm text-slate-600">
+            {fase.durata_min as number} min · {riassuntoOrganizzazione(org, esercizi.length)}
+          </p>
+          {esercizi.map((e, i) => (
+            <div key={i} className="rounded-2xl border border-slate-200 bg-white p-3">
+              <p className="mb-2 font-bold">{e.titolo || (org.tipo === "stazioni" ? `Stazione ${i + 1}` : "Esercizio")}</p>
+              <AnteprimaEsercizio misure={e.campo} area={e.area} elementi={e.elementi} className="mx-auto w-full max-w-sm rounded-xl" />
+              {e.descrizione ? <p className="mt-2 whitespace-pre-wrap text-sm">{e.descrizione}</p> : null}
+            </div>
+          ))}
+          <Link href={`/allenamenti/${id}`} className="block text-center text-sm font-semibold text-emerald-700">
+            Torna all&apos;allenamento
+          </Link>
+        </div>
+      )}
+    </>
+  );
+}

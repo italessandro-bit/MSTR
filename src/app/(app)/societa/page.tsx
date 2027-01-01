@@ -14,6 +14,7 @@ export default async function Societa() {
     { href: "/societa/luoghi", titolo: "Luoghi e campi", testo: "Centri sportivi, stadi, oratori e i loro campi", n: luoghi ?? 0, unita: "luoghi" },
     { href: "/", titolo: "Squadre", testo: "Squadre della stagione, rose e staff", n: squadre ?? 0, unita: "squadre" },
     { href: "/societa/gioco", titolo: "Classificazione del gioco", testo: "Domande e risposte per descrivere avversari e tattiche", n: null, unita: "" },
+    { href: "/societa/lavori", titolo: "Categorie dei lavori", testo: "Attivazione, tecnica, possesso… per le fasi degli allenamenti", n: null, unita: "" },
     { href: "/persone", titolo: "Persone", testo: "Anagrafica di giocatori, allenatori e collaboratori", n: persone ?? 0, unita: "persone" },
   ];
 

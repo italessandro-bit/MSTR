@@ -1,0 +1,229 @@
+// Seduta di allenamento: fasi, esercizi disegnati sul campo, organizzazione
+// dei gruppi. Le coordinate sono in metri sul campo intero: x sulla
+// larghezza (0 = sinistra), y sulla lunghezza (0 = porta in alto).
+
+export type Misure = { lunghezza: number; larghezza: number };
+export type Rettangolo = { x: number; y: number; w: number; h: number };
+
+// Misure tipiche quando il campo non le ha (per formato di gioco)
+export function misureDefault(formato: number | null | undefined): Misure {
+  if (!formato || formato >= 11) return { lunghezza: 105, larghezza: 68 };
+  if (formato >= 9) return { lunghezza: 72, larghezza: 50 };
+  if (formato >= 7) return { lunghezza: 60, larghezza: 40 };
+  return { lunghezza: 40, larghezza: 25 };
+}
+
+export function misureCampo(c: { lunghezza_m?: number | null; larghezza_m?: number | null; formato_massimo?: number | null } | null): Misure {
+  const d = misureDefault(c?.formato_massimo);
+  return {
+    lunghezza: Number(c?.lunghezza_m) || d.lunghezza,
+    larghezza: Number(c?.larghezza_m) || d.larghezza,
+  };
+}
+
+// Porzioni di campo pronte; il resto si disegna a mano
+export function porzioniPronte(m: Misure): { id: string; nome: string; r: Rettangolo }[] {
+  const L = m.lunghezza;
+  const W = m.larghezza;
+  const area = { w: Math.min(W, 40.3), h: Math.min(L / 2, 16.5) };
+  return [
+    { id: "intero", nome: "Intero", r: { x: 0, y: 0, w: W, h: L } },
+    { id: "meta_alta", nome: "Metà (alta)", r: { x: 0, y: 0, w: W, h: L / 2 } },
+    { id: "meta_bassa", nome: "Metà (bassa)", r: { x: 0, y: L / 2, w: W, h: L / 2 } },
+    { id: "meta_sx", nome: "Metà (sinistra)", r: { x: 0, y: 0, w: W / 2, h: L } },
+    { id: "meta_dx", nome: "Metà (destra)", r: { x: W / 2, y: 0, w: W / 2, h: L } },
+    { id: "terzo", nome: "Terzo centrale", r: { x: 0, y: L / 3, w: W, h: L / 3 } },
+    { id: "quarto", nome: "Un quarto", r: { x: 0, y: 0, w: W / 2, h: L / 2 } },
+    { id: "area", nome: "Area di rigore", r: { x: (W - area.w) / 2, y: 0, w: area.w, h: area.h } },
+  ];
+}
+
+export function arrotonda(r: Rettangolo, m: Misure): Rettangolo {
+  const x = Math.max(0, Math.min(m.larghezza, Math.round(r.x)));
+  const y = Math.max(0, Math.min(m.lunghezza, Math.round(r.y)));
+  return {
+    x,
+    y,
+    w: Math.max(1, Math.min(m.larghezza - x, Math.round(r.w))),
+    h: Math.max(1, Math.min(m.lunghezza - y, Math.round(r.h))),
+  };
+}
+
+export function misuraTesto(r: Rettangolo): string {
+  const f = (n: number) => (Math.round(n * 10) / 10).toString().replace(".", ",");
+  return `${f(r.w)} × ${f(r.h)} m`;
+}
+
+// --- elementi disegnati ---
+export const COLORI_GIOCATORE = {
+  rosso: "#ef4444",
+  blu: "#2563eb",
+  giallo: "#facc15",
+  bianco: "#f8fafc",
+  verde: "#16a34a",
+} as const;
+export type ColoreGiocatore = keyof typeof COLORI_GIOCATORE;
+export const COLORI_ATTREZZO = ["#f97316", "#facc15", "#2563eb", "#ef4444", "#f8fafc"];
+
+export type Elemento =
+  | { t: "giocatore"; x: number; y: number; c: ColoreGiocatore; n?: string }
+  | { t: "cono" | "cinesino" | "paletto" | "palla" | "ostacolo"; x: number; y: number; c?: number }
+  | { t: "porta" | "porticina"; x: number; y: number; r: number }
+  | { t: "freccia"; s: "passaggio" | "movimento" | "conduzione" | "tiro"; x1: number; y1: number; x2: number; y2: number }
+  | { t: "zona"; x: number; y: number; w: number; h: number; c?: number };
+
+export type TipoAttrezzo = "cono" | "cinesino" | "paletto" | "palla" | "ostacolo" | "porta" | "porticina";
+
+export type Esercizio = {
+  titolo: string;
+  descrizione: string;
+  campo: Misure; // misure del campo quando è stato disegnato
+  area: Rettangolo | null; // zona del campo in cui si svolge
+  elementi: Elemento[];
+};
+
+export type Gruppo = { nome: string; persone: string[] };
+export type Organizzazione =
+  | { tipo: "insieme" }
+  | { tipo: "stazioni"; rotazione: number; gruppi: Gruppo[] }
+  | { tipo: "squadre"; numero: number; jolly: number; gruppi: Gruppo[]; jollyPersone: string[] };
+
+export const TIPI_ORGANIZZAZIONE = [
+  { id: "insieme", nome: "Tutti insieme", aiuto: "Un solo esercizio per tutto il gruppo" },
+  { id: "stazioni", nome: "Stazioni", aiuto: "Più esercizi in contemporanea, i gruppi ruotano" },
+  { id: "squadre", nome: "Squadre", aiuto: "N squadre più eventuali jolly" },
+] as const;
+
+export const COLORI_SQUADRE = ["#ef4444", "#2563eb", "#facc15", "#16a34a", "#f97316", "#a855f7"];
+export const NOMI_SQUADRE = ["Rossi", "Blu", "Gialli", "Verdi", "Arancioni", "Viola"];
+
+// --- lettura sicura dal jsonb ---
+const n = (v: unknown, min: number, max: number, def: number) => {
+  const x = Number(v);
+  return Number.isFinite(x) ? Math.min(max, Math.max(min, Math.round(x * 10) / 10)) : def;
+};
+const s = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+
+function leggiMisure(v: unknown, def: Misure): Misure {
+  const o = (v ?? {}) as Record<string, unknown>;
+  return { lunghezza: n(o.lunghezza, 10, 130, def.lunghezza), larghezza: n(o.larghezza, 5, 100, def.larghezza) };
+}
+
+export function leggiRettangolo(v: unknown, m: Misure): Rettangolo | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const r = { x: n(o.x, 0, m.larghezza, 0), y: n(o.y, 0, m.lunghezza, 0), w: n(o.w, 0.5, m.larghezza, m.larghezza), h: n(o.h, 0.5, m.lunghezza, m.lunghezza) };
+  return r;
+}
+
+function leggiElemento(v: unknown, m: Misure): Elemento | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const x = n(o.x, 0, m.larghezza, 0);
+  const y = n(o.y, 0, m.lunghezza, 0);
+  switch (o.t) {
+    case "giocatore":
+      return { t: "giocatore", x, y, c: (o.c as string) in COLORI_GIOCATORE ? (o.c as ColoreGiocatore) : "rosso", n: s(o.n, 3) || undefined };
+    case "cono":
+    case "cinesino":
+    case "paletto":
+    case "palla":
+    case "ostacolo":
+      return { t: o.t, x, y, c: n(o.c, 0, COLORI_ATTREZZO.length - 1, 0) };
+    case "porta":
+    case "porticina":
+      return { t: o.t, x, y, r: [0, 90, 180, 270].includes(Number(o.r)) ? Number(o.r) : 0 };
+    case "freccia":
+      return {
+        t: "freccia",
+        s: ["passaggio", "movimento", "conduzione", "tiro"].includes(o.s as string) ? (o.s as "passaggio") : "passaggio",
+        x1: n(o.x1, 0, m.larghezza, 0),
+        y1: n(o.y1, 0, m.lunghezza, 0),
+        x2: n(o.x2, 0, m.larghezza, 0),
+        y2: n(o.y2, 0, m.lunghezza, 0),
+      };
+    case "zona":
+      return { t: "zona", x, y, w: n(o.w, 0.5, m.larghezza, 5), h: n(o.h, 0.5, m.lunghezza, 5), c: n(o.c, 0, COLORI_ATTREZZO.length - 1, 0) };
+  }
+  return null;
+}
+
+export function esercizioVuoto(m: Misure, area: Rettangolo | null = null): Esercizio {
+  return { titolo: "", descrizione: "", campo: m, area, elementi: [] };
+}
+
+export function leggiEsercizi(v: unknown, def: Misure): Esercizio[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 8).map((x) => {
+    const o = (x ?? {}) as Record<string, unknown>;
+    const campo = leggiMisure(o.campo, def);
+    return {
+      titolo: s(o.titolo, 120),
+      descrizione: s(o.descrizione, 3000),
+      campo,
+      area: leggiRettangolo(o.area, campo),
+      elementi: Array.isArray(o.elementi)
+        ? o.elementi.slice(0, 120).map((e) => leggiElemento(e, campo)).filter((e): e is Elemento => e !== null)
+        : [],
+    };
+  });
+}
+
+function leggiGruppi(v: unknown): Gruppo[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 12).map((g, i) => {
+    const o = (g ?? {}) as Record<string, unknown>;
+    return {
+      nome: s(o.nome, 40) || `Gruppo ${i + 1}`,
+      persone: Array.isArray(o.persone) ? o.persone.filter((p): p is string => typeof p === "string").slice(0, 40) : [],
+    };
+  });
+}
+
+export function leggiOrganizzazione(v: unknown): Organizzazione {
+  const o = (v ?? {}) as Record<string, unknown>;
+  if (o.tipo === "stazioni") return { tipo: "stazioni", rotazione: n(o.rotazione, 1, 120, 8), gruppi: leggiGruppi(o.gruppi) };
+  if (o.tipo === "squadre")
+    return {
+      tipo: "squadre",
+      numero: n(o.numero, 2, 6, 2),
+      jolly: n(o.jolly, 0, 6, 0),
+      gruppi: leggiGruppi(o.gruppi),
+      jollyPersone: Array.isArray(o.jollyPersone) ? o.jollyPersone.filter((p): p is string => typeof p === "string").slice(0, 6) : [],
+    };
+  return { tipo: "insieme" };
+}
+
+// Categorie di partenza dei lavori (la società poi le modifica)
+export const CATEGORIE_BASE: { nome: string; colore: string }[] = [
+  { nome: "Attivazione", colore: "#f59e0b" },
+  { nome: "Tecnica", colore: "#2563eb" },
+  { nome: "Possesso", colore: "#0891b2" },
+  { nome: "Situazionale", colore: "#7c3aed" },
+  { nome: "Tattica", colore: "#059669" },
+  { nome: "Partita", colore: "#dc2626" },
+  { nome: "Atletica", colore: "#ea580c" },
+  { nome: "Portieri", colore: "#16a34a" },
+  { nome: "Defaticamento", colore: "#64748b" },
+];
+
+// "18:10" dall'ora di inizio più i minuti
+export function orarioDopo(ora: string | null, minuti: number): string | null {
+  if (!ora) return null;
+  const [h, m] = ora.split(":").map(Number);
+  const t = h * 60 + m + minuti;
+  return `${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+}
+
+export function minutiTra(ora: string | null, fine: string | null): number | null {
+  if (!ora || !fine) return null;
+  const a = ora.split(":").map(Number);
+  const b = fine.split(":").map(Number);
+  return b[0] * 60 + b[1] - (a[0] * 60 + a[1]);
+}
+
+export function riassuntoOrganizzazione(o: Organizzazione, esercizi: number): string {
+  if (o.tipo === "stazioni") return `${esercizi} stazioni · cambio ogni ${o.rotazione}'`;
+  if (o.tipo === "squadre") return `${o.numero} squadre${o.jolly ? ` + ${o.jolly} jolly` : ""}`;
+  return "Tutti insieme";
+}

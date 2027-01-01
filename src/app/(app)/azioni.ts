@@ -9,6 +9,17 @@ import { intero, testo } from "@/lib/formato";
 import { posizioniValide, ruoloValido } from "@/lib/ruoli";
 import { profiloDaModulo, profiloVuoto } from "@/lib/piano-gara";
 import { caricaCatalogo } from "@/lib/catalogo-gioco";
+import { uno } from "@/lib/dati";
+import {
+  arrotonda,
+  leggiEsercizi,
+  leggiOrganizzazione,
+  leggiRettangolo,
+  misureCampo,
+  type Esercizio,
+  type Organizzazione,
+  type Rettangolo,
+} from "@/lib/seduta";
 
 function aggiorna() {
   revalidatePath("/", "layout");
@@ -552,11 +563,18 @@ export async function aggiornaLuogo(luogoId: string, _: Esito, dati: FormData): 
   return { messaggio: "Luogo aggiornato." };
 }
 
+function metri(v: FormDataEntryValue | null, min: number, max: number): number | null {
+  const n = Number(String(v ?? "").replace(",", "."));
+  return String(v ?? "").trim() && Number.isFinite(n) && n >= min && n <= max ? Math.round(n * 10) / 10 : null;
+}
+
 function datiCampo(dati: FormData) {
   return {
     nome: testo(dati.get("nome")),
     fondo: FONDI.find((f) => f === testo(dati.get("fondo"))) ?? null,
     formato_massimo: intero(dati.get("formato_massimo")),
+    lunghezza_m: metri(dati.get("lunghezza_m"), 10, 130),
+    larghezza_m: metri(dati.get("larghezza_m"), 5, 100),
     note: testo(dati.get("note")),
   };
 }
@@ -1117,6 +1135,213 @@ export async function spostaSuVoceGioco(
   if (!prima) return undefined;
   const a = await ctx.supabase.from(tabella).update({ ordine: prima.ordine }).eq("id", id);
   const b = await ctx.supabase.from(tabella).update({ ordine: v.ordine }).eq("id", prima.id);
+  if (a.error || b.error) return { errore: messaggioErrore(a.error ?? b.error) };
+  aggiorna();
+  return undefined;
+}
+
+// ---------------------------------------------------------------------
+// Seduta di allenamento: porzione di campo, fasi, categorie dei lavori
+// ---------------------------------------------------------------------
+async function misureAllenamento(ctx: Awaited<ReturnType<typeof richiediSocieta>>, attivitaId: string) {
+  const { data } = await ctx.supabase
+    .from("attivita")
+    .select("campo (lunghezza_m, larghezza_m, formato_massimo)")
+    .eq("id", attivitaId)
+    .single();
+  return misureCampo(uno(data?.campo as unknown) as { lunghezza_m: number; larghezza_m: number; formato_massimo: number } | null);
+}
+
+export async function salvaPorzione(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const m = await misureAllenamento(ctx, attivitaId);
+  let porzione: Rettangolo | null = null;
+  try {
+    porzione = leggiRettangolo(JSON.parse(String(dati.get("porzione") ?? "null")), m);
+  } catch {
+    porzione = null;
+  }
+  if (porzione) porzione = arrotonda(porzione, m);
+  const { error } = await ctx.supabase.from("attivita").update({ porzione }).eq("id", attivitaId);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: porzione ? "Porzione di campo salvata." : "Si usa tutto il campo." };
+}
+
+function datiFase(dati: FormData) {
+  const durata = intero(dati.get("durata_min"));
+  return {
+    titolo: testo(dati.get("titolo")),
+    categoria_id: testo(dati.get("categoria_id")),
+    durata_min: durata && durata >= 1 && durata <= 240 ? durata : 15,
+  };
+}
+
+export async function aggiungiFase(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const f = datiFase(dati);
+  if (!f.titolo) return { errore: "Dai un nome alla fase (es. Attivazione, Rondo 4 contro 2)." };
+  const { data: ultima } = await ctx.supabase
+    .from("fase_allenamento")
+    .select("ordine")
+    .eq("attivita_id", attivitaId)
+    .is("archiviato_il", null)
+    .order("ordine", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { data: nuova, error } = await ctx.supabase
+    .from("fase_allenamento")
+    .insert({ ...f, societa_id: ctx.societa.id, attivita_id: attivitaId, ordine: ((ultima?.ordine as number) ?? -1) + 1 })
+    .select("id")
+    .single();
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  redirect(`/allenamenti/${attivitaId}/fasi/${nuova.id}`);
+}
+
+export async function salvaFase(faseId: string, attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const f = datiFase(dati);
+  if (!f.titolo) return { errore: "La fase deve avere un nome." };
+  const m = await misureAllenamento(ctx, attivitaId);
+  let organizzazione: Organizzazione = { tipo: "insieme" };
+  let esercizi: Esercizio[] = [];
+  try {
+    organizzazione = leggiOrganizzazione(JSON.parse(String(dati.get("organizzazione") ?? "{}")));
+    esercizi = leggiEsercizi(JSON.parse(String(dati.get("esercizi") ?? "[]")), m);
+  } catch {
+    return { errore: "Dati della fase non validi: ricarica la pagina e riprova." };
+  }
+  if (organizzazione.tipo !== "stazioni") esercizi = esercizi.slice(0, 1);
+  const { error } = await ctx.supabase
+    .from("fase_allenamento")
+    .update({ ...f, note: testo(dati.get("note")), organizzazione, esercizi })
+    .eq("id", faseId);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: "Fase salvata." };
+}
+
+export async function togliFase(faseId: string, attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const { error } = await ctx.supabase.from("fase_allenamento").update({ archiviato_il: new Date().toISOString() }).eq("id", faseId);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  redirect(`/allenamenti/${attivitaId}`);
+}
+
+// Duplica una fase (in fondo alla seduta)
+export async function duplicaFase(faseId: string, _: Esito, dati: FormData): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const { data: f, error } = await ctx.supabase
+    .from("fase_allenamento")
+    .select("attivita_id, titolo, categoria_id, durata_min, organizzazione, esercizi, note")
+    .eq("id", faseId)
+    .single();
+  if (error) return { errore: messaggioErrore(error) };
+  const { data: ultima } = await ctx.supabase
+    .from("fase_allenamento")
+    .select("ordine")
+    .eq("attivita_id", f.attivita_id)
+    .is("archiviato_il", null)
+    .order("ordine", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { error: e2 } = await ctx.supabase
+    .from("fase_allenamento")
+    .insert({ ...f, societa_id: ctx.societa.id, titolo: `${f.titolo} (copia)`.slice(0, 120), ordine: ((ultima?.ordine as number) ?? 0) + 1 });
+  if (e2) return { errore: messaggioErrore(e2) };
+  aggiorna();
+  return { messaggio: "Fase duplicata in fondo alla seduta." };
+}
+
+export async function spostaSuFase(faseId: string, _: Esito, dati: FormData): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const { data: f } = await ctx.supabase.from("fase_allenamento").select("ordine, attivita_id").eq("id", faseId).single();
+  if (!f) return { errore: "Fase non trovata." };
+  const { data: prima } = await ctx.supabase
+    .from("fase_allenamento")
+    .select("id, ordine")
+    .eq("attivita_id", f.attivita_id)
+    .is("archiviato_il", null)
+    .lt("ordine", f.ordine)
+    .order("ordine", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!prima) return undefined;
+  const a = await ctx.supabase.from("fase_allenamento").update({ ordine: prima.ordine }).eq("id", faseId);
+  const b = await ctx.supabase.from("fase_allenamento").update({ ordine: f.ordine }).eq("id", prima.id);
+  if (a.error || b.error) return { errore: messaggioErrore(a.error ?? b.error) };
+  aggiorna();
+  return undefined;
+}
+
+const colore = (v: FormDataEntryValue | null) => {
+  const c = testo(v);
+  return c && /^#[0-9a-fA-F]{6}$/.test(c) ? c : "#64748b";
+};
+
+export async function aggiungiCategoria(_: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const nome = testo(dati.get("nome"));
+  if (!nome) return { errore: "Scrivi il nome della categoria." };
+  const { data: ultima } = await ctx.supabase
+    .from("categoria_lavoro")
+    .select("ordine")
+    .eq("societa_id", ctx.societa.id)
+    .order("ordine", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { error } = await ctx.supabase
+    .from("categoria_lavoro")
+    .insert({ societa_id: ctx.societa.id, nome, colore: colore(dati.get("colore")), ordine: ((ultima?.ordine as number) ?? -1) + 1 });
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: "Categoria aggiunta." };
+}
+
+export async function modificaCategoria(id: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const nome = testo(dati.get("nome"));
+  if (!nome) return { errore: "Il nome non può essere vuoto." };
+  const { error } = await ctx.supabase.from("categoria_lavoro").update({ nome, colore: colore(dati.get("colore")) }).eq("id", id);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return undefined;
+}
+
+export async function archiviaCategoria(id: string, togli: boolean, _: Esito, dati: FormData): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const { error } = await ctx.supabase
+    .from("categoria_lavoro")
+    .update({ archiviato_il: togli ? new Date().toISOString() : null })
+    .eq("id", id);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return undefined;
+}
+
+export async function spostaSuCategoria(id: string, _: Esito, dati: FormData): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const { data: c } = await ctx.supabase.from("categoria_lavoro").select("ordine").eq("id", id).single();
+  if (!c) return { errore: "Categoria non trovata." };
+  const { data: prima } = await ctx.supabase
+    .from("categoria_lavoro")
+    .select("id, ordine")
+    .eq("societa_id", ctx.societa.id)
+    .is("archiviato_il", null)
+    .lt("ordine", c.ordine)
+    .order("ordine", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!prima) return undefined;
+  const a = await ctx.supabase.from("categoria_lavoro").update({ ordine: prima.ordine }).eq("id", id);
+  const b = await ctx.supabase.from("categoria_lavoro").update({ ordine: c.ordine }).eq("id", prima.id);
   if (a.error || b.error) return { errore: messaggioErrore(a.error ?? b.error) };
   aggiorna();
   return undefined;
