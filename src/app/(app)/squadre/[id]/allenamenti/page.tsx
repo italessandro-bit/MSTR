@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { CampoEPorzione, Orario, SceltaGiorni } from "@/components/campi-allenamento";
 import { leggiRettangolo, minutiTra, misuraTesto, misureCampo } from "@/lib/seduta";
 import { EditorImpostazionePreparatore } from "@/components/editor-preparatore";
+import { MappaOccupazioni } from "@/components/campo-metri";
 import { leggiImpostazione, riassuntoImpostazione } from "@/lib/preparatore";
 import { ModuloAzione } from "@/components/modulo-azione";
 import { Campo, Etichetta, Intestazione, Vuoto } from "@/components/ui";
@@ -165,7 +166,9 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
               const porzione = leggiRettangolo(p.porzione, misureCampo(p.campo));
               return (
               <li key={p.id} className="rounded-2xl border border-slate-200 bg-white">
-                <div className="px-4 py-3">
+                <div className="flex items-start gap-3 px-4 py-3">
+                  <MappaOccupazioni misure={misureCampo(p.campo)} porzione={porzione} zone={[]} className="w-12 shrink-0 rounded-md" />
+                  <div className="min-w-0 flex-1">
                   <p className="font-semibold">
                     {p.giorni.map((g) => GIORNI[g]).join(", ")} · {p.ora_inizio.slice(0, 5)}–{p.ora_fine.slice(0, 5)}
                   </p>
@@ -174,6 +177,7 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
                     {porzione ? ` · ${misuraTesto(porzione)}` : ""} · fino al{" "}
                     {new Date(`${p.data_fine}T00:00:00Z`).toLocaleDateString("it-IT", { timeZone: "UTC" })}
                   </p>
+                  </div>
                 </div>
                 {ctx.puoGestire ? (
                   <details className="border-t border-slate-100">

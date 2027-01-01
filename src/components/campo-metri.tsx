@@ -231,7 +231,7 @@ export function ZoneOccupate({ zone, u }: { zone: { area: Rettangolo; n?: number
   );
 }
 
-// Campo (o porzione) con le zone occupate
+// Campo intero con la nostra parte evidenziata e le zone occupate da altri
 export function MappaOccupazioni({
   misure,
   porzione,
@@ -243,10 +243,22 @@ export function MappaOccupazioni({
   zone: { area: Rettangolo; n?: number }[];
   className?: string;
 }) {
-  const v = porzione ?? { x: 0, y: 0, w: misure.larghezza, h: misure.lunghezza };
+  const u = unitaVista({ x: 0, y: 0, w: misure.larghezza, h: misure.lunghezza });
   return (
-    <CampoMetri misure={misure} vista={v} className={className}>
-      <ZoneOccupate zone={zone} u={unitaVista(v)} />
+    <CampoMetri misure={misure} className={className}>
+      {porzione ? <NostraParte porzione={porzione} misure={misure} u={u} /> : null}
+      <ZoneOccupate zone={zone} u={u} />
     </CampoMetri>
+  );
+}
+
+// Scurisce il campo fuori dalla nostra parte e la contorna in giallo
+export function NostraParte({ porzione: r, misure: m, u }: { porzione: Rettangolo; misure: Misure; u: number }) {
+  const d = `M0,0 H${m.larghezza} V${m.lunghezza} H0 Z M${r.x},${r.y} V${r.y + r.h} H${r.x + r.w} V${r.y} Z`;
+  return (
+    <g pointerEvents="none">
+      <path d={d} fill="#0f172a" fillOpacity={0.4} fillRule="evenodd" />
+      <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke="#fde047" strokeWidth={u * 0.3} />
+    </g>
   );
 }

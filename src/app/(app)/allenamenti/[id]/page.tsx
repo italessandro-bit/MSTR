@@ -129,18 +129,29 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
         <span className="text-sm text-slate-500">Assenze preavvisate ›</span>
       </Link>
 
-      {/* Preparatore */}
+      {/* Campo: la nostra parte e il preparatore */}
       <section className="mb-5 rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex items-center gap-3 p-3">
-          {occupazioni.some((o) => o.area) ? (
-            <MappaOccupazioni
-              misure={misure}
-              porzione={porzione}
-              zone={occupazioni.flatMap((o, i) => (o.area ? [{ area: o.area, n: i + 1 }] : []))}
-              className="w-14 shrink-0 rounded-lg"
-            />
-          ) : null}
+        <div className="flex items-start gap-3 p-3">
+          <MappaOccupazioni
+            misure={misure}
+            porzione={porzione}
+            zone={occupazioni.flatMap((o, i) => (o.area ? [{ area: o.area, n: i + 1 }] : []))}
+            className="w-28 shrink-0 rounded-xl"
+          />
           <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold">Campo</p>
+            <p className="mb-2 text-xs text-slate-600">
+              {porzione ? (
+                <>
+                  <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm border-2 border-yellow-300 align-middle" />
+                  Nostra parte: {misuraTesto(porzione)}
+                </>
+              ) : (
+                "Usiamo tutto il campo"
+              )}
+              {" · "}
+              {misuraTesto({ x: 0, y: 0, w: misure.larghezza, h: misure.lunghezza })}
+            </p>
             <p className="text-sm font-bold">
               Preparatore:{" "}
               <span className={preparatore.presenza === "si" ? "text-emerald-700" : preparatore.presenza === "no" ? "text-slate-500" : "text-amber-700"}>

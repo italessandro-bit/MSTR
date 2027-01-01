@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type PointerEvent as EventoPuntatore } from "react";
-import { CampoMetri, unitaVista } from "@/components/campo-metri";
+import { CampoMetri, NostraParte, unitaVista } from "@/components/campo-metri";
 import {
   PRESENZE,
   RUOLI_PREPARATORE,
@@ -158,7 +158,10 @@ function EditorOccupazioni({
   const inizio = useRef<{ x: number; y: number } | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const idTratteggio = useId();
-  const vista = porzione ?? { x: 0, y: 0, w: m.larghezza, h: m.lunghezza };
+  // Il preparatore può stare anche fuori dalla nostra parte: si disegna sul
+  // campo intero, con la nostra parte evidenziata
+  const vista = { x: 0, y: 0, w: m.larghezza, h: m.lunghezza };
+  const nostra = porzione ?? vista;
   const u = unitaVista(vista);
 
   const cambia = (i: number, campi: Partial<Occupazione>) => onChange(valore.map((o, j) => (j === i ? { ...o, ...campi } : o)));
@@ -177,12 +180,14 @@ function EditorOccupazioni({
     };
   }
 
-  // Zone pronte: metà della nostra porzione
+  // Zone pronte: il resto del campo (se è un rettangolo) e le metà della nostra parte
+  const resto = restoDelCampo(nostra, vista);
   const pronte: { nome: string; r: Rettangolo }[] = [
-    { nome: "Metà sinistra", r: { ...vista, w: vista.w / 2 } },
-    { nome: "Metà destra", r: { ...vista, x: vista.x + vista.w / 2, w: vista.w / 2 } },
-    { nome: "Metà alta", r: { ...vista, h: vista.h / 2 } },
-    { nome: "Metà bassa", r: { ...vista, y: vista.y + vista.h / 2, h: vista.h / 2 } },
+    ...(resto ? [{ nome: "Fuori dalla nostra parte", r: resto }] : []),
+    { nome: `Metà sinistra${porzione ? " (nostra)" : ""}`, r: { ...nostra, w: nostra.w / 2 } },
+    { nome: `Metà destra${porzione ? " (nostra)" : ""}`, r: { ...nostra, x: nostra.x + nostra.w / 2, w: nostra.w / 2 } },
+    { nome: `Metà alta${porzione ? " (nostra)" : ""}`, r: { ...nostra, h: nostra.h / 2 } },
+    { nome: `Metà bassa${porzione ? " (nostra)" : ""}`, r: { ...nostra, y: nostra.y + nostra.h / 2, h: nostra.h / 2 } },
   ];
   const tempi: { nome: string; da: number | null; a: number | null }[] = [
     { nome: "Non definito", da: null, a: null },
@@ -231,6 +236,7 @@ function EditorOccupazioni({
               </pattern>
             ))}
           </defs>
+          {porzione ? <NostraParte porzione={porzione} misure={m} u={u} /> : null}
           {valore.map((o, i) =>
             o.area && !(bozza && sel === i) ? (
               <g key={i} opacity={sel === null || sel === i ? 1 : 0.5}>
@@ -253,7 +259,7 @@ function EditorOccupazioni({
           {bozza ? <rect x={bozza.x} y={bozza.y} width={bozza.w} height={bozza.h} fill="#fde047" fillOpacity={0.25} stroke="#fde047" strokeWidth={u * 0.25} /> : null}
         </CampoMetri>
         <p className="mt-1 text-center text-[11px] text-slate-500">
-          {porzione ? `La nostra porzione: ${misuraTesto(porzione)}` : "Tutto il campo"}
+          {porzione ? `In giallo la nostra parte (${misuraTesto(porzione)})` : "Usiamo tutto il campo"}
           {sel !== null ? ` · trascina per disegnare la zona ${sel + 1}` : ""}
         </p>
       </div>
@@ -381,4 +387,22 @@ function Piccolo({ attivo, onClick, children }: { attivo: boolean; onClick: () =
       {children}
     </button>
   );
+}
+
+// Se la nostra parte occupa tutta la larghezza o tutta la lunghezza e sta su
+// un lato, il resto del campo è un rettangolo
+function restoDelCampo(r: Rettangolo, c: Rettangolo): Rettangolo | null {
+  const e = 0.5;
+  const tuttaLarghezza = r.x <= e && r.x + r.w >= c.w - e;
+  const tuttaLunghezza = r.y <= e && r.y + r.h >= c.h - e;
+  if (tuttaLarghezza && tuttaLunghezza) return null;
+  if (tuttaLarghezza) {
+    if (r.y <= e) return { x: 0, y: r.y + r.h, w: c.w, h: c.h - r.y - r.h };
+    if (r.y + r.h >= c.h - e) return { x: 0, y: 0, w: c.w, h: r.y };
+  }
+  if (tuttaLunghezza) {
+    if (r.x <= e) return { x: r.x + r.w, y: 0, w: c.w - r.x - r.w, h: c.h };
+    if (r.x + r.w >= c.w - e) return { x: 0, y: 0, w: r.x, h: c.h };
+  }
+  return null;
 }
