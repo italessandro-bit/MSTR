@@ -14,6 +14,7 @@ import { oggiIso } from "@/lib/formato";
 import { leggiLinkMappa } from "@/lib/luoghi";
 import { leggiParti } from "@/lib/configurazioni";
 import { perLibreria } from "@/lib/libreria";
+import { GRUPPI_ASPETTO } from "@/lib/categorie-lavoro";
 import { leggiAspetto, leggiColore, leggiFondo, leggiLinee } from "@/lib/disegno-campo";
 import { leggiPreparatori } from "@/lib/preparatore";
 import { giornoDellaData, leggiSettimana, NOMI_GIORNI, settimanaDelProgramma } from "@/lib/settimana";
@@ -1736,6 +1737,17 @@ const icona = (v: FormDataEntryValue | null) => {
   return c && /^[a-z0-9-]{1,40}$/.test(c) ? c : null;
 };
 
+// Ogni icona una volta sola tra le voci attive (e i gruppi di aspetti)
+async function iconaGiaUsata(ctx: Awaited<ReturnType<typeof richiediSocieta>>, ic: string | null, tranne?: string) {
+  if (!ic) return null;
+  const gruppo = GRUPPI_ASPETTO.find((g) => g.icona === ic);
+  if (gruppo) return `gli aspetti ${gruppo.nome.toLowerCase()}`;
+  let q = ctx.supabase.from("categoria_lavoro").select("nome").eq("societa_id", ctx.societa.id).eq("icona", ic).is("archiviato_il", null);
+  if (tranne) q = q.neq("id", tranne);
+  const { data } = await q.limit(1).maybeSingle();
+  return (data?.nome as string | undefined) ?? null;
+}
+
 export async function aggiungiCategoria(_: Esito, dati: FormData): Promise<Esito> {
   const ctx = await richiediSocieta();
   const nome = testo(dati.get("nome"));
@@ -1743,6 +1755,8 @@ export async function aggiungiCategoria(_: Esito, dati: FormData): Promise<Esito
   const ambito = ["fase", "esercizio", "aspetto"].includes(String(dati.get("ambito"))) ? String(dati.get("ambito")) : "esercizio";
   const gruppo = ambito === "aspetto" && ["tecnico", "tattico", "fisico"].includes(String(dati.get("gruppo"))) ? String(dati.get("gruppo")) : null;
   if (ambito === "aspetto" && !gruppo) return { errore: "Scegli se l'aspetto è tecnico, tattico o fisico." };
+  const usata = await iconaGiaUsata(ctx, icona(dati.get("icona")));
+  if (usata) return { errore: `Questa icona è già usata da «${usata}»: scegline un'altra.` };
   let q = ctx.supabase.from("categoria_lavoro").select("ordine").eq("societa_id", ctx.societa.id).eq("ambito", ambito);
   if (gruppo) q = q.eq("gruppo", gruppo);
   const { data: ultima } = await q.order("ordine", { ascending: false }).limit(1).maybeSingle();
@@ -1758,6 +1772,8 @@ export async function modificaCategoria(id: string, _: Esito, dati: FormData): P
   const ctx = await richiediSocieta();
   const nome = testo(dati.get("nome"));
   if (!nome) return { errore: "Il nome non può essere vuoto." };
+  const usata = await iconaGiaUsata(ctx, icona(dati.get("icona")), id);
+  if (usata) return { errore: `Questa icona è già usata da «${usata}»: scegline un'altra.` };
   const { error } = await ctx.supabase.from("categoria_lavoro").update({ nome, colore: colore(dati.get("colore")), icona: icona(dati.get("icona")) }).eq("id", id);
   if (error) return { errore: messaggioErrore(error) };
   aggiorna();

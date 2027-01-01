@@ -35,6 +35,11 @@ export default async function ListeLavori() {
   const ctx = await richiediSocieta();
   const categorie = await caricaCategorie(ctx);
   const puo = ctx.puoGestire;
+  // Ogni icona una volta sola: quelle dei gruppi di aspetti e delle voci attive
+  const usate: Record<string, string> = Object.fromEntries([
+    ...GRUPPI_ASPETTO.map((g) => [g.icona, `aspetti ${g.nome.toLowerCase()}`]),
+    ...categorie.filter((c) => !c.archiviata && c.icona).map((c) => [c.icona as string, c.nome]),
+  ]);
 
   function Elenco({ voci, conColore }: { voci: Categoria[]; conColore: boolean }) {
     const attive = voci.filter((c) => !c.archiviata);
@@ -45,7 +50,7 @@ export default async function ListeLavori() {
             {puo ? (
               <>
                 <ModuloCompatto azione={modificaCategoria.bind(null, c.id)} testoInvio="✓" titolo="Salva" className="min-w-0 flex-1">
-                  <SceltaIcona iniziale={c.icona} />
+                  <SceltaIcona iniziale={c.icona} usate={usate} />
                   {conColore ? (
                     <input type="color" name="colore" defaultValue={c.colore} className="h-9 w-10 shrink-0 cursor-pointer rounded-lg border border-slate-300 bg-white p-0.5" aria-label="Colore" />
                   ) : (
@@ -75,7 +80,7 @@ export default async function ListeLavori() {
         <input type="hidden" name="ambito" value={ambito} />
         {gruppo ? <input type="hidden" name="gruppo" value={gruppo} /> : null}
         <div className="flex gap-2">
-          <SceltaIcona iniziale={null} />
+          <SceltaIcona iniziale={null} usate={usate} />
           {conColore ? (
             <input type="color" name="colore" defaultValue="#0ea5e9" className="h-10 w-12 shrink-0 cursor-pointer rounded-lg border border-slate-300 bg-white p-0.5" aria-label="Colore" />
           ) : null}

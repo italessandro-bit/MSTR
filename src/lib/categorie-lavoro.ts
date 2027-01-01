@@ -11,7 +11,7 @@ export type GruppoAspetto = "tecnico" | "tattico" | "fisico";
 export type Categoria = { id: string; nome: string; colore: string; icona: string | null; archiviata: boolean; ambito: Ambito; gruppo: GruppoAspetto | null };
 
 export const GRUPPI_ASPETTO: { id: GruppoAspetto; nome: string; icona: string }[] = [
-  { id: "tecnico", nome: "Tecnici", icona: "circle-dot" },
+  { id: "tecnico", nome: "Tecnici", icona: "sport-shoe" },
   { id: "tattico", nome: "Tattici", icona: "brain" },
   { id: "fisico", nome: "Fisici", icona: "activity" },
 ];
@@ -30,17 +30,17 @@ const BASE: Record<Ambito, { nome: string; colore?: string; gruppo?: GruppoAspet
     { nome: "Tecnica in movimento", colore: "#0284c7", icona: "footprints" },
     { nome: "Possesso palla", colore: "#0891b2", icona: "repeat" },
     { nome: "Situazionale", colore: "#7c3aed", icona: "swords" },
-    { nome: "Partita a tema", colore: "#dc2626", icona: "goal" },
+    { nome: "Partita a tema", colore: "#dc2626", icona: "shirt" },
     { nome: "Tattico", colore: "#059669", icona: "network" },
-    { nome: "Coordinativo", colore: "#d946ef", icona: "waypoints" },
+    { nome: "Coordinativo", colore: "#d946ef", icona: "person-running" },
     { nome: "Fisico / condizionale", colore: "#ea580c", icona: "dumbbell" },
-    { nome: "Portieri", colore: "#16a34a", icona: "hand" },
+    { nome: "Portieri", colore: "#16a34a", icona: "guantone" },
     { nome: "Gioco", colore: "#84cc16", icona: "sparkles" },
   ],
   aspetto: [
-    ...[["Conduzione", "footprints"], ["Dribbling e finta", "shuffle"], ["Passaggio", "arrow-right-left"], ["Ricezione e controllo", "magnet"], ["Tiro", "goal"], ["Colpo di testa", "arrow-up-from-dot"], ["Protezione della palla", "shield"], ["Contrasto e intercetto", "shield-x"], ["Rimessa laterale", "hand"], ["Tecnica del portiere", "grab"]].map(([nome, icona]) => ({ nome, icona, gruppo: "tecnico" as const })),
-    ...[["Smarcamento", "move-up-right"], ["Marcamento", "user-check"], ["Ampiezza", "move-horizontal"], ["Profondità", "move-vertical"], ["Sostegno e scaglionamento", "network"], ["Mobilità", "orbit"], ["Possesso e circolazione", "repeat"], ["Costruzione dal basso", "arrow-up-from-line"], ["Finalizzazione", "crosshair"], ["Pressing e temporeggiamento", "shrink"], ["Copertura e diagonali", "shield-half"], ["Densità ed equilibrio", "layout-grid"], ["Transizione positiva", "trending-up"], ["Transizione negativa", "trending-down"], ["Palle inattive", "flag"]].map(([nome, icona]) => ({ nome, icona, gruppo: "tattico" as const })),
-    ...[["Resistenza", "heart-pulse"], ["Forza", "dumbbell"], ["Velocità e rapidità", "zap"], ["Mobilità articolare", "person-standing"], ["Coordinazione", "waypoints"], ["Equilibrio", "scale"], ["Agilità e cambi di direzione", "route"], ["Reazione", "timer"], ["Orientamento e ritmo", "compass"]].map(([nome, icona]) => ({ nome, icona, gruppo: "fisico" as const })),
+    ...[["Conduzione", "route"], ["Dribbling e finta", "shuffle"], ["Passaggio", "arrow-right-left"], ["Ricezione e controllo", "magnet"], ["Tiro", "tiro"], ["Colpo di testa", "arrow-up-from-dot"], ["Protezione della palla", "shield"], ["Contrasto e intercetto", "shield-x"], ["Rimessa laterale", "hand"], ["Tecnica del portiere", "grab"]].map(([nome, icona]) => ({ nome, icona, gruppo: "tecnico" as const })),
+    ...[["Smarcamento", "move-up-right"], ["Marcamento", "user-check"], ["Ampiezza", "move-horizontal"], ["Profondità", "move-vertical"], ["Sostegno e scaglionamento", "triangle"], ["Mobilità", "orbit"], ["Possesso e circolazione", "refresh-cw"], ["Costruzione dal basso", "arrow-up-from-line"], ["Finalizzazione", "crosshair"], ["Pressing e temporeggiamento", "shrink"], ["Copertura e diagonali", "shield-half"], ["Densità ed equilibrio", "layout-grid"], ["Transizione positiva", "trending-up"], ["Transizione negativa", "trending-down"], ["Palle inattive", "flag"]].map(([nome, icona]) => ({ nome, icona, gruppo: "tattico" as const })),
+    ...[["Resistenza", "heart-pulse"], ["Forza", "hand-fist"], ["Velocità e rapidità", "zap"], ["Mobilità articolare", "person-standing"], ["Coordinazione", "person-arms-spread"], ["Equilibrio", "scale"], ["Agilità e cambi di direzione", "traffic-cone"], ["Reazione", "timer"], ["Orientamento e ritmo", "compass"]].map(([nome, icona]) => ({ nome, icona, gruppo: "fisico" as const })),
   ],
 };
 
