@@ -1,18 +1,18 @@
-import { ScarpaCalcio } from "@/components/icone-sport";
+import { Suola } from "@/components/icone-sport";
 
 // Piccole icone per le schede dei giocatori.
 
-// Due scarpe da calcio: quella del piede forte è colorata (entrambe se ambidestro).
+// Le suole dei due piedi, coi tacchetti: quella del piede forte è colorata
+// (entrambe se ambidestro).
 export function Piedi({ piede }: { piede: string | null | undefined }) {
   const sinistro = piede === "sinistro" || piede === "ambidestro";
   const destro = piede === "destro" || piede === "ambidestro";
   const etichetta = piede ? `Piede ${piede}` : "Piede non indicato";
   return (
-    <svg viewBox="0 0 50 16" className="h-6 w-[4.7rem] shrink-0" role="img" aria-label={etichetta}>
-      <title>{etichetta}</title>
-      <ScarpaCalcio x={0} specchio colore={sinistro ? "#047857" : "#cbd5e1"} />
-      <ScarpaCalcio x={26} colore={destro ? "#047857" : "#cbd5e1"} />
-    </svg>
+    <span className="inline-flex shrink-0 items-center -space-x-1.5" role="img" aria-label={etichetta} title={etichetta}>
+      <Suola specchio colore={sinistro ? "#047857" : "#cbd5e1"} className="h-7 w-7" />
+      <Suola colore={destro ? "#047857" : "#cbd5e1"} className="h-7 w-7" />
+    </span>
   );
 }
 

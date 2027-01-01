@@ -160,7 +160,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
                 const p = preparatori[t.id];
                 return (
                   <li key={t.id}>
-                    <IconaPreparatore tipo={t.id} colore={p.presenza === "si" ? t.colore : "#cbd5e1"} className="mr-1 inline-block h-3.5 w-4 align-middle" />
+                    <IconaPreparatore tipo={t.id} colore={p.presenza === "si" ? t.colore : "#cbd5e1"} className="mr-1 inline-block h-4 w-4 align-middle" />
                     <b className="text-slate-800">{t.breve}</b>: {testoPresenza(p.presenza)}
                     {testoDove(t.id, p) ? ` · ${testoDove(t.id, p)}` : null}
                     {haZone(t.id, p)

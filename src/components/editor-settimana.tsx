@@ -202,7 +202,7 @@ function PillPreparatore({ nome, colore, p, tipo }: { nome: string; colore: stri
       className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-[10px] font-semibold ${x.presenza === "si" ? "text-slate-800" : "text-slate-400"}`}
       style={{ borderColor: x.presenza === "si" ? colore : "#e2e8f0" }}
     >
-      <IconaPreparatore tipo={tipo} colore={x.presenza === "si" ? colore : "#cbd5e1"} className="h-2.5 w-3" />
+      <IconaPreparatore tipo={tipo} colore={x.presenza === "si" ? colore : "#cbd5e1"} className="h-3 w-3" />
       {nome} {testo}
     </span>
   );

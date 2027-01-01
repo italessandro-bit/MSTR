@@ -143,7 +143,7 @@ export function PannelloCampo({
         {TIPI_PREPARATORE.map((t) => (
           <div key={t.id} className="px-3 py-2">
           <div className="flex items-center gap-2">
-            <IconaPreparatore tipo={t.id} colore={t.colore} className="h-5 w-6" />
+            <IconaPreparatore tipo={t.id} colore={t.colore} className="h-5 w-5" />
             <span className="min-w-0 flex-1 text-sm font-medium text-slate-800">{t.nome}</span>
             <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-slate-100 p-0.5 text-xs font-bold">
               {PRESENZE.map((x) => (
@@ -200,7 +200,7 @@ export function PannelloCampo({
                   {t.id === "parte" ? (
                     <span className="h-2 w-2 rounded-full" style={{ background: t.colore }} />
                   ) : (
-                    <IconaPreparatore tipo={t.id} colore={t.colore} className="h-3.5 w-4" />
+                    <IconaPreparatore tipo={t.id} colore={t.colore} className="h-4 w-4" />
                   )}
                   {t.nome}
                 </button>

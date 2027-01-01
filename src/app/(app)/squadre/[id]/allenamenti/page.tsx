@@ -185,7 +185,7 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
                                 <IconaPreparatore
                                   tipo={t.id}
                                   colore={g.preparatori[t.id].presenza === "si" ? t.colore : "#cbd5e1"}
-                                  className="mr-1 inline-block h-3 w-3.5 align-middle"
+                                  className="mr-1 inline-block h-3.5 w-3.5 align-middle"
                                 />
                                 {t.breve}: {testoPresenza(g.preparatori[t.id].presenza)}
                                 {g.preparatori[t.id].dove === "fuori" ? " (fuori dalla nostra parte)" : ""}
