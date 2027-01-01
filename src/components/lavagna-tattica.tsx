@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState, type PointerEvent as EventoPuntatore } from "react";
-import { CampoCalcio, ZoneCampo } from "@/components/campo-calcio";
-import { COLONNE } from "@/lib/campo";
+import { useRef, useState, type PointerEvent as EventoPuntatore, type ReactNode } from "react";
+import { CampoCalcio, DisegniCampo } from "@/components/campo-calcio";
+import { COLORI_DISEGNO, MAX_DISEGNI, STILI_FRECCIA, cellaDi, type Disegno, type Punto, type StileFreccia } from "@/lib/campo";
 import {
   FASI,
   MAX_ALTERNATIVE,
@@ -16,26 +16,16 @@ import {
 
 type ModuloDisponibile = { nome: string; posti: Posizione[] };
 type Scheda = "modulo" | IdFase;
-
-// Un colore per domanda (zona sul campo, pallino della legenda, pulsante scelto)
-const TINTE = [
-  { zona: "bg-amber-300/65", punto: "bg-amber-300", scelto: "border-amber-400 bg-amber-300 text-slate-900" },
-  { zona: "bg-sky-300/65", punto: "bg-sky-300", scelto: "border-sky-400 bg-sky-300 text-slate-900" },
-  { zona: "bg-rose-400/65", punto: "bg-rose-400", scelto: "border-rose-500 bg-rose-400 text-white" },
-  { zona: "bg-violet-400/65", punto: "bg-violet-400", scelto: "border-violet-500 bg-violet-400 text-white" },
-  { zona: "bg-lime-300/65", punto: "bg-lime-300", scelto: "border-lime-400 bg-lime-300 text-slate-900" },
-  { zona: "bg-orange-400/65", punto: "bg-orange-400", scelto: "border-orange-500 bg-orange-400 text-white" },
-];
-const RIGHE_NOME = ["area avversaria", "trequarti offensiva", "metà campo offensiva", "metà campo difensiva", "trequarti difensiva", "propria area"];
-const COLONNE_NOME = ["fascia sinistra", "mezzo spazio sinistro", "centro", "mezzo spazio destro", "fascia destra"];
+type Strumento = "giocatori" | "zona" | StileFreccia;
 
 const classiInput =
   "block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20";
 
 // Lavagna tattica: il campo è il punto di partenza. Si sceglie il modulo,
-// si spostano i giocatori (in generale e fase per fase), si toccano le zone
-// per rispondere alle domande della classificazione. Il profilo viaggia nel
-// modulo come JSON nel campo "<prefisso>.json".
+// si spostano i giocatori (in generale e fase per fase) e in ogni fase si
+// disegnano liberamente zone e frecce, scrivendo cosa significano. Le domande
+// della classificazione restano come complemento facoltativo. Il profilo
+// viaggia nel modulo come JSON nel campo "<prefisso>.json".
 export function LavagnaTattica({
   prefisso,
   iniziale,
@@ -53,8 +43,12 @@ export function LavagnaTattica({
 }) {
   const [p, setP] = useState<Profilo>(iniziale);
   const [scheda, setScheda] = useState<Scheda>("modulo");
-  const [cella, setCella] = useState<number | null>(null);
+  const [strumento, setStrumento] = useState<Strumento>("giocatori");
+  const [selezionato, setSelezionato] = useState<number | null>(null);
   const [trascinato, setTrascinato] = useState<number | null>(null);
+  // Gesto in corso sul campo: dipingere una zona o tracciare una freccia
+  const gesto = useRef<{ tipo: "zona"; indice: number; togli: boolean } | { tipo: "freccia"; da: Punto } | null>(null);
+  const [anteprima, setAnteprima] = useState<{ da: Punto; a: Punto } | null>(null);
   const campo = useRef<HTMLDivElement>(null);
 
   const attiva = (d: Dimensione) => !d.archiviata;
@@ -100,6 +94,92 @@ export function LavagnaTattica({
     setP((x) => ({ ...x, fasi: { ...x.fasi, [f]: { scelte: x.fasi[f]?.scelte ?? {}, note: testo } } }));
   }
 
+  // --- disegni della fase ---
+  const disegni: Disegno[] = scheda === "modulo" ? [] : (p.disegni[scheda] ?? []);
+  const selDisegno = selezionato !== null ? disegni[selezionato] : undefined;
+  function impostaDisegni(f: (l: Disegno[]) => Disegno[]) {
+    if (scheda === "modulo") return;
+    const fase = scheda;
+    setP((x) => {
+      const nuovi = f(x.disegni[fase] ?? []);
+      const d = { ...x.disegni };
+      if (nuovi.length) d[fase] = nuovi;
+      else delete d[fase];
+      return { ...x, disegni: d };
+    });
+  }
+  function modificaDisegno(i: number, campi: Partial<Disegno>) {
+    impostaDisegni((l) => l.map((d, j) => (j === i ? ({ ...d, ...campi } as Disegno) : d)));
+  }
+  function togliDisegno(i: number) {
+    impostaDisegni((l) => l.filter((_, j) => j !== i));
+    setSelezionato(null);
+  }
+  const prossimoColore = () => {
+    const usati = disegni.map((d) => d.colore);
+    return COLORI_DISEGNO.findIndex((_, i) => !usati.includes(i)) >= 0 ? COLORI_DISEGNO.findIndex((_, i) => !usati.includes(i)) : disegni.length % COLORI_DISEGNO.length;
+  };
+
+  function inizioGesto(e: EventoPuntatore<HTMLDivElement>) {
+    const pt = puntoInPercento(e);
+    if (!pt || scheda === "modulo") return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (strumento === "zona") {
+      const c = cellaDi(pt);
+      const sel = selezionato !== null ? disegni[selezionato] : null;
+      if (sel && sel.tipo === "zona") {
+        // si continua la zona selezionata; partendo da una sua casella si cancella
+        const togli = sel.celle.includes(c);
+        gesto.current = { tipo: "zona", indice: selezionato!, togli };
+        pennello(c);
+      } else {
+        if (disegni.length >= MAX_DISEGNI) return;
+        const indice = disegni.length;
+        impostaDisegni((l) => [...l, { tipo: "zona", celle: [c], testo: "", colore: prossimoColore() }]);
+        gesto.current = { tipo: "zona", indice, togli: false };
+        setSelezionato(indice);
+      }
+    } else if (strumento !== "giocatori") {
+      gesto.current = { tipo: "freccia", da: pt };
+      setAnteprima({ da: pt, a: pt });
+    }
+  }
+  function pennello(c: number) {
+    const g = gesto.current;
+    if (!g || g.tipo !== "zona") return;
+    impostaDisegni((l) =>
+      l.map((d, j) => {
+        if (j !== g.indice || d.tipo !== "zona") return d;
+        const celle = g.togli ? d.celle.filter((x) => x !== c) : d.celle.includes(c) ? d.celle : [...d.celle, c].sort((a, b) => a - b);
+        return { ...d, celle };
+      }),
+    );
+  }
+  function muoviGesto(e: EventoPuntatore<HTMLDivElement>) {
+    const g = gesto.current;
+    const pt = puntoInPercento(e);
+    if (!g || !pt) return;
+    if (g.tipo === "zona") pennello(cellaDi(pt));
+    else setAnteprima({ da: g.da, a: pt });
+  }
+  function fineGesto(e: EventoPuntatore<HTMLDivElement>) {
+    const g = gesto.current;
+    gesto.current = null;
+    if (!g) return;
+    if (g.tipo === "zona") {
+      // una zona svuotata sparisce
+      const d = (p.disegni[scheda as IdFase] ?? [])[g.indice];
+      if (d && d.tipo === "zona" && d.celle.length === 0) togliDisegno(g.indice);
+      return;
+    }
+    const pt = puntoInPercento(e) ?? g.da;
+    setAnteprima(null);
+    if (Math.hypot(pt.x - g.da.x, pt.y - g.da.y) < 4 || disegni.length >= MAX_DISEGNI || strumento === "giocatori" || strumento === "zona") return;
+    const indice = disegni.length;
+    impostaDisegni((l) => [...l, { tipo: "freccia", stile: strumento, da: g.da, a: pt, testo: "", colore: prossimoColore() }]);
+    setSelezionato(indice);
+  }
+
   // --- modulo e posizioni ---
   function cambiaModulo(nome: string) {
     // Cambiando modulo le posizioni personalizzate ripartono da quello nuovo
@@ -124,23 +204,9 @@ export function LavagnaTattica({
   function puntoInPercento(e: EventoPuntatore) {
     const r = campo.current?.getBoundingClientRect();
     if (!r) return null;
-    const x = Math.min(97, Math.max(3, ((e.clientX - r.left) / r.width) * 100));
-    const y = Math.min(97, Math.max(3, ((e.clientY - r.top) / r.height) * 100));
+    const x = Math.min(99, Math.max(1, ((e.clientX - r.left) / r.width) * 100));
+    const y = Math.min(99, Math.max(1, ((e.clientY - r.top) / r.height) * 100));
     return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
-  }
-
-  // --- zone colorate della scheda ---
-  const zonate = domande.filter((d) => d.opzioni.some((o) => o.zone.length));
-  const colori: Record<number, string>[] = zonate.map((d, i) => {
-    const c: Record<number, string> = {};
-    if (scheda === "modulo") return c;
-    for (const oid of scelteDi(scheda, d.id)) for (const z of d.opzioni.find((o) => o.id === oid)?.zone ?? []) c[z] = TINTE[i % TINTE.length].zona;
-    return c;
-  });
-  const candidati =
-    cella === null ? [] : zonate.flatMap((d, i) => d.opzioni.filter((o) => attivaO(o) && o.zone.includes(cella)).map((o) => ({ d, o, tinta: TINTE[i % TINTE.length] })));
-  function attivaO(o: { archiviata: boolean }) {
-    return !o.archiviata;
   }
 
   const schede: { id: Scheda; testo: string; gruppo?: string }[] = [
@@ -152,7 +218,9 @@ export function LavagnaTattica({
   ];
   const fase = scheda === "modulo" ? null : FASI.find((f) => f.id === scheda)!;
   const compilata = (id: Scheda) =>
-    id === "modulo" ? Boolean(p.modulo) : Object.values(p.fasi[id]?.scelte ?? {}).some((v) => v.length) || Boolean(p.posizioni[id]);
+    id === "modulo"
+      ? Boolean(p.modulo)
+      : Object.values(p.fasi[id]?.scelte ?? {}).some((v) => v.length) || Boolean(p.posizioni[id]) || Boolean(p.disegni[id]?.length);
 
   return (
     <div className="space-y-3">
@@ -167,7 +235,8 @@ export function LavagnaTattica({
               type="button"
               onClick={() => {
                 setScheda(s.id);
-                setCella(null);
+                setSelezionato(null);
+                if (s.id === "modulo") setStrumento("giocatori");
               }}
               className={`rounded-full border px-3 py-1.5 text-xs font-bold ${
                 scheda === s.id
@@ -191,19 +260,48 @@ export function LavagnaTattica({
         <p className="text-xs text-slate-600">Scegli il modulo e sistema i giocatori trascinandoli. Nelle fasi potrai spostarli di nuovo.</p>
       )}
 
+      {/* Strumenti: nelle fasi si disegna */}
+      {scheda !== "modulo" ? (
+        <div className="grid grid-cols-5 gap-1 rounded-2xl bg-slate-100 p-1">
+          {(
+            [
+              { id: "giocatori", nome: "Giocatori", icona: <IconaGiocatore /> },
+              { id: "zona", nome: "Zona", icona: <IconaZona /> },
+              ...STILI_FRECCIA.map((x) => ({ id: x.id, nome: x.nome, icona: <IconaFreccia stile={x.id} /> })),
+            ] as { id: Strumento; nome: string; icona: ReactNode }[]
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                setStrumento(t.id);
+                if (t.id === "zona" && selezionato !== null && disegni[selezionato]?.tipo !== "zona") setSelezionato(null);
+              }}
+              className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-bold ${
+                strumento === t.id ? "bg-white text-emerald-800 shadow" : "text-slate-600"
+              }`}
+            >
+              {t.icona}
+              {t.nome}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       {/* Il campo */}
       <div className="mx-auto w-full max-w-sm">
-        <div ref={campo} className="relative touch-none select-none">
+        <div
+          ref={campo}
+          className="relative touch-none select-none"
+          onPointerDown={strumento !== "giocatori" ? inizioGesto : undefined}
+          onPointerMove={strumento !== "giocatori" ? muoviGesto : undefined}
+          onPointerUp={strumento !== "giocatori" ? fineGesto : undefined}
+          onPointerCancel={() => {
+            gesto.current = null;
+            setAnteprima(null);
+          }}
+        >
           <CampoCalcio className="w-full">
-            {colori.map((c, i) => (
-              <ZoneCampo key={i} colori={c} />
-            ))}
-            {scheda !== "modulo" ? (
-              <ZoneCampo
-                colori={cella !== null ? { [cella]: "ring-2 ring-inset ring-white" } : {}}
-                onTocca={(c) => setCella((x) => (x === c ? null : c))}
-              />
-            ) : null}
             {avvPosti.map((q, i) => (
               <span
                 key={`a${i}`}
@@ -218,6 +316,7 @@ export function LavagnaTattica({
                 key={i}
                 style={{ left: `${q.x}%`, top: `${q.y}%` }}
                 onPointerDown={(e) => {
+                  if (strumento !== "giocatori") return;
                   e.currentTarget.setPointerCapture(e.pointerId);
                   setTrascinato(i);
                 }}
@@ -227,24 +326,38 @@ export function LavagnaTattica({
                   if (pt) sposta(i, pt.x, pt.y);
                 }}
                 onPointerUp={() => setTrascinato(null)}
-                className={`absolute flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-full border-2 text-[10px] font-black shadow ${
-                  trascinato === i ? "scale-110 border-amber-300 bg-amber-300 text-slate-900" : "border-white bg-white text-emerald-800"
-                }`}
+                className={`absolute flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-[10px] font-black shadow ${
+                  strumento === "giocatori" ? "cursor-grab" : "pointer-events-none opacity-80"
+                } ${trascinato === i ? "scale-110 border-amber-300 bg-amber-300 text-slate-900" : "border-white bg-white text-emerald-800"}`}
               >
                 {q.sigla}
               </span>
             ))}
-            {posti.length === 0 ? (
-              <span className="absolute inset-x-6 top-1/2 -translate-y-1/2 rounded-xl bg-black/40 p-3 text-center text-xs font-semibold text-white">
-                Scegli un modulo per mettere i giocatori in campo
+            <DisegniCampo
+              disegni={anteprima && strumento !== "giocatori" && strumento !== "zona"
+                ? [...disegni, { tipo: "freccia", stile: strumento, da: anteprima.da, a: anteprima.a, testo: "", colore: prossimoColore() }]
+                : disegni}
+              selezionato={selezionato}
+              griglia={strumento === "zona"}
+              onSeleziona={strumento === "giocatori" ? (i) => setSelezionato((x) => (x === i ? null : i)) : undefined}
+            />
+            {posti.length === 0 && disegni.length === 0 ? (
+              <span className="pointer-events-none absolute inset-x-6 top-1/2 -translate-y-1/2 rounded-xl bg-black/40 p-3 text-center text-xs font-semibold text-white">
+                {scheda === "modulo" ? "Scegli un modulo per mettere i giocatori in campo" : "Disegna sul campo: scegli Zona o una freccia qui sopra"}
               </span>
             ) : null}
             <span className="pointer-events-none absolute left-1/2 top-1 -translate-x-1/2 text-[10px] font-bold text-white/80">▲ attacca</span>
           </CampoCalcio>
         </div>
-        <div className="mt-1.5 flex items-center justify-between text-xs">
+        <div className="mt-1.5 flex items-center justify-between gap-2 text-xs">
           <span className="text-slate-500">
-            {scheda === "modulo" ? "Trascina i giocatori" : "Trascina i giocatori · tocca una zona"}
+            {strumento === "giocatori"
+              ? "Trascina i giocatori"
+              : strumento === "zona"
+                ? selDisegno?.tipo === "zona"
+                  ? "Passa il dito per allargare la zona " + (selezionato! + 1) + "; partendo da dentro la cancelli"
+                  : "Passa il dito sul campo per dipingere una zona"
+                : "Trascina dal punto di partenza a quello di arrivo"}
             {avvPosti.length ? (
               <span className="ml-2 whitespace-nowrap">
                 <span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-slate-900/70 align-middle" />
@@ -252,45 +365,90 @@ export function LavagnaTattica({
               </span>
             ) : null}
           </span>
-          {modificate ? (
-            <button type="button" onClick={ripristina} className="font-semibold text-emerald-700">
+          {modificate && strumento === "giocatori" ? (
+            <button type="button" onClick={ripristina} className="shrink-0 font-semibold text-emerald-700">
               {scheda === "modulo" ? "Posizioni del modulo" : "Come nel modulo"}
+            </button>
+          ) : null}
+          {strumento === "zona" && selDisegno?.tipo === "zona" ? (
+            <button type="button" onClick={() => setSelezionato(null)} className="shrink-0 font-semibold text-emerald-700">
+              + Nuova zona
             </button>
           ) : null}
         </div>
       </div>
 
-      {/* Zona toccata: le risposte che la riguardano */}
-      {scheda !== "modulo" && cella !== null ? (
-        <div className="rounded-2xl border border-slate-300 bg-white p-3">
-          <p className="mb-2 text-xs font-bold text-slate-600">
-            Zona: {COLONNE_NOME[cella % COLONNE]}, {RIGHE_NOME[Math.floor(cella / COLONNE)]}
-          </p>
-          {candidati.length ? (
-            <div className="space-y-2">
-              {candidati.map(({ d, o, tinta }) => {
-                const scelta = scelteDi(scheda, d.id).includes(o.id);
-                return (
+      {/* Disegni della fase: numero, cosa significa, colore */}
+      {scheda !== "modulo" && disegni.length ? (
+        <ol className="space-y-2">
+          {disegni.map((d, i) => {
+            const attivo = selezionato === i;
+            return (
+              <li
+                key={i}
+                className={`rounded-2xl border bg-white p-2.5 ${attivo ? "border-emerald-600 ring-2 ring-emerald-600/20" : "border-slate-200"}`}
+                onFocus={() => setSelezionato(i)}
+              >
+                <div className="flex items-center gap-2">
                   <button
-                    key={o.id}
                     type="button"
-                    onClick={() => scegli(d, o.id)}
-                    className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm ${scelta ? tinta.scelto : "border-slate-200 bg-white"}`}
+                    onClick={() => setSelezionato((x) => (x === i ? null : i))}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-black text-white"
+                    style={{ boxShadow: `inset 0 0 0 2.5px ${COLORI_DISEGNO[d.colore]}` }}
+                    aria-label={`Disegno ${i + 1}`}
                   >
-                    <span className={`h-3 w-3 shrink-0 rounded-sm ${tinta.punto}`} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[11px] opacity-70">{d.nome}</span>
-                      <span className="block font-semibold">{o.testo}</span>
-                    </span>
-                    <span className="text-xs font-bold">{scelta ? "✓" : "+"}</span>
+                    {i + 1}
                   </button>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="text-xs text-slate-500">Nessuna risposta di questa fase riguarda questa zona.</p>
-          )}
-        </div>
+                  <input
+                    value={d.testo}
+                    onChange={(e) => modificaDisegno(i, { testo: e.target.value })}
+                    placeholder={d.tipo === "zona" ? "Cosa succede in questa zona?" : "Chi, cosa, quando?"}
+                    className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm focus:border-emerald-600 focus:outline-none"
+                  />
+                  <button type="button" onClick={() => togliDisegno(i)} className="h-8 w-8 shrink-0 rounded-lg border border-red-200 text-sm font-bold text-red-700" aria-label="Togli">
+                    ✕
+                  </button>
+                </div>
+                {attivo ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-9">
+                    {COLORI_DISEGNO.map((c, k) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => modificaDisegno(i, { colore: k })}
+                        className={`h-6 w-6 rounded-full ${d.colore === k ? "ring-2 ring-slate-900 ring-offset-1" : ""}`}
+                        style={{ backgroundColor: c }}
+                        aria-label={`Colore ${k + 1}`}
+                      />
+                    ))}
+                    {d.tipo === "freccia" ? (
+                      <select
+                        value={d.stile}
+                        onChange={(e) => modificaDisegno(i, { stile: e.target.value as StileFreccia })}
+                        className="ml-auto rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                        aria-label="Tipo di freccia"
+                      >
+                        {STILI_FRECCIA.map((x) => (
+                          <option key={x.id} value={x.id}>
+                            {x.nome}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setStrumento("zona")}
+                        className="ml-auto text-xs font-semibold text-emerald-700"
+                      >
+                        Ridisegna la zona
+                      </button>
+                    )}
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ol>
       ) : null}
 
       {/* Scheda Modulo: modulo, SE, note */}
@@ -358,16 +516,31 @@ export function LavagnaTattica({
           <textarea value={p.note} onChange={(e) => setP((x) => ({ ...x, note: e.target.value }))} rows={2} placeholder="Note generali" className={classiInput} />
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
+          <textarea
+            value={p.fasi[scheda]?.note ?? ""}
+            onChange={(e) => notaFase(e.target.value)}
+            rows={2}
+            placeholder="Note della fase (giocatori chiave, dettagli…)"
+            className={classiInput}
+          />
+          {domande.length ? (
+          <details className="rounded-2xl border border-slate-200 bg-white p-3">
+            <summary className="cursor-pointer text-sm font-bold">
+              Domande rapide <span className="font-normal text-slate-500">· facoltative</span>
+              {domande.some((d) => scelteDi(scheda, d.id).length) ? (
+                <span className="ml-1 text-xs font-semibold text-emerald-700">
+                  {domande.filter((d) => scelteDi(scheda, d.id).length).length} risposte
+                </span>
+              ) : null}
+            </summary>
+          <div className="mt-3 space-y-4">
           {domande.map((d) => {
-            const iz = zonate.indexOf(d);
-            const tinta = iz >= 0 ? TINTE[iz % TINTE.length] : null;
             const scelti = scelteDi(scheda, d.id);
             const voci = d.opzioni.filter((o) => !o.archiviata || scelti.includes(o.id));
             return (
               <div key={d.id}>
                 <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">
-                  {tinta ? <span className={`h-2.5 w-2.5 rounded-sm ${tinta.punto}`} /> : null}
                   {d.nome}
                   {d.multipla ? <span className="font-normal normal-case text-slate-400">· anche più di una</span> : null}
                 </p>
@@ -381,7 +554,7 @@ export function LavagnaTattica({
                         type="button"
                         onClick={() => scegli(d, o.id)}
                         className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${
-                          scelta ? (tinta ? tinta.scelto : "border-emerald-700 bg-emerald-700 text-white") : "border-slate-300 bg-white text-slate-700"
+                          scelta ? "border-emerald-700 bg-emerald-700 text-white" : "border-slate-300 bg-white text-slate-700"
                         }`}
                       >
                         {o.testo}
@@ -393,16 +566,37 @@ export function LavagnaTattica({
               </div>
             );
           })}
-          {domande.length === 0 ? <p className="text-sm text-slate-500">Nessuna domanda per questa fase.</p> : null}
-          <textarea
-            value={p.fasi[scheda]?.note ?? ""}
-            onChange={(e) => notaFase(e.target.value)}
-            rows={2}
-            placeholder="Note (giocatori chiave, dettagli…)"
-            className={classiInput}
-          />
+          </div>
+          </details>
+          ) : null}
         </div>
       )}
     </div>
+  );
+}
+
+function IconaGiocatore() {
+  return (
+    <svg viewBox="0 0 20 20" className="h-5 w-5" aria-hidden>
+      <circle cx="10" cy="10" r="6" fill="currentColor" fillOpacity={0.15} stroke="currentColor" strokeWidth={2} />
+    </svg>
+  );
+}
+function IconaZona() {
+  return (
+    <svg viewBox="0 0 20 20" className="h-5 w-5" aria-hidden>
+      <rect x="3" y="3" width="6" height="6" fill="currentColor" fillOpacity={0.5} />
+      <rect x="9" y="3" width="6" height="6" fill="currentColor" fillOpacity={0.5} />
+      <rect x="9" y="9" width="6" height="6" fill="currentColor" fillOpacity={0.5} />
+    </svg>
+  );
+}
+function IconaFreccia({ stile }: { stile: StileFreccia }) {
+  const d = stile === "conduzione" ? "M3 15 L5 12 L7 13 L9 10 L11 11 L13 8" : "M3 16 L13 7";
+  return (
+    <svg viewBox="0 0 20 20" className="h-5 w-5" aria-hidden>
+      <path d={d} stroke="currentColor" strokeWidth={2} fill="none" strokeLinecap="round" strokeDasharray={stile === "movimento" ? "2.5 2" : undefined} />
+      <polygon points="17,4 11,5.5 15.5,10" fill="currentColor" />
+    </svg>
   );
 }

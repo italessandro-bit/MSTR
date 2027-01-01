@@ -1,4 +1,3 @@
-import { EditorZone } from "@/components/campo-interattivo";
 import { ModuloCompatto } from "@/components/modulo-azione";
 import { Intestazione } from "@/components/ui";
 import { caricaCatalogo } from "@/lib/catalogo-gioco";
@@ -42,7 +41,6 @@ export default async function ClassificazioneGioco() {
           <b>Regole per restare chiari:</b> una domanda descrive un solo aspetto; le risposte di una domanda a scelta
           singola si escludono a vicenda; lo stesso concetto non va ripetuto in due domande della stessa fase.
         </p>
-        <p>Il campo accanto a ogni risposta indica le sue zone: toccalo per cambiarle. Le schede le mostrano sulla mappa.</p>
         <p>Rinominare una risposta la cambia in tutte le schede. Togliendola, le schede che la usano la mostrano ancora come &quot;tolta&quot;.</p>
       </div>
 
@@ -123,7 +121,6 @@ function Domanda({ d, prima, puo }: { d: Dimensione; prima: boolean; puo: boolea
         {attive.map((o, i) => (
           <li key={o.id} className="flex items-center gap-1">
             <ModuloCompatto azione={modificaRisposta.bind(null, o.id)} testoInvio="✓" titolo="Salva" className="min-w-0 flex-1">
-              <EditorZone zone={o.zone} />
               <input name="testo" defaultValue={o.testo} className={campo} aria-label="Risposta" />
             </ModuloCompatto>
             {i > 0 ? (

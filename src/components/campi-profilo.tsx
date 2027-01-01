@@ -1,8 +1,7 @@
-import { CampoCalcio, FormazioneCampo, ZoneCampo } from "@/components/campo-calcio";
+import { CampoCalcio, DisegniCampo, FormazioneCampo, LegendaDisegni } from "@/components/campo-calcio";
 import {
   FASI,
   ORDINE_FASI,
-  faseDi,
   riassuntoFase,
   testoOpzione,
   type Catalogo,
@@ -52,68 +51,33 @@ export function RiassuntoProfilo({
 }
 
 
-// Colori delle zone sulla mappa, uno per domanda (zona e legenda)
-const TINTE = [
-  { zona: "bg-amber-300/60", punto: "bg-amber-300" },
-  { zona: "bg-sky-300/60", punto: "bg-sky-300" },
-  { zona: "bg-rose-400/60", punto: "bg-rose-400" },
-  { zona: "bg-violet-400/60", punto: "bg-violet-400" },
-  { zona: "bg-lime-300/60", punto: "bg-lime-300" },
-  { zona: "bg-orange-400/60", punto: "bg-orange-400" },
-];
-
-// Mappa di un profilo: due campi (con la palla, senza palla) con la formazione
-// e le zone delle risposte date. Ogni domanda ha il suo colore.
+// Mappa di un profilo: un campo per ogni fase disegnata (posizioni dei
+// giocatori in quella fase, zone e frecce con la legenda numerata).
+// Senza disegni mostra solo lo schieramento.
 export function MappaProfilo({ profilo, catalogo, giocatori }: { profilo: Profilo; catalogo: Catalogo; giocatori: number }) {
-  const gruppi = (["Con la palla", "Senza palla"] as const).map((g) => {
-    const strati: { colore: (typeof TINTE)[number]; titolo: string; testo: string; celle: number[] }[] = [];
-    for (const id of ORDINE_FASI) {
-      const f = FASI.find((x) => x.id === id)!;
-      if (f.gruppo !== g) continue;
-      const v = faseDi(profilo, id);
-      for (const d of catalogo.filter((x) => x.fase === id)) {
-        const scelte = (v.scelte[d.id] ?? []).map((oid) => d.opzioni.find((o) => o.id === oid)).filter((o) => o && o.zone.length);
-        if (!scelte.length) continue;
-        strati.push({
-          colore: TINTE[strati.length % TINTE.length],
-          titolo: `${f.titolo} · ${d.nome}`,
-          testo: scelte.map((o) => o!.testo).join(", "),
-          celle: [...new Set(scelte.flatMap((o) => o!.zone))],
-        });
-      }
-    }
-    return { g, strati };
-  });
-  if (!profilo.modulo && gruppi.every((x) => x.strati.length === 0)) return null;
-
+  void catalogo;
+  const base = profilo.posizioni.base;
+  const fasi = ORDINE_FASI.filter((f) => profilo.disegni[f]?.length || profilo.posizioni[f]);
+  if (!profilo.modulo && fasi.length === 0) return null;
+  const quadri = fasi.length ? fasi : (["base"] as const);
   return (
     <div className="grid grid-cols-2 gap-3">
-      {gruppi.map(({ g, strati }) => (
-        <figure key={g}>
-          <figcaption className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">{g}</figcaption>
-          <CampoCalcio className="w-full">
-            {strati.map((s, i) => (
-              <ZoneCampo key={i} colori={Object.fromEntries(s.celle.map((c) => [c, s.colore.zona]))} />
-            ))}
-            {g === "Con la palla" ? <FormazioneCampo modulo={profilo.modulo} giocatori={giocatori} posti={profilo.posizioni.base} /> : null}
-            <span className="absolute left-1/2 top-1 -translate-x-1/2 text-[9px] font-bold text-white/80">▲ attacca</span>
-          </CampoCalcio>
-          {strati.length ? (
-            <ul className="mt-1.5 space-y-0.5 text-[11px] leading-tight">
-              {strati.map((s, i) => (
-                <li key={i} className="flex gap-1.5">
-                  <span className={`mt-0.5 h-2.5 w-2.5 shrink-0 rounded-sm ${s.colore.punto}`} />
-                  <span>
-                    <span className="text-slate-500">{s.titolo}:</span> {s.testo}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-1.5 text-[11px] text-slate-400">Nessuna zona indicata.</p>
-          )}
-        </figure>
-      ))}
+      {quadri.map((f) => {
+        const disegni = f === "base" ? [] : (profilo.disegni[f] ?? []);
+        const posti = f === "base" ? base : (profilo.posizioni[f] ?? base);
+        return (
+          <figure key={f}>
+            <figcaption className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">
+              {f === "base" ? `Schieramento ${profilo.modulo ?? ""}` : FASI.find((x) => x.id === f)!.titolo}
+            </figcaption>
+            <CampoCalcio className="w-full">
+              <FormazioneCampo modulo={profilo.modulo} giocatori={giocatori} posti={posti} />
+              <DisegniCampo disegni={disegni} />
+            </CampoCalcio>
+            <LegendaDisegni disegni={disegni} />
+          </figure>
+        );
+      })}
     </div>
   );
 }
