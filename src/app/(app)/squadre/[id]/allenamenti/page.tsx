@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CampoEPorzione, Orario, SceltaGiorni } from "@/components/campi-allenamento";
-import { leggiRettangolo, misuraTesto, misureCampo } from "@/lib/seduta";
+import { leggiRettangolo, minutiTra, misuraTesto, misureCampo } from "@/lib/seduta";
+import { EditorImpostazionePreparatore } from "@/components/editor-preparatore";
+import { leggiImpostazione, riassuntoImpostazione } from "@/lib/preparatore";
 import { ModuloAzione } from "@/components/modulo-azione";
 import { Campo, Etichetta, Intestazione, Vuoto } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
@@ -27,6 +29,7 @@ type Programma = {
   id: string;
   campo_id: string | null;
   porzione: unknown;
+  preparatore: unknown;
   giorni: number[];
   ora_inizio: string;
   ora_fine: string;
@@ -56,7 +59,7 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
       .order("ora"),
     ctx.supabase
       .from("programma_allenamento")
-      .select("id, campo_id, porzione, giorni, ora_inizio, ora_fine, data_inizio, data_fine, campo (nome, lunghezza_m, larghezza_m, formato_massimo, luogo (nome))")
+      .select("id, campo_id, porzione, preparatore, giorni, ora_inizio, ora_fine, data_inizio, data_fine, campo (nome, lunghezza_m, larghezza_m, formato_massimo, luogo (nome))")
       .eq("squadra_id", id)
       .is("archiviato_il", null)
       .gte("data_fine", oggi)
@@ -90,6 +93,18 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
                 <SceltaGiorni />
                 <Orario />
                 <CampoEPorzione campi={campi} />
+                <details className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                  <summary className="cursor-pointer list-none text-sm font-medium text-slate-700">Preparatore ▾</summary>
+                  <div className="mt-2">
+                    <EditorImpostazionePreparatore
+                      misure={misureCampo(campi[0] ?? null)}
+                      porzione={null}
+                      durata={90}
+                      ora={null}
+                      iniziale={{ giorni: {}, occupazioni: [] }}
+                    />
+                  </div>
+                </details>
                 <div className="grid grid-cols-2 gap-3">
                   <Campo etichetta="Dal" name="dal" type="date" required defaultValue={oggi} />
                   <Campo etichetta="Al" name="al" type="date" required defaultValue={ctx.stagione.data_fine} />
@@ -168,6 +183,24 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
                         <SceltaGiorni valori={p.giorni} />
                         <Orario ora={p.ora_inizio} oraFine={p.ora_fine} />
                         <CampoEPorzione campi={campi} valore={p.campo_id} porzione={porzione} />
+                        <details className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                          <summary className="cursor-pointer list-none text-sm font-medium text-slate-700">
+                            Preparatore ▾ <span className="font-normal text-slate-500">{riassuntoImpostazione(leggiImpostazione(p.preparatore, misureCampo(p.campo)), p.giorni)}</span>
+                          </summary>
+                          <div className="mt-2">
+                            <EditorImpostazionePreparatore
+                              misure={misureCampo(p.campo)}
+                              porzione={porzione}
+                              durata={minutiTra(p.ora_inizio.slice(0, 5), p.ora_fine.slice(0, 5))}
+                              ora={p.ora_inizio.slice(0, 5)}
+                              iniziale={leggiImpostazione(p.preparatore, misureCampo(p.campo))}
+                              giorni={p.giorni}
+                            />
+                            <p className="mt-2 text-xs text-slate-500">
+                              Vale per gli allenamenti in cui il preparatore non è stato deciso a mano.
+                            </p>
+                          </div>
+                        </details>
                         <div className="grid grid-cols-2 gap-3">
                           <Campo etichetta="Modifiche valide dal" name="dal" type="date" required defaultValue={oggi > p.data_inizio ? oggi : p.data_inizio} />
                           <Campo etichetta="Programma fino al" name="al" type="date" required defaultValue={p.data_fine} />

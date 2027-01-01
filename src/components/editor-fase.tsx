@@ -46,12 +46,14 @@ export function EditorFase({
   misure,
   porzione,
   ragazzi,
+  occupate = [],
 }: {
   organizzazioneIniziale: Organizzazione;
   eserciziIniziali: Esercizio[];
   misure: Misure;
   porzione: Rettangolo | null;
   ragazzi: Ragazzo[]; // disponibili nel giorno dell'allenamento
+  occupate?: { area: Rettangolo; n?: number }[]; // zone occupate dal preparatore in questa fase
 }) {
   const [org, setOrg] = useState<Organizzazione>(organizzazioneIniziale);
   const [esercizi, setEsercizi] = useState<Esercizio[]>(
@@ -276,7 +278,7 @@ export function EditorFase({
                   placeholder="Titolo (es. Rondo 4 contro 2)"
                   className={classiInput}
                 />
-                <EditorEsercizio valore={e} onChange={(nuovo) => setEsercizi((l) => l.map((x, j) => (j === i ? nuovo : x)))} porzione={porzione} />
+                <EditorEsercizio valore={e} onChange={(nuovo) => setEsercizi((l) => l.map((x, j) => (j === i ? nuovo : x)))} porzione={porzione} occupate={occupate} />
                 <textarea
                   value={e.descrizione}
                   onChange={(ev) => setEsercizi((l) => l.map((x, j) => (j === i ? { ...x, descrizione: ev.target.value } : x)))}

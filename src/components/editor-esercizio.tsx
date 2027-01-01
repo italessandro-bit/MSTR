@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type PointerEvent as EventoPuntatore, type ReactNode } from "react";
-import { CampoMetri, DisegnoElemento, unitaVista } from "@/components/campo-metri";
+import { CampoMetri, DisegnoElemento, ZoneOccupate, unitaVista } from "@/components/campo-metri";
 import {
   COLORI_ATTREZZO,
   COLORI_GIOCATORE,
@@ -46,10 +46,12 @@ export function EditorEsercizio({
   valore,
   onChange,
   porzione,
+  occupate = [],
 }: {
   valore: Esercizio;
   onChange: (e: Esercizio) => void;
   porzione: Rettangolo | null; // porzione di campo dell'allenamento
+  occupate?: { area: Rettangolo; n?: number }[]; // zone occupate da altri in quel momento
 }) {
   const [modo, setModo] = useState<"zona" | "disegno">(valore.area ? "disegno" : "zona");
   const [strumento, setStrumento] = useState<Strumento>("giocatore");
@@ -260,6 +262,7 @@ export function EditorEsercizio({
           }}
           style={{ maxHeight: "70vh" }}
         >
+          <ZoneOccupate zone={occupate} u={u} />
           {modo === "zona" ? (
             <>
               {porzione ? <Fuori r={porzione} m={m} opacita={0.35} /> : null}

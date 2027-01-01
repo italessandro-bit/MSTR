@@ -6,7 +6,9 @@ import { AreaTesto, Campo, Etichetta, Intestazione, Scelta, Scheda, Vuoto } from
 import { richiediSocieta } from "@/lib/contesto";
 import { caricaCampi, nomeCampo } from "@/lib/luoghi";
 import { lunediDi } from "@/lib/assenze";
-import { AnteprimaEsercizio } from "@/components/campo-metri";
+import { AnteprimaEsercizio, MappaOccupazioni } from "@/components/campo-metri";
+import { EditorPreparatore } from "@/components/editor-preparatore";
+import { leggiPreparatore, nelPeriodo, siSovrappongono, testoTempo } from "@/lib/preparatore";
 import { ModuloCompatto } from "@/components/modulo-azione";
 import { caricaCategorie } from "@/lib/categorie-lavoro";
 import {
@@ -24,7 +26,9 @@ import {
   aggiungiFase,
   annullaAttivita,
   duplicaFase,
+  preparatoreComeDaProgramma,
   ripristinaDaProgramma,
+  salvaPreparatore,
   spostaSuFase,
 } from "../../azioni";
 
@@ -43,7 +47,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
     ctx.supabase
       .from("attivita")
       .select(
-        "id, data, data_programma, personalizzato, ora, ora_fine, stato, note, programma_id, campo_id, porzione, squadra (id, nome), campo (nome, lunghezza_m, larghezza_m, formato_massimo, luogo (nome))",
+        "id, data, data_programma, personalizzato, ora, ora_fine, stato, note, programma_id, campo_id, porzione, preparatore, squadra (id, nome), campo (nome, lunghezza_m, larghezza_m, formato_massimo, luogo (nome))",
       )
       .eq("id", id)
       .eq("tipo", "allenamento")
@@ -80,6 +84,17 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
   }));
   const totale = elenco.reduce((a, f) => a + f.durata, 0);
   const ora = String(att.ora ?? "").slice(0, 5) || null;
+  const preparatore = leggiPreparatore(att.preparatore, misure);
+  const occupazioni = preparatore.presenza === "no" ? [] : preparatore.occupazioni;
+  // Per ogni fase: il preparatore occupa parte della zona in cui lavoriamo?
+  const conflitti = (inizio: number, durata: number, esercizi: { area: { x: number; y: number; w: number; h: number } | null }[]) => {
+    const nelTempo = occupazioni.filter((o) => nelPeriodo(o, inizio, inizio + durata));
+    const aree = esercizi.map((e) => e.area ?? porzione ?? { x: 0, y: 0, w: misure.larghezza, h: misure.lunghezza });
+    return {
+      sovrapposti: nelTempo.filter((o) => o.area && aree.some((a) => siSovrappongono(a, o.area!))).length,
+      senzaZona: nelTempo.filter((o) => !o.area).length,
+    };
+  };
 
   return (
     <>
@@ -113,6 +128,56 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
         <span className="font-bold">Presenze</span>
         <span className="text-sm text-slate-500">Assenze preavvisate ›</span>
       </Link>
+
+      {/* Preparatore */}
+      <section className="mb-5 rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex items-center gap-3 p-3">
+          {occupazioni.some((o) => o.area) ? (
+            <MappaOccupazioni
+              misure={misure}
+              porzione={porzione}
+              zone={occupazioni.flatMap((o, i) => (o.area ? [{ area: o.area, n: i + 1 }] : []))}
+              className="w-14 shrink-0 rounded-lg"
+            />
+          ) : null}
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold">
+              Preparatore:{" "}
+              <span className={preparatore.presenza === "si" ? "text-emerald-700" : preparatore.presenza === "no" ? "text-slate-500" : "text-amber-700"}>
+                {preparatore.presenza === "si" ? "presente" : preparatore.presenza === "no" ? "non c'è" : "da definire"}
+              </span>
+            </p>
+            {occupazioni.length ? (
+              <ul className="mt-0.5 space-y-0.5 text-xs text-slate-600">
+                {occupazioni.map((o, i) => (
+                  <li key={i}>
+                    {i + 1}. {o.chi || "Preparatore"} · {o.area ? misuraTesto(o.area) : "zona da definire"} ·{" "}
+                    {testoTempo(o, ora, orarioDopo)}
+                    {o.nota ? ` · ${o.nota}` : ""}
+                  </li>
+                ))}
+              </ul>
+            ) : preparatore.presenza !== "no" ? (
+              <p className="text-xs text-slate-500">Occupazione del campo non definita</p>
+            ) : null}
+          </div>
+        </div>
+        {ctx.puoGestire ? (
+          <details className="border-t border-slate-100">
+            <summary className="cursor-pointer list-none px-3 py-2.5 text-sm font-semibold text-emerald-700">Modifica preparatore e campo occupato</summary>
+            <div className="space-y-3 px-3 pb-3">
+              <ModuloAzione azione={salvaPreparatore.bind(null, id)} testoInvio="Salva preparatore">
+                <EditorPreparatore misure={misure} porzione={porzione} durata={disponibili} ora={ora} iniziale={preparatore} />
+              </ModuloAzione>
+              {att.programma_id && preparatore.manuale ? (
+                <ModuloAzione azione={preparatoreComeDaProgramma.bind(null, id)} testoInvio="Come da programma" variante="secondario">
+                  <p className="text-xs text-slate-500">Deciso a mano per questo allenamento: le modifiche del programma non lo cambiano.</p>
+                </ModuloAzione>
+              ) : null}
+            </div>
+          </details>
+        ) : null}
+      </section>
 
       {/* Seduta */}
       <section className="mb-5">
@@ -160,6 +225,14 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
                           </span>
                         ) : null}
                         <span className="text-xs text-slate-600">{riassuntoOrganizzazione(f.org, f.esercizi.length)}</span>
+                        {(() => {
+                          const c = conflitti(inizio, f.durata, f.esercizi);
+                          return c.sovrapposti ? (
+                            <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-bold text-orange-800">⚠ Preparatore nella zona</span>
+                          ) : c.senzaZona ? (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">Preparatore in campo</span>
+                          ) : null;
+                        })()}
                       </div>
                     </div>
                   </Link>

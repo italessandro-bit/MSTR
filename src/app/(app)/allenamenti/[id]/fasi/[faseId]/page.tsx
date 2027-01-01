@@ -7,7 +7,8 @@ import { AreaTesto, Campo, Intestazione, Scelta } from "@/components/ui";
 import { caricaCategorie } from "@/lib/categorie-lavoro";
 import { richiediSocieta } from "@/lib/contesto";
 import { uno } from "@/lib/dati";
-import { leggiEsercizi, leggiOrganizzazione, leggiRettangolo, misureCampo, riassuntoOrganizzazione } from "@/lib/seduta";
+import { leggiEsercizi, leggiOrganizzazione, leggiRettangolo, misureCampo, orarioDopo, riassuntoOrganizzazione } from "@/lib/seduta";
+import { leggiPreparatore, nelPeriodo } from "@/lib/preparatore";
 import { salvaFase, togliFase } from "../../../../azioni";
 
 type Membro = {
@@ -20,7 +21,7 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
   const [{ data: att }, { data: fase }, categorie] = await Promise.all([
     ctx.supabase
       .from("attivita")
-      .select("id, data, squadra_id, porzione, campo (lunghezza_m, larghezza_m, formato_massimo)")
+      .select("id, data, ora, squadra_id, porzione, preparatore, campo (lunghezza_m, larghezza_m, formato_massimo)")
       .eq("id", id)
       .eq("tipo", "allenamento")
       .maybeSingle(),
@@ -37,6 +38,26 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
   const giorno = att.data as string;
   const misure = misureCampo(uno(att.campo as unknown) as { lunghezza_m: number; larghezza_m: number; formato_massimo: number } | null);
   const porzione = leggiRettangolo(att.porzione, misure);
+
+  // Minuto di inizio di questa fase e zone occupate dal preparatore in quel tempo
+  const { data: tutte } = await ctx.supabase
+    .from("fase_allenamento")
+    .select("id, durata_min")
+    .eq("attivita_id", id)
+    .is("archiviato_il", null)
+    .order("ordine");
+  const elenco = tutte ?? [];
+  const pos = elenco.findIndex((f) => f.id === faseId);
+  const inizio = elenco.slice(0, Math.max(0, pos)).reduce((a, f) => a + (f.durata_min as number), 0);
+  const prep = leggiPreparatore(att.preparatore, misure);
+  const occupate =
+    prep.presenza === "no"
+      ? []
+      : prep.occupazioni
+          .map((o, i) => ({ o, n: i + 1 }))
+          .filter(({ o }) => o.area && nelPeriodo(o, inizio, inizio + (fase.durata_min as number)))
+          .map(({ o, n }) => ({ area: o.area!, n }));
+  const ora = String(att.ora ?? "").slice(0, 5) || null;
 
   // Ragazzi della rosa in quel giorno, meno gli assenti preavvisati
   const { data: membri } = await ctx.supabase
@@ -94,7 +115,20 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
               </Scelta>
               <Campo etichetta="Durata (min)" name="durata_min" type="number" min={1} max={240} required defaultValue={fase.durata_min as number} />
             </div>
-            <EditorFase organizzazioneIniziale={org} eserciziIniziali={esercizi} misure={misure} porzione={porzione} ragazzi={ragazzi} />
+            {occupate.length ? (
+              <p className="rounded-xl bg-orange-50 px-3 py-2 text-xs text-orange-900">
+                {ora ? `Dalle ${orarioDopo(ora, inizio)} alle ${orarioDopo(ora, inizio + (fase.durata_min as number))}` : "In questa fase"} il
+                preparatore occupa le zone tratteggiate in arancione.
+              </p>
+            ) : null}
+            <EditorFase
+              organizzazioneIniziale={org}
+              eserciziIniziali={esercizi}
+              misure={misure}
+              porzione={porzione}
+              ragazzi={ragazzi}
+              occupate={occupate}
+            />
             <AreaTesto etichetta="Note per lo staff" name="note" defaultValue={(fase.note as string | null) ?? ""} />
           </ModuloAzione>
           <details className="mt-6 rounded-2xl border border-slate-200 bg-white">

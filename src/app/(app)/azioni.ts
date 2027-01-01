@@ -10,6 +10,7 @@ import { posizioniValide, ruoloValido } from "@/lib/ruoli";
 import { profiloDaModulo, profiloVuoto } from "@/lib/piano-gara";
 import { caricaCatalogo } from "@/lib/catalogo-gioco";
 import { uno } from "@/lib/dati";
+import { leggiImpostazione, leggiPreparatore, preparatoreDelGiorno } from "@/lib/preparatore";
 import {
   arrotonda,
   leggiEsercizi,
@@ -644,6 +645,22 @@ async function porzioneDelCampo(ctx: Awaited<ReturnType<typeof richiediSocieta>>
   return r ? arrotonda(r, m) : null;
 }
 
+async function misureDelCampo(ctx: Awaited<ReturnType<typeof richiediSocieta>>, campoId: string | null) {
+  if (!campoId) return misureCampo(null);
+  const { data: c } = await ctx.supabase.from("campo").select("lunghezza_m, larghezza_m, formato_massimo").eq("id", campoId).maybeSingle();
+  return misureCampo(c as { lunghezza_m: number; larghezza_m: number; formato_massimo: number } | null);
+}
+
+// Impostazione del preparatore di un programma (campo "preparatore")
+async function impostazioneDalModulo(ctx: Awaited<ReturnType<typeof richiediSocieta>>, campoId: string, dati: FormData) {
+  if (!dati.has("preparatore")) return null;
+  try {
+    return leggiImpostazione(JSON.parse(String(dati.get("preparatore"))), await misureDelCampo(ctx, campoId));
+  } catch {
+    return null;
+  }
+}
+
 export async function creaProgramma(squadraId: string, _: Esito, dati: FormData): Promise<Esito> {
   const ctx = await richiediSocieta();
   const giorni = giorniScelti(dati);
@@ -667,6 +684,7 @@ export async function creaProgramma(squadraId: string, _: Esito, dati: FormData)
     p_al: al,
     p_note: testo(dati.get("note")),
     p_porzione: await porzioneDelCampo(ctx, campo, dati),
+    p_preparatore: await impostazioneDalModulo(ctx, campo, dati),
   });
   if (error) {
     if (testo(error.message)?.includes("data_fine")) return { errore: "Il periodo può durare al massimo circa un anno." };
@@ -726,6 +744,7 @@ export async function modificaProgramma(programmaId: string, _: Esito, dati: For
     p_porzione: await porzioneDelCampo(ctx, campo, dati),
     p_al: al,
     p_dal: dal,
+    p_preparatore: await impostazioneDalModulo(ctx, campo, dati),
   });
   if (error) {
     if (error.message.includes("prima del suo inizio")) return { errore: "La fine del programma non può essere prima del suo inizio." };
@@ -1457,4 +1476,46 @@ export async function spostaSuCategoria(id: string, _: Esito, dati: FormData): P
   if (a.error || b.error) return { errore: messaggioErrore(a.error ?? b.error) };
   aggiorna();
   return undefined;
+}
+
+// ---------------------------------------------------------------------
+// Preparatore dell'allenamento
+// ---------------------------------------------------------------------
+export async function salvaPreparatore(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const { data: att } = await ctx.supabase.from("attivita").select("campo_id").eq("id", attivitaId).single();
+  let preparatore;
+  try {
+    preparatore = leggiPreparatore(JSON.parse(String(dati.get("preparatore") ?? "{}")), await misureDelCampo(ctx, att?.campo_id ?? null));
+  } catch {
+    return { errore: "Dati non validi: ricarica la pagina e riprova." };
+  }
+  if (preparatore.presenza === "no") preparatore.occupazioni = [];
+  const { error } = await ctx.supabase
+    .from("attivita")
+    .update({ preparatore: { ...preparatore, manuale: true } })
+    .eq("id", attivitaId);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: "Preparatore salvato." };
+}
+
+// Torna all'impostazione del programma per questo allenamento
+export async function preparatoreComeDaProgramma(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const { data: att, error } = await ctx.supabase
+    .from("attivita")
+    .select("data, campo_id, programma_allenamento (preparatore)")
+    .eq("id", attivitaId)
+    .single();
+  if (error) return { errore: messaggioErrore(error) };
+  const prog = uno(att.programma_allenamento as unknown) as { preparatore: unknown } | null;
+  if (!prog) return { errore: "Questo allenamento non fa parte di un programma." };
+  const m = await misureDelCampo(ctx, att.campo_id as string | null);
+  const preparatore = prog.preparatore ? preparatoreDelGiorno(leggiImpostazione(prog.preparatore, m), att.data as string) : null;
+  const { error: e2 } = await ctx.supabase.from("attivita").update({ preparatore }).eq("id", attivitaId);
+  if (e2) return { errore: messaggioErrore(e2) };
+  aggiorna();
+  return { messaggio: "Preparatore come da programma." };
 }
