@@ -1,5 +1,7 @@
 import { Campo } from "@/components/ui";
+import { CampoEPorzioneClient } from "@/components/campo-e-porzione";
 import type { CampoConLuogo } from "@/lib/luoghi";
+import type { Rettangolo } from "@/lib/seduta";
 
 const GIORNI = [
   { n: 1, sigla: "Lun" },
@@ -12,7 +14,7 @@ const GIORNI = [
 ];
 
 // Giorni della settimana da toccare (più di uno)
-export function SceltaGiorni() {
+export function SceltaGiorni({ valori = [] }: { valori?: number[] }) {
   return (
     <fieldset>
       <legend className="text-sm font-medium text-slate-700">Giorni</legend>
@@ -22,7 +24,7 @@ export function SceltaGiorni() {
             key={g.n}
             className="flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 select-none has-checked:border-sky-700 has-checked:bg-sky-700 has-checked:text-white"
           >
-            <input type="checkbox" name="giorni" value={g.n} className="sr-only" />
+            <input type="checkbox" name="giorni" value={g.n} defaultChecked={valori.includes(g.n)} className="sr-only" />
             {g.sigla}
           </label>
         ))}
@@ -73,4 +75,18 @@ export function SceltaCampo({ campi, valore }: { campi: CampoConLuogo[]; valore?
       </select>
     </label>
   );
+}
+
+// Campo e parte di campo insieme: la porzione si disegna sul campo scelto,
+// con le sue misure. Invia "campo" e "porzione".
+export function CampoEPorzione({
+  campi,
+  valore,
+  porzione,
+}: {
+  campi: CampoConLuogo[];
+  valore?: string | null;
+  porzione?: Rettangolo | null;
+}) {
+  return <CampoEPorzioneClient campi={campi} valore={valore ?? null} porzione={porzione ?? null} />;
 }

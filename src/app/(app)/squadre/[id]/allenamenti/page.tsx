@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Orario, SceltaCampo, SceltaGiorni } from "@/components/campi-allenamento";
+import { CampoEPorzione, Orario, SceltaGiorni } from "@/components/campi-allenamento";
+import { leggiRettangolo, misuraTesto, misureCampo } from "@/lib/seduta";
 import { ModuloAzione } from "@/components/modulo-azione";
 import { Campo, Etichetta, Intestazione, Vuoto } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { oggiIso } from "@/lib/formato";
 import { caricaCampi, nomeCampo } from "@/lib/luoghi";
-import { creaAllenamento, creaProgramma, interrompiProgramma } from "../../../azioni";
+import { creaAllenamento, creaProgramma, interrompiProgramma, modificaProgramma } from "../../../azioni";
 
 const GIORNI = ["", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
 const giornoSettimana = new Intl.DateTimeFormat("it-IT", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -23,12 +24,14 @@ type Seduta = {
 
 type Programma = {
   id: string;
+  campo_id: string | null;
+  porzione: unknown;
   giorni: number[];
   ora_inizio: string;
   ora_fine: string;
   data_inizio: string;
   data_fine: string;
-  campo: { nome: string; luogo: { nome: string } | null } | null;
+  campo: { nome: string; lunghezza_m: number | null; larghezza_m: number | null; formato_massimo: number | null; luogo: { nome: string } | null } | null;
 };
 
 export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/allenamenti">) {
@@ -52,7 +55,7 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
       .order("ora"),
     ctx.supabase
       .from("programma_allenamento")
-      .select("id, giorni, ora_inizio, ora_fine, data_inizio, data_fine, campo (nome, luogo (nome))")
+      .select("id, campo_id, porzione, giorni, ora_inizio, ora_fine, data_inizio, data_fine, campo (nome, lunghezza_m, larghezza_m, formato_massimo, luogo (nome))")
       .eq("squadra_id", id)
       .is("archiviato_il", null)
       .gte("data_fine", oggi)
@@ -85,7 +88,7 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
               <ModuloAzione azione={creaProgramma.bind(null, id)} testoInvio="Crea programma">
                 <SceltaGiorni />
                 <Orario />
-                <SceltaCampo campi={campi} />
+                <CampoEPorzione campi={campi} />
                 <div className="grid grid-cols-2 gap-3">
                   <Campo etichetta="Dal" name="dal" type="date" required defaultValue={oggi} />
                   <Campo etichetta="Al" name="al" type="date" required defaultValue={ctx.stagione.data_fine} />
@@ -102,7 +105,7 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
               <ModuloAzione azione={creaAllenamento.bind(null, id)} testoInvio="Crea allenamento">
                 <Campo etichetta="Data" name="data" type="date" required defaultValue={oggi} />
                 <Orario />
-                <SceltaCampo campi={campi} />
+                <CampoEPorzione campi={campi} />
               </ModuloAzione>
             </div>
           </details>
@@ -141,16 +144,42 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
         <>
           <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-500">Programmi attivi</h2>
           <ul className="space-y-2">
-            {attivi.map((p) => (
+            {attivi.map((p) => {
+              const porzione = leggiRettangolo(p.porzione, misureCampo(p.campo));
+              return (
               <li key={p.id} className="rounded-2xl border border-slate-200 bg-white">
                 <div className="px-4 py-3">
                   <p className="font-semibold">
                     {p.giorni.map((g) => GIORNI[g]).join(", ")} · {p.ora_inizio.slice(0, 5)}–{p.ora_fine.slice(0, 5)}
                   </p>
                   <p className="text-sm text-slate-600">
-                    {nomeCampo(p.campo)} · fino al {new Date(`${p.data_fine}T00:00:00Z`).toLocaleDateString("it-IT", { timeZone: "UTC" })}
+                    {nomeCampo(p.campo)}
+                    {porzione ? ` · ${misuraTesto(porzione)}` : ""} · fino al{" "}
+                    {new Date(`${p.data_fine}T00:00:00Z`).toLocaleDateString("it-IT", { timeZone: "UTC" })}
                   </p>
                 </div>
+                {ctx.puoGestire ? (
+                  <details className="border-t border-slate-100">
+                    <summary className="cursor-pointer list-none px-4 py-2.5 text-sm font-semibold text-sky-800">Modifica il programma</summary>
+                    <div className="px-4 pb-4">
+                      <ModuloAzione azione={modificaProgramma.bind(null, p.id)} testoInvio="Salva modifiche">
+                        <SceltaGiorni valori={p.giorni} />
+                        <Orario ora={p.ora_inizio} oraFine={p.ora_fine} />
+                        <CampoEPorzione campi={campi} valore={p.campo_id} porzione={porzione} />
+                        <div className="grid grid-cols-2 gap-3">
+                          <Campo etichetta="Modifiche valide dal" name="dal" type="date" required defaultValue={oggi > p.data_inizio ? oggi : p.data_inizio} />
+                          <Campo etichetta="Programma fino al" name="al" type="date" required defaultValue={p.data_fine} />
+                        </div>
+                        <p className="text-xs text-slate-500">
+                          Dalla data scelta gli allenamenti del programma prendono giorni, orari, campo e parte di campo
+                          nuovi: quelli dei giorni tolti spariscono (o vengono annullati se hai già preparato la seduta),
+                          quelli dei giorni aggiunti vengono creati. Gli allenamenti passati non cambiano. Anche quelli
+                          spostati a mano prendono l&apos;orario nuovo.
+                        </p>
+                      </ModuloAzione>
+                    </div>
+                  </details>
+                ) : null}
                 <details className="border-t border-slate-100">
                   <summary className="cursor-pointer list-none px-4 py-2.5 text-sm font-semibold text-red-700">
                     Interrompi il programma
@@ -169,7 +198,8 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
                   </div>
                 </details>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </>
       ) : null}

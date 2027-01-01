@@ -1,13 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Orario, SceltaCampo } from "@/components/campi-allenamento";
+import { CampoEPorzione, Orario } from "@/components/campi-allenamento";
 import { ModuloAzione } from "@/components/modulo-azione";
 import { AreaTesto, Campo, Etichetta, Intestazione, Scelta, Scheda, Vuoto } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { caricaCampi, nomeCampo } from "@/lib/luoghi";
 import { lunediDi } from "@/lib/assenze";
 import { AnteprimaEsercizio } from "@/components/campo-metri";
-import { EditorPorzione } from "@/components/editor-esercizio";
 import { ModuloCompatto } from "@/components/modulo-azione";
 import { caricaCategorie } from "@/lib/categorie-lavoro";
 import {
@@ -25,7 +24,6 @@ import {
   aggiungiFase,
   annullaAttivita,
   duplicaFase,
-  salvaPorzione,
   spostaSuFase,
 } from "../../azioni";
 
@@ -95,7 +93,10 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
         <p className="text-base text-slate-700">
           {String(att.ora ?? "").slice(0, 5)}–{String(att.ora_fine ?? "").slice(0, 5)}
         </p>
-        <p className="mt-1 text-sm text-slate-600">{nomeCampo(campo)}</p>
+        <p className="mt-1 text-sm text-slate-600">
+          {nomeCampo(campo)}
+          {porzione ? ` · ${misuraTesto(porzione)}` : ""}
+        </p>
         <div className="mt-2 flex flex-wrap gap-2">
           {annullato ? <Etichetta tono="ambra">Annullato</Etichetta> : null}
           <Etichetta>{att.programma_id ? "Da programma ricorrente" : "Allenamento singolo"}</Etichetta>
@@ -199,35 +200,17 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
           </details>
         ) : null}
 
-        <details className="mt-3 rounded-2xl border border-slate-200 bg-white">
-          <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm">
-            <span className="font-semibold text-slate-700">Porzione di campo</span>
-            <span className="text-slate-500">{porzione ? misuraTesto(porzione) : "Tutto il campo"}</span>
-          </summary>
-          <div className="border-t border-slate-200 p-4">
-            {ctx.puoGestire ? (
-              <ModuloAzione azione={salvaPorzione.bind(null, id)} testoInvio="Salva porzione">
-                <EditorPorzione misure={misure} iniziale={porzione} />
-                {!campo?.lunghezza_m ? (
-                  <p className="text-xs text-slate-500">
-                    Misure tipiche: indica quelle vere del campo in{" "}
-                    <Link href="/societa/luoghi" className="font-semibold text-emerald-700">
-                      Luoghi e campi
-                    </Link>
-                    .
-                  </p>
-                ) : null}
-              </ModuloAzione>
-            ) : (
-              <AnteprimaEsercizio misure={misure} area={porzione} elementi={[]} className="mx-auto w-full max-w-xs rounded-2xl" />
-            )}
+        {!ctx.puoGestire && porzione ? (
+          <div className="mt-3 rounded-2xl border border-slate-200 bg-white p-3">
+            <p className="mb-2 text-sm font-semibold text-slate-700">Parte di campo · {misuraTesto(porzione)}</p>
+            <AnteprimaEsercizio misure={misure} area={porzione} elementi={[]} className="mx-auto w-full max-w-xs rounded-2xl" />
           </div>
-        </details>
+        ) : null}
       </section>
 
       <details className="mb-3 rounded-2xl border border-slate-200 bg-white">
         <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-slate-700">
-          Modifica o sposta
+          Modifica, sposta o scegli la parte di campo
         </summary>
         <div className="border-t border-slate-200 p-4">
           {campi.length === 0 ? (
@@ -244,7 +227,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
               </p>
               <Campo etichetta="Data" name="data" type="date" required defaultValue={att.data as string} />
               <Orario ora={att.ora as string | null} oraFine={att.ora_fine as string | null} />
-              <SceltaCampo campi={campi} valore={att.campo_id as string | null} />
+              <CampoEPorzione campi={campi} valore={att.campo_id as string | null} porzione={porzione} />
               <AreaTesto etichetta="Note" name="note" defaultValue={(att.note as string | null) ?? ""} />
             </ModuloAzione>
           )}

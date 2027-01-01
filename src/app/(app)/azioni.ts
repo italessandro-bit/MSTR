@@ -618,9 +618,8 @@ function orari(dati: FormData): { inizio: string | null; fine: string | null; er
   return { inizio, fine };
 }
 
-export async function creaProgramma(squadraId: string, _: Esito, dati: FormData): Promise<Esito> {
-  const ctx = await richiediSocieta();
-  const giorni = [
+function giorniScelti(dati: FormData): number[] {
+  return [
     ...new Set(
       dati
         .getAll("giorni")
@@ -628,6 +627,26 @@ export async function creaProgramma(squadraId: string, _: Esito, dati: FormData)
         .filter((g) => Number.isInteger(g) && g >= 1 && g <= 7),
     ),
   ].sort();
+}
+
+// Porzione di campo inviata dal modulo, nelle misure del campo scelto
+async function porzioneDelCampo(ctx: Awaited<ReturnType<typeof richiediSocieta>>, campoId: string, dati: FormData): Promise<Rettangolo | null> {
+  let grezza: unknown = null;
+  try {
+    grezza = JSON.parse(String(dati.get("porzione") ?? "null"));
+  } catch {
+    return null;
+  }
+  if (!grezza) return null;
+  const { data: c } = await ctx.supabase.from("campo").select("lunghezza_m, larghezza_m, formato_massimo").eq("id", campoId).maybeSingle();
+  const m = misureCampo(c as { lunghezza_m: number; larghezza_m: number; formato_massimo: number } | null);
+  const r = leggiRettangolo(grezza, m);
+  return r ? arrotonda(r, m) : null;
+}
+
+export async function creaProgramma(squadraId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const giorni = giorniScelti(dati);
   if (giorni.length === 0) return { errore: "Scegli almeno un giorno della settimana." };
   const o = orari(dati);
   if (o.errore) return { errore: o.errore };
@@ -647,6 +666,7 @@ export async function creaProgramma(squadraId: string, _: Esito, dati: FormData)
     p_dal: dal,
     p_al: al,
     p_note: testo(dati.get("note")),
+    p_porzione: await porzioneDelCampo(ctx, campo, dati),
   });
   if (error) {
     if (testo(error.message)?.includes("data_fine")) return { errore: "Il periodo può durare al massimo circa un anno." };
@@ -674,6 +694,7 @@ export async function creaAllenamento(squadraId: string, _: Esito, dati: FormDat
       ora: o.inizio,
       ora_fine: o.fine,
       campo_id: campo,
+      porzione: await porzioneDelCampo(ctx, campo, dati),
       note: testo(dati.get("note")),
     })
     .select("id")
@@ -681,6 +702,45 @@ export async function creaAllenamento(squadraId: string, _: Esito, dati: FormDat
   if (error) return { errore: messaggioErrore(error) };
   aggiorna();
   redirect(`/allenamenti/${creato.id}`);
+}
+
+// Modifica un programma da una data in poi: giorni, orari, campo, porzione
+// e fine. Il passato non cambia.
+export async function modificaProgramma(programmaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const giorni = giorniScelti(dati);
+  if (giorni.length === 0) return { errore: "Scegli almeno un giorno della settimana." };
+  const o = orari(dati);
+  if (o.errore) return { errore: o.errore };
+  const campo = testo(dati.get("campo"));
+  if (!campo) return { errore: "Scegli il campo." };
+  const al = testo(dati.get("al"));
+  const dal = testo(dati.get("dal"));
+  if (!al || !dal) return { errore: "Indica la fine del programma e da quando valgono le modifiche." };
+  const { data: esito, error } = await ctx.supabase.rpc("modifica_programma_allenamenti", {
+    p_programma: programmaId,
+    p_giorni: giorni,
+    p_ora_inizio: o.inizio,
+    p_ora_fine: o.fine,
+    p_campo: campo,
+    p_porzione: await porzioneDelCampo(ctx, campo, dati),
+    p_al: al,
+    p_dal: dal,
+  });
+  if (error) {
+    if (error.message.includes("prima del suo inizio")) return { errore: "La fine del programma non può essere prima del suo inizio." };
+    if (error.message.includes("data_fine")) return { errore: "Il programma può durare al massimo circa un anno." };
+    return { errore: messaggioErrore(error) };
+  }
+  aggiorna();
+  const e = esito as { aggiornati: number; creati: number; tolti: number; annullati: number };
+  const parti = [
+    `${e.aggiornati} aggiornati`,
+    e.creati ? `${e.creati} aggiunti` : null,
+    e.tolti ? `${e.tolti} tolti` : null,
+    e.annullati ? `${e.annullati} annullati perché avevano già la seduta` : null,
+  ].filter(Boolean);
+  return { messaggio: `Programma modificato: ${parti.join(", ")}.` };
 }
 
 export async function interrompiProgramma(programmaId: string, _: Esito, dati: FormData): Promise<Esito> {
@@ -707,7 +767,14 @@ export async function aggiornaAllenamento(attivitaId: string, _: Esito, dati: Fo
   if (!campo) return { errore: "Scegli il campo." };
   const { error } = await ctx.supabase
     .from("attivita")
-    .update({ data, ora: o.inizio, ora_fine: o.fine, campo_id: campo, note: testo(dati.get("note")) })
+    .update({
+      data,
+      ora: o.inizio,
+      ora_fine: o.fine,
+      campo_id: campo,
+      porzione: await porzioneDelCampo(ctx, campo, dati),
+      note: testo(dati.get("note")),
+    })
     .eq("id", attivitaId)
     .eq("tipo", "allenamento");
   if (error) return { errore: messaggioErrore(error) };
@@ -1150,22 +1217,6 @@ async function misureAllenamento(ctx: Awaited<ReturnType<typeof richiediSocieta>
     .eq("id", attivitaId)
     .single();
   return misureCampo(uno(data?.campo as unknown) as { lunghezza_m: number; larghezza_m: number; formato_massimo: number } | null);
-}
-
-export async function salvaPorzione(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
-  const ctx = await richiediSocieta();
-  const m = await misureAllenamento(ctx, attivitaId);
-  let porzione: Rettangolo | null = null;
-  try {
-    porzione = leggiRettangolo(JSON.parse(String(dati.get("porzione") ?? "null")), m);
-  } catch {
-    porzione = null;
-  }
-  if (porzione) porzione = arrotonda(porzione, m);
-  const { error } = await ctx.supabase.from("attivita").update({ porzione }).eq("id", attivitaId);
-  if (error) return { errore: messaggioErrore(error) };
-  aggiorna();
-  return { messaggio: porzione ? "Porzione di campo salvata." : "Si usa tutto il campo." };
 }
 
 function datiFase(dati: FormData) {
