@@ -177,7 +177,16 @@ export function EditorSettimana({ campi, iniziale }: { campi: CampoConLuogo[]; i
 
 function PillPreparatore({ nome, colore, p, tipo }: { nome: string; colore: string; p: Preparatori; tipo: "atletico" | "portieri" }) {
   const x = p[tipo];
-  const testo = x.presenza === "si" ? (x.zone.some((z) => z.area) ? "sì · zona" : "sì") : x.presenza === "no" ? "no" : "?";
+  const testo =
+    x.presenza === "si"
+      ? x.dove === "fuori"
+        ? "sì · fuori"
+        : x.zone.some((z) => z.area)
+          ? "sì · zona"
+          : "sì"
+      : x.presenza === "no"
+        ? "no"
+        : "?";
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-[10px] font-semibold ${x.presenza === "si" ? "text-slate-800" : "text-slate-400"}`}

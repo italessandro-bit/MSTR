@@ -186,6 +186,7 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
                                   style={{ background: g.preparatori[t.id].presenza === "si" ? t.colore : "#cbd5e1" }}
                                 />
                                 {t.breve}: {testoPresenza(g.preparatori[t.id].presenza)}
+                                {g.preparatori[t.id].dove === "fuori" ? " (fuori dalla nostra parte)" : ""}
                               </span>
                             ))}
                           </p>

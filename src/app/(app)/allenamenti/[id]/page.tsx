@@ -8,7 +8,7 @@ import { caricaCampi, nomeCampo } from "@/lib/luoghi";
 import { lunediDi } from "@/lib/assenze";
 import { AnteprimaEsercizio, MappaOccupazioni } from "@/components/campo-metri";
 import { EditorPreparatoriAllenamento } from "@/components/editor-preparatore";
-import { leggiPreparatori, nelPeriodo, siSovrappongono, testoPresenza, testoTempo, TIPI_PREPARATORE, zoneOccupate } from "@/lib/preparatore";
+import { haZone, leggiPreparatori, nelPeriodo, testoDove, siSovrappongono, testoPresenza, testoTempo, TIPI_PREPARATORE, zoneOccupate } from "@/lib/preparatore";
 import { ModuloCompatto } from "@/components/modulo-azione";
 import { caricaCategorie } from "@/lib/categorie-lavoro";
 import {
@@ -86,7 +86,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
   const ora = String(att.ora ?? "").slice(0, 5) || null;
   const fine = String(att.ora_fine ?? "").slice(0, 5) || null;
   const preparatori = leggiPreparatori(att.preparatore, misure);
-  const presenti = TIPI_PREPARATORE.filter((t) => preparatori[t.id].presenza === "si");
+  const presenti = TIPI_PREPARATORE.filter((t) => haZone(t.id, preparatori[t.id]));
   // Per ogni fase: un preparatore occupa parte della zona in cui lavoriamo?
   const conflitti = (inizio: number, durata: number, esercizi: { area: { x: number; y: number; w: number; h: number } | null }[]) => {
     const nelTempo = presenti.flatMap((t) => preparatori[t.id].zone.filter((z) => nelPeriodo(z, inizio, inizio + durata)));
@@ -160,7 +160,8 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
                   <li key={t.id}>
                     <span className="mr-1 inline-block h-2 w-2 rounded-full align-middle" style={{ background: p.presenza === "si" ? t.colore : "#cbd5e1" }} />
                     <b className="text-slate-800">{t.breve}</b>: {testoPresenza(p.presenza)}
-                    {p.presenza === "si"
+                    {testoDove(t.id, p) ? ` · ${testoDove(t.id, p)}` : null}
+                    {haZone(t.id, p)
                       ? p.zone.length
                         ? p.zone.map((z, i) => (
                             <span key={i} className="block pl-3">

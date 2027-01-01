@@ -6,13 +6,19 @@ import { leggiRettangolo, type Misure, type Rettangolo } from "@/lib/seduta";
 export type Presenza = "si" | "no" | "da_definire";
 export type TipoPreparatore = "atletico" | "portieri";
 export type ZonaPreparatore = { area: Rettangolo | null; da: number | null; a: number | null };
-export type Preparatore = { presenza: Presenza; zone: ZonaPreparatore[] };
+// dove (solo per chi lavora o fuori o dentro la nostra parte, es. portieri):
+// "fuori" = non ci riguarda, non si indica dove sta; "dentro" = occupa zone
+// della nostra parte; assente = da definire
+export type Dove = "fuori" | "dentro";
+export type Preparatore = { presenza: Presenza; zone: ZonaPreparatore[]; dove?: Dove };
 export type Preparatori = Record<TipoPreparatore, Preparatore> & { manuale?: boolean };
 
-export const TIPI_PREPARATORE: { id: TipoPreparatore; nome: string; breve: string; colore: string }[] = [
-  { id: "atletico", nome: "Preparatore atletico", breve: "Atletico", colore: "#f97316" },
-  { id: "portieri", nome: "Preparatore dei portieri", breve: "Portieri", colore: "#0ea5e9" },
+// soloNostraParte: di lui interessa solo se occupa la nostra parte
+export const TIPI_PREPARATORE: { id: TipoPreparatore; nome: string; breve: string; colore: string; soloNostraParte: boolean }[] = [
+  { id: "atletico", nome: "Preparatore atletico", breve: "Atletico", colore: "#f97316", soloNostraParte: false },
+  { id: "portieri", nome: "Preparatore dei portieri", breve: "Portieri", colore: "#0ea5e9", soloNostraParte: true },
 ];
+const soloNostraParte = (t: TipoPreparatore) => TIPI_PREPARATORE.find((x) => x.id === t)!.soloNostraParte;
 export const PRESENZE: { id: Presenza; nome: string }[] = [
   { id: "si", nome: "Sì" },
   { id: "no", nome: "No" },
@@ -38,11 +44,25 @@ function leggiZone(v: unknown, m: Misure): ZonaPreparatore[] {
   });
 }
 
-function leggiUno(v: unknown, m: Misure): Preparatore {
+function leggiUno(v: unknown, m: Misure, tipo: TipoPreparatore): Preparatore {
   const o = (v ?? {}) as Record<string, unknown>;
   const p = presenza(o.presenza);
-  // Le zone contano solo se il preparatore c'è
-  return { presenza: p, zone: p === "si" ? leggiZone(o.zone ?? o.occupazioni, m) : [] };
+  if (p !== "si") return { presenza: p, zone: [] };
+  if (!soloNostraParte(tipo)) return { presenza: p, zone: leggiZone(o.zone ?? o.occupazioni, m) };
+  // Fuori dalla nostra parte non si indica dove sta
+  const dove = o.dove === "fuori" || o.dove === "dentro" ? o.dove : undefined;
+  return { presenza: p, zone: dove === "dentro" ? leggiZone(o.zone, m) : [], ...(dove ? { dove } : {}) };
+}
+
+// Il preparatore ha zone da segnare sul campo?
+export function haZone(t: TipoPreparatore, p: Preparatore): boolean {
+  return p.presenza === "si" && (!soloNostraParte(t) || p.dove === "dentro");
+}
+
+// "c'è · fuori dalla nostra parte", "c'è · dove da definire"...
+export function testoDove(t: TipoPreparatore, p: Preparatore): string | null {
+  if (p.presenza !== "si" || !soloNostraParte(t)) return null;
+  return p.dove === "fuori" ? "fuori dalla nostra parte" : p.dove === "dentro" ? null : "dove da definire";
 }
 
 export const preparatoriVuoti = (): Preparatori => ({
@@ -54,15 +74,15 @@ export function leggiPreparatori(v: unknown, m: Misure): Preparatori {
   const o = (v ?? {}) as Record<string, unknown>;
   // Formato precedente: { presenza, occupazioni } = preparatore atletico
   if ("presenza" in o && !("atletico" in o)) {
-    return { atletico: leggiUno(o, m), portieri: { presenza: "da_definire", zone: [] }, manuale: o.manuale === true };
+    return { atletico: leggiUno(o, m, "atletico"), portieri: { presenza: "da_definire", zone: [] }, manuale: o.manuale === true };
   }
-  return { atletico: leggiUno(o.atletico, m), portieri: leggiUno(o.portieri, m), manuale: o.manuale === true };
+  return { atletico: leggiUno(o.atletico, m, "atletico"), portieri: leggiUno(o.portieri, m, "portieri"), manuale: o.manuale === true };
 }
 
 // Zone occupate (con il colore del preparatore) nel periodo [da, a) della seduta
 export function zoneOccupate(p: Preparatori, da = 0, a = Infinity) {
   return TIPI_PREPARATORE.flatMap((t) =>
-    p[t.id].presenza === "si"
+    haZone(t.id, p[t.id])
       ? p[t.id].zone.filter((z) => z.area && nelPeriodo(z, da, a)).map((z) => ({ area: z.area!, colore: t.colore, tipo: t.id }))
       : [],
   );

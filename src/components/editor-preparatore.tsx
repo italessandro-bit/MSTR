@@ -6,6 +6,8 @@ import {
   MAX_ZONE,
   PRESENZE,
   TIPI_PREPARATORE,
+  haZone,
+  type Dove,
   type Preparatore,
   type Preparatori,
   type Presenza,
@@ -36,7 +38,8 @@ export function PannelloCampo({
   ora: string;
   fine: string;
 }) {
-  const presenti = TIPI_PREPARATORE.filter((t) => preparatori[t.id].presenza === "si");
+  // Preparatori con zone da segnare (presenti e, se serve, nella nostra parte)
+  const presenti = TIPI_PREPARATORE.filter((t) => haZone(t.id, preparatori[t.id]));
   const [modoScelto, setModo] = useState<Modo>(onPorzione ? "parte" : (presenti[0]?.id ?? "atletico"));
   // Un preparatore assente non ha zone: si torna alla nostra parte
   const ripiego: Modo = onPorzione ? "parte" : (presenti[0]?.id ?? "parte");
@@ -60,8 +63,21 @@ export function PannelloCampo({
     } else if (presenza === "si" && !zone.length) {
       zone = messeDaParte.current[t] ?? [];
     }
-    onPreparatori({ ...preparatori, [t]: { presenza, zone } });
+    const dove = presenza === "si" ? attuale.dove : undefined;
+    onPreparatori({ ...preparatori, [t]: { presenza, zone: haZone(t, { presenza, zone, dove }) ? zone : [], ...(dove ? { dove } : {}) } });
     if (presenza === "si") setModo(t);
+  }
+  function cambiaDove(t: TipoPreparatore, dove: Dove | undefined) {
+    const attuale = preparatori[t];
+    let zone = attuale.zone;
+    if (dove !== "dentro" && zone.length) {
+      messeDaParte.current[t] = zone;
+      zone = [];
+    } else if (dove === "dentro" && !zone.length) {
+      zone = messeDaParte.current[t] ?? [];
+    }
+    onPreparatori({ ...preparatori, [t]: { presenza: attuale.presenza, zone, ...(dove ? { dove } : {}) } });
+    if (dove === "dentro") setModo(t);
   }
   function cambiaZone(t: TipoPreparatore, zone: ZonaPreparatore[]) {
     onPreparatori({ ...preparatori, [t]: { ...preparatori[t], zone } });
@@ -82,8 +98,11 @@ export function PannelloCampo({
   }
   function fineDisegno() {
     inizio.current = null;
-    if (bozza && bozza.w >= 2 && bozza.h >= 2) {
-      const r = arrotonda(bozza, m);
+    // Chi interessa solo nella nostra parte si disegna dentro la nostra parte
+    const limite = modo !== "parte" && TIPI_PREPARATORE.find((t) => t.id === modo)?.soloNostraParte ? nostra : intero;
+    const b = bozza ? intersezione(bozza, limite) : null;
+    if (b && b.w >= 2 && b.h >= 2) {
+      const r = arrotonda(b, m);
       if (modo === "parte") onPorzione?.(r);
       else {
         const zone = preparatori[modo].zone;
@@ -108,7 +127,8 @@ export function PannelloCampo({
       {/* Preparatori: ci sono? */}
       <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
         {TIPI_PREPARATORE.map((t) => (
-          <div key={t.id} className="flex items-center gap-2 px-3 py-2">
+          <div key={t.id} className="px-3 py-2">
+          <div className="flex items-center gap-2">
             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: t.colore }} />
             <span className="min-w-0 flex-1 text-sm font-medium text-slate-800">{t.nome}</span>
             <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-slate-100 p-0.5 text-xs font-bold">
@@ -130,6 +150,22 @@ export function PannelloCampo({
                 </button>
               ))}
             </div>
+          </div>
+          {t.soloNostraParte && preparatori[t.id].presenza === "si" ? (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1 pl-4.5">
+              {(
+                [
+                  { id: "fuori", nome: "Fuori dalla nostra parte" },
+                  { id: "dentro", nome: "Nella nostra parte" },
+                  { id: undefined, nome: "?" },
+                ] as { id: Dove | undefined; nome: string }[]
+              ).map((d) => (
+                <Chip key={d.nome} attivo={preparatori[t.id].dove === d.id} onClick={() => cambiaDove(t.id, d.id)}>
+                  {d.nome}
+                </Chip>
+              ))}
+            </div>
+          ) : null}
           </div>
         ))}
       </div>
@@ -242,7 +278,7 @@ export function PannelloCampo({
               sel={sel[modo]}
               onSel={(i) => setSel({ ...sel, [modo]: i })}
               onZone={(z) => cambiaZone(modo, z)}
-              resto={restoDelCampo(nostra, intero)}
+              resto={tipoModo!.soloNostraParte ? null : restoDelCampo(nostra, intero)}
               misure={m}
               ora={ora}
               durata={durata}
@@ -440,4 +476,12 @@ function restoDelCampo(r: Rettangolo, c: Rettangolo): Rettangolo | null {
     if (r.x + r.w >= c.w - e) return { x: 0, y: 0, w: r.x, h: c.h };
   }
   return null;
+}
+
+function intersezione(a: Rettangolo, b: Rettangolo): Rettangolo | null {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const w = Math.min(a.x + a.w, b.x + b.w) - x;
+  const h = Math.min(a.y + a.h, b.y + b.h) - y;
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
 }
