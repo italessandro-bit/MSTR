@@ -53,7 +53,7 @@ export function EditorFase({
   misure: Misure;
   porzione: Rettangolo | null;
   ragazzi: Ragazzo[]; // disponibili nel giorno dell'allenamento
-  occupate?: { area: Rettangolo; n?: number }[]; // zone occupate dal preparatore in questa fase
+  occupate?: { area: Rettangolo; colore?: string; n?: number }[]; // zone occupate dal preparatore in questa fase
 }) {
   const [org, setOrg] = useState<Organizzazione>(organizzazioneIniziale);
   const [esercizi, setEsercizi] = useState<Esercizio[]>(

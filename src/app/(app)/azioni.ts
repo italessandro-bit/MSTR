@@ -10,7 +10,8 @@ import { posizioniValide, ruoloValido } from "@/lib/ruoli";
 import { profiloDaModulo, profiloVuoto } from "@/lib/piano-gara";
 import { caricaCatalogo } from "@/lib/catalogo-gioco";
 import { uno } from "@/lib/dati";
-import { leggiImpostazione, leggiPreparatore, preparatoreDelGiorno } from "@/lib/preparatore";
+import { leggiPreparatori } from "@/lib/preparatore";
+import { giornoDellaData, leggiSettimana, NOMI_GIORNI, settimanaDelProgramma } from "@/lib/settimana";
 import {
   arrotonda,
   leggiEsercizi,
@@ -619,17 +620,6 @@ function orari(dati: FormData): { inizio: string | null; fine: string | null; er
   return { inizio, fine };
 }
 
-function giorniScelti(dati: FormData): number[] {
-  return [
-    ...new Set(
-      dati
-        .getAll("giorni")
-        .map((g) => Number(g))
-        .filter((g) => Number.isInteger(g) && g >= 1 && g <= 7),
-    ),
-  ].sort();
-}
-
 // Porzione di campo inviata dal modulo, nelle misure del campo scelto
 async function porzioneDelCampo(ctx: Awaited<ReturnType<typeof richiediSocieta>>, campoId: string, dati: FormData): Promise<Rettangolo | null> {
   let grezza: unknown = null;
@@ -651,47 +641,87 @@ async function misureDelCampo(ctx: Awaited<ReturnType<typeof richiediSocieta>>, 
   return misureCampo(c as { lunghezza_m: number; larghezza_m: number; formato_massimo: number } | null);
 }
 
-// Impostazione del preparatore di un programma (campo "preparatore")
-async function impostazioneDalModulo(ctx: Awaited<ReturnType<typeof richiediSocieta>>, campoId: string, dati: FormData) {
-  if (!dati.has("preparatore")) return null;
+async function campiConMisure(ctx: Awaited<ReturnType<typeof richiediSocieta>>) {
+  const { data } = await ctx.supabase.from("campo").select("id, lunghezza_m, larghezza_m, formato_massimo");
+  return (data ?? []) as { id: string; lunghezza_m: number | null; larghezza_m: number | null; formato_massimo: number | null }[];
+}
+
+// Giorno della settimana tipo del programma per una data
+async function giornoDelProgramma(ctx: Awaited<ReturnType<typeof richiediSocieta>>, programmaId: string, data: string) {
+  const { data: p } = await ctx.supabase
+    .from("programma_allenamento")
+    .select("settimana, giorni, ora_inizio, ora_fine, campo_id, porzione, preparatore")
+    .eq("id", programmaId)
+    .maybeSingle();
+  if (!p) return null;
+  const settimana = settimanaDelProgramma(p as Parameters<typeof settimanaDelProgramma>[0], await campiConMisure(ctx));
+  return settimana.find((g) => g.giorno === giornoDellaData(data)) ?? null;
+}
+
+// Settimana tipo inviata dal modulo, controllata
+async function settimanaDalModulo(ctx: Awaited<ReturnType<typeof richiediSocieta>>, dati: FormData) {
+  let grezza: unknown;
   try {
-    return leggiImpostazione(JSON.parse(String(dati.get("preparatore"))), await misureDelCampo(ctx, campoId));
+    grezza = JSON.parse(String(dati.get("settimana") ?? "[]"));
   } catch {
-    return null;
+    return { errore: "Dati non validi: ricarica la pagina e riprova." };
   }
+  const campi = await campiConMisure(ctx);
+  const settimana = leggiSettimana(grezza, campi);
+  if (!settimana.length) return { errore: "Scegli almeno un giorno della settimana." };
+  for (const g of settimana) {
+    const nome = NOMI_GIORNI[g.giorno];
+    if (!g.campo || !campi.some((c) => c.id === g.campo)) return { errore: `${nome}: scegli il luogo e il campo.` };
+    if (g.fine <= g.ora) return { errore: `${nome}: l'orario di fine deve essere dopo quello di inizio.` };
+  }
+  return {
+    settimana: settimana.map((g) => {
+      const m = misureCampo(campi.find((c) => c.id === g.campo) ?? null);
+      return {
+        giorno: g.giorno,
+        ora: g.ora,
+        fine: g.fine,
+        campo: g.campo,
+        porzione: g.porzione ? arrotonda(g.porzione, m) : null,
+        preparatori: { atletico: g.preparatori.atletico, portieri: g.preparatori.portieri },
+      };
+    }),
+  };
+}
+
+function testoEsitoProgramma(e: { aggiornati: number; creati: number; tolti: number; annullati: number; personalizzati?: number }) {
+  return [
+    e.aggiornati ? `${e.aggiornati} aggiornati` : null,
+    e.creati ? `${e.creati} aggiunti` : null,
+    e.tolti ? `${e.tolti} tolti` : null,
+    e.annullati ? `${e.annullati} annullati perché avevano già la seduta` : null,
+    e.personalizzati ? `${e.personalizzati} modificati a mano lasciati come sono` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 export async function creaProgramma(squadraId: string, _: Esito, dati: FormData): Promise<Esito> {
   const ctx = await richiediSocieta();
-  const giorni = giorniScelti(dati);
-  if (giorni.length === 0) return { errore: "Scegli almeno un giorno della settimana." };
-  const o = orari(dati);
-  if (o.errore) return { errore: o.errore };
-  const campo = testo(dati.get("campo"));
-  if (!campo) return { errore: "Scegli il campo." };
+  const s = await settimanaDalModulo(ctx, dati);
+  if (s.errore) return { errore: s.errore };
   const dal = testo(dati.get("dal"));
   const al = testo(dati.get("al"));
   if (!dal || !al) return { errore: "Indica il periodo." };
   if (al < dal) return { errore: "La data di fine deve essere dopo quella di inizio." };
-
-  const { data: create, error } = await ctx.supabase.rpc("crea_programma_allenamenti", {
+  const { data: esito, error } = await ctx.supabase.rpc("salva_settimana_programma", {
+    p_programma: null,
     p_squadra: squadraId,
-    p_giorni: giorni,
-    p_ora_inizio: o.inizio,
-    p_ora_fine: o.fine,
-    p_campo: campo,
+    p_settimana: s.settimana,
     p_dal: dal,
     p_al: al,
-    p_note: testo(dati.get("note")),
-    p_porzione: await porzioneDelCampo(ctx, campo, dati),
-    p_preparatore: await impostazioneDalModulo(ctx, campo, dati),
   });
   if (error) {
     if (testo(error.message)?.includes("data_fine")) return { errore: "Il periodo può durare al massimo circa un anno." };
     return { errore: messaggioErrore(error) };
   }
   aggiorna();
-  return { messaggio: `Programma creato: ${create} allenamenti in calendario.` };
+  return { messaggio: `Programma creato: ${(esito as { creati: number }).creati} allenamenti in calendario.` };
 }
 
 export async function creaAllenamento(squadraId: string, _: Esito, dati: FormData): Promise<Esito> {
@@ -722,29 +752,21 @@ export async function creaAllenamento(squadraId: string, _: Esito, dati: FormDat
   redirect(`/allenamenti/${creato.id}`);
 }
 
-// Modifica un programma da una data in poi: giorni, orari, campo, porzione
-// e fine. Il passato non cambia.
+// Modifica la settimana tipo di un programma da una data in poi. Il passato
+// non cambia; gli allenamenti modificati a mano restano come sono.
 export async function modificaProgramma(programmaId: string, _: Esito, dati: FormData): Promise<Esito> {
   const ctx = await richiediSocieta();
-  const giorni = giorniScelti(dati);
-  if (giorni.length === 0) return { errore: "Scegli almeno un giorno della settimana." };
-  const o = orari(dati);
-  if (o.errore) return { errore: o.errore };
-  const campo = testo(dati.get("campo"));
-  if (!campo) return { errore: "Scegli il campo." };
+  const s = await settimanaDalModulo(ctx, dati);
+  if (s.errore) return { errore: s.errore };
   const al = testo(dati.get("al"));
   const dal = testo(dati.get("dal"));
   if (!al || !dal) return { errore: "Indica la fine del programma e da quando valgono le modifiche." };
-  const { data: esito, error } = await ctx.supabase.rpc("modifica_programma_allenamenti", {
+  const { data: esito, error } = await ctx.supabase.rpc("salva_settimana_programma", {
     p_programma: programmaId,
-    p_giorni: giorni,
-    p_ora_inizio: o.inizio,
-    p_ora_fine: o.fine,
-    p_campo: campo,
-    p_porzione: await porzioneDelCampo(ctx, campo, dati),
-    p_al: al,
+    p_squadra: null,
+    p_settimana: s.settimana,
     p_dal: dal,
-    p_preparatore: await impostazioneDalModulo(ctx, campo, dati),
+    p_al: al,
   });
   if (error) {
     if (error.message.includes("prima del suo inizio")) return { errore: "La fine del programma non può essere prima del suo inizio." };
@@ -752,15 +774,8 @@ export async function modificaProgramma(programmaId: string, _: Esito, dati: For
     return { errore: messaggioErrore(error) };
   }
   aggiorna();
-  const e = esito as { aggiornati: number; creati: number; tolti: number; annullati: number; personalizzati?: number };
-  const parti = [
-    `${e.aggiornati} aggiornati`,
-    e.creati ? `${e.creati} aggiunti` : null,
-    e.tolti ? `${e.tolti} tolti` : null,
-    e.annullati ? `${e.annullati} annullati perché avevano già la seduta` : null,
-    e.personalizzati ? `${e.personalizzati} modificati a mano lasciati come sono` : null,
-  ].filter(Boolean);
-  return { messaggio: `Programma modificato: ${parti.join(", ")}.` };
+  const t = testoEsitoProgramma(esito as Parameters<typeof testoEsitoProgramma>[0]);
+  return { messaggio: t ? `Settimana tipo salvata: ${t}.` : "Settimana tipo salvata." };
 }
 
 export async function interrompiProgramma(programmaId: string, _: Esito, dati: FormData): Promise<Esito> {
@@ -789,23 +804,16 @@ export async function aggiornaAllenamento(attivitaId: string, _: Esito, dati: Fo
   const campo = testo(dati.get("campo"));
   if (!campo) return { errore: "Scegli il campo." };
   const porzione = await porzioneDelCampo(ctx, campo, dati);
-  const { data: att } = await ctx.supabase
-    .from("attivita")
-    .select("data_programma, programma_allenamento (ora_inizio, ora_fine, campo_id, porzione)")
-    .eq("id", attivitaId)
-    .single();
-  const prog = uno(att?.programma_allenamento as unknown) as {
-    ora_inizio: string;
-    ora_fine: string;
-    campo_id: string;
-    porzione: unknown;
-  } | null;
-  const personalizzato = prog
-    ? data !== att?.data_programma ||
-      o.inizio !== prog.ora_inizio.slice(0, 5) ||
-      o.fine !== prog.ora_fine.slice(0, 5) ||
-      campo !== prog.campo_id ||
-      JSON.stringify(porzione) !== JSON.stringify(prog.porzione ?? null)
+  const { data: att } = await ctx.supabase.from("attivita").select("data_programma, programma_id").eq("id", attivitaId).single();
+  const previsto =
+    att?.programma_id && att.data_programma ? await giornoDelProgramma(ctx, att.programma_id as string, att.data_programma as string) : null;
+  const personalizzato = att?.programma_id
+    ? !previsto ||
+      data !== att.data_programma ||
+      o.inizio !== previsto.ora ||
+      o.fine !== previsto.fine ||
+      campo !== previsto.campo ||
+      JSON.stringify(porzione) !== JSON.stringify(previsto.porzione)
     : false;
   const { error } = await ctx.supabase
     .from("attivita")
@@ -833,29 +841,14 @@ export async function aggiornaAllenamento(attivitaId: string, _: Esito, dati: Fo
 export async function ripristinaDaProgramma(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
   void dati;
   const ctx = await richiediSocieta();
-  const { data: att, error } = await ctx.supabase
-    .from("attivita")
-    .select("data_programma, programma_allenamento (ora_inizio, ora_fine, campo_id, porzione)")
-    .eq("id", attivitaId)
-    .single();
+  const { data: att, error } = await ctx.supabase.from("attivita").select("data_programma, programma_id").eq("id", attivitaId).single();
   if (error) return { errore: messaggioErrore(error) };
-  const prog = uno(att.programma_allenamento as unknown) as {
-    ora_inizio: string;
-    ora_fine: string;
-    campo_id: string;
-    porzione: unknown;
-  } | null;
-  if (!prog || !att.data_programma) return { errore: "Questo allenamento non fa parte di un programma." };
+  if (!att.programma_id || !att.data_programma) return { errore: "Questo allenamento non fa parte di un programma." };
+  const g = await giornoDelProgramma(ctx, att.programma_id as string, att.data_programma as string);
+  if (!g) return { errore: "Questo giorno non è più nella settimana tipo del programma." };
   const { error: e2 } = await ctx.supabase
     .from("attivita")
-    .update({
-      data: att.data_programma,
-      ora: prog.ora_inizio,
-      ora_fine: prog.ora_fine,
-      campo_id: prog.campo_id,
-      porzione: prog.porzione ?? null,
-      personalizzato: false,
-    })
+    .update({ data: att.data_programma, ora: g.ora, ora_fine: g.fine, campo_id: g.campo, porzione: g.porzione, personalizzato: false })
     .eq("id", attivitaId);
   if (e2) return { errore: messaggioErrore(e2) };
   aggiorna();
@@ -1479,43 +1472,39 @@ export async function spostaSuCategoria(id: string, _: Esito, dati: FormData): P
 }
 
 // ---------------------------------------------------------------------
-// Preparatore dell'allenamento
+// Preparatori dell'allenamento
 // ---------------------------------------------------------------------
-export async function salvaPreparatore(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+export async function salvaPreparatori(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
   const ctx = await richiediSocieta();
   const { data: att } = await ctx.supabase.from("attivita").select("campo_id").eq("id", attivitaId).single();
-  let preparatore;
+  let p;
   try {
-    preparatore = leggiPreparatore(JSON.parse(String(dati.get("preparatore") ?? "{}")), await misureDelCampo(ctx, att?.campo_id ?? null));
+    p = leggiPreparatori(JSON.parse(String(dati.get("preparatori") ?? "{}")), await misureDelCampo(ctx, att?.campo_id ?? null));
   } catch {
     return { errore: "Dati non validi: ricarica la pagina e riprova." };
   }
-  if (preparatore.presenza === "no") preparatore.occupazioni = [];
   const { error } = await ctx.supabase
     .from("attivita")
-    .update({ preparatore: { ...preparatore, manuale: true } })
+    .update({ preparatore: { atletico: p.atletico, portieri: p.portieri, manuale: true } })
     .eq("id", attivitaId);
   if (error) return { errore: messaggioErrore(error) };
   aggiorna();
-  return { messaggio: "Preparatore salvato." };
+  return { messaggio: "Preparatori salvati." };
 }
 
-// Torna all'impostazione del programma per questo allenamento
-export async function preparatoreComeDaProgramma(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+// Torna ai preparatori della settimana tipo per questo allenamento
+export async function preparatoriComeDaProgramma(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
   void dati;
   const ctx = await richiediSocieta();
-  const { data: att, error } = await ctx.supabase
-    .from("attivita")
-    .select("data, campo_id, programma_allenamento (preparatore)")
-    .eq("id", attivitaId)
-    .single();
+  const { data: att, error } = await ctx.supabase.from("attivita").select("data, data_programma, programma_id").eq("id", attivitaId).single();
   if (error) return { errore: messaggioErrore(error) };
-  const prog = uno(att.programma_allenamento as unknown) as { preparatore: unknown } | null;
-  if (!prog) return { errore: "Questo allenamento non fa parte di un programma." };
-  const m = await misureDelCampo(ctx, att.campo_id as string | null);
-  const preparatore = prog.preparatore ? preparatoreDelGiorno(leggiImpostazione(prog.preparatore, m), att.data as string) : null;
-  const { error: e2 } = await ctx.supabase.from("attivita").update({ preparatore }).eq("id", attivitaId);
+  if (!att.programma_id) return { errore: "Questo allenamento non fa parte di un programma." };
+  const g = await giornoDelProgramma(ctx, att.programma_id as string, (att.data_programma ?? att.data) as string);
+  const { error: e2 } = await ctx.supabase
+    .from("attivita")
+    .update({ preparatore: g ? { atletico: g.preparatori.atletico, portieri: g.preparatori.portieri } : null })
+    .eq("id", attivitaId);
   if (e2) return { errore: messaggioErrore(e2) };
   aggiorna();
-  return { messaggio: "Preparatore come da programma." };
+  return { messaggio: "Preparatori come da settimana tipo." };
 }

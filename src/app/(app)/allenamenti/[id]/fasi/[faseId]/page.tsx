@@ -8,7 +8,7 @@ import { caricaCategorie } from "@/lib/categorie-lavoro";
 import { richiediSocieta } from "@/lib/contesto";
 import { uno } from "@/lib/dati";
 import { leggiEsercizi, leggiOrganizzazione, leggiRettangolo, misureCampo, orarioDopo, riassuntoOrganizzazione } from "@/lib/seduta";
-import { leggiPreparatore, nelPeriodo } from "@/lib/preparatore";
+import { leggiPreparatori, zoneOccupate } from "@/lib/preparatore";
 import { salvaFase, togliFase } from "../../../../azioni";
 
 type Membro = {
@@ -49,14 +49,7 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
   const elenco = tutte ?? [];
   const pos = elenco.findIndex((f) => f.id === faseId);
   const inizio = elenco.slice(0, Math.max(0, pos)).reduce((a, f) => a + (f.durata_min as number), 0);
-  const prep = leggiPreparatore(att.preparatore, misure);
-  const occupate =
-    prep.presenza === "no"
-      ? []
-      : prep.occupazioni
-          .map((o, i) => ({ o, n: i + 1 }))
-          .filter(({ o }) => o.area && nelPeriodo(o, inizio, inizio + (fase.durata_min as number)))
-          .map(({ o, n }) => ({ area: o.area!, n }));
+  const occupate = zoneOccupate(leggiPreparatori(att.preparatore, misure), inizio, inizio + (fase.durata_min as number));
   const ora = String(att.ora ?? "").slice(0, 5) || null;
 
   // Ragazzi della rosa in quel giorno, meno gli assenti preavvisati
@@ -117,8 +110,8 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
             </div>
             {occupate.length ? (
               <p className="rounded-xl bg-orange-50 px-3 py-2 text-xs text-orange-900">
-                {ora ? `Dalle ${orarioDopo(ora, inizio)} alle ${orarioDopo(ora, inizio + (fase.durata_min as number))}` : "In questa fase"} il
-                preparatore occupa le zone tratteggiate in arancione.
+                {ora ? `Dalle ${orarioDopo(ora, inizio)} alle ${orarioDopo(ora, inizio + (fase.durata_min as number))}` : "In questa fase"} i
+                preparatori occupano le zone tratteggiate.
               </p>
             ) : null}
             <EditorFase

@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CampoEPorzione, Orario, SceltaGiorni } from "@/components/campi-allenamento";
-import { leggiRettangolo, minutiTra, misuraTesto, misureCampo } from "@/lib/seduta";
-import { EditorImpostazionePreparatore } from "@/components/editor-preparatore";
+import { CampoEPorzione, Orario } from "@/components/campi-allenamento";
+import { misuraTesto, misureCampo } from "@/lib/seduta";
+import { EditorSettimana } from "@/components/editor-settimana";
 import { MappaOccupazioni } from "@/components/campo-metri";
-import { leggiImpostazione, riassuntoImpostazione } from "@/lib/preparatore";
+import { TIPI_PREPARATORE, testoPresenza, zoneOccupate } from "@/lib/preparatore";
+import { settimanaDelProgramma, NOMI_GIORNI } from "@/lib/settimana";
 import { ModuloAzione } from "@/components/modulo-azione";
 import { Campo, Etichetta, Intestazione, Vuoto } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
@@ -12,7 +13,6 @@ import { oggiIso } from "@/lib/formato";
 import { caricaCampi, nomeCampo } from "@/lib/luoghi";
 import { creaAllenamento, creaProgramma, interrompiProgramma, modificaProgramma } from "../../../azioni";
 
-const GIORNI = ["", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
 const giornoSettimana = new Intl.DateTimeFormat("it-IT", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
 type Seduta = {
@@ -31,6 +31,7 @@ type Programma = {
   campo_id: string | null;
   porzione: unknown;
   preparatore: unknown;
+  settimana: unknown;
   giorni: number[];
   ora_inizio: string;
   ora_fine: string;
@@ -60,7 +61,7 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
       .order("ora"),
     ctx.supabase
       .from("programma_allenamento")
-      .select("id, campo_id, porzione, preparatore, giorni, ora_inizio, ora_fine, data_inizio, data_fine, campo (nome, lunghezza_m, larghezza_m, formato_massimo, luogo (nome))")
+      .select("id, campo_id, porzione, preparatore, settimana, giorni, ora_inizio, ora_fine, data_inizio, data_fine, campo (nome, lunghezza_m, larghezza_m, formato_massimo, luogo (nome))")
       .eq("squadra_id", id)
       .is("archiviato_il", null)
       .gte("data_fine", oggi)
@@ -87,25 +88,13 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
           <details className="rounded-2xl border border-slate-200 bg-white">
             <summary className="cursor-pointer list-none px-4 py-3 font-semibold text-sky-800">
               + Programma ricorrente
-              <span className="block text-xs font-normal text-slate-500">Es. martedì e giovedì per tutta la stagione</span>
+              <span className="block text-xs font-normal text-slate-500">
+                La settimana tipo: giorni, orari, campi, parte di campo e preparatori
+              </span>
             </summary>
             <div className="border-t border-slate-200 p-4">
               <ModuloAzione azione={creaProgramma.bind(null, id)} testoInvio="Crea programma">
-                <SceltaGiorni />
-                <Orario />
-                <CampoEPorzione campi={campi} />
-                <details className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-                  <summary className="cursor-pointer list-none text-sm font-medium text-slate-700">Preparatore ▾</summary>
-                  <div className="mt-2">
-                    <EditorImpostazionePreparatore
-                      misure={misureCampo(campi[0] ?? null)}
-                      porzione={null}
-                      durata={90}
-                      ora={null}
-                      iniziale={{ giorni: {}, occupazioni: [] }}
-                    />
-                  </div>
-                </details>
+                <EditorSettimana campi={campi} iniziale={[]} />
                 <div className="grid grid-cols-2 gap-3">
                   <Campo etichetta="Dal" name="dal" type="date" required defaultValue={oggi} />
                   <Campo etichetta="Al" name="al" type="date" required defaultValue={ctx.stagione.data_fine} />
@@ -163,57 +152,63 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
           <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-500">Programmi attivi</h2>
           <ul className="space-y-2">
             {attivi.map((p) => {
-              const porzione = leggiRettangolo(p.porzione, misureCampo(p.campo));
+              const settimana = settimanaDelProgramma(p, campi);
               return (
-              <li key={p.id} className="rounded-2xl border border-slate-200 bg-white">
-                <div className="flex items-start gap-3 px-4 py-3">
-                  <MappaOccupazioni misure={misureCampo(p.campo)} porzione={porzione} zone={[]} className="w-12 shrink-0 rounded-md" />
-                  <div className="min-w-0 flex-1">
-                  <p className="font-semibold">
-                    {p.giorni.map((g) => GIORNI[g]).join(", ")} · {p.ora_inizio.slice(0, 5)}–{p.ora_fine.slice(0, 5)}
-                  </p>
-                  <p className="text-sm text-slate-600">
-                    {nomeCampo(p.campo)}
-                    {porzione ? ` · ${misuraTesto(porzione)}` : ""} · fino al{" "}
-                    {new Date(`${p.data_fine}T00:00:00Z`).toLocaleDateString("it-IT", { timeZone: "UTC" })}
-                  </p>
-                  </div>
-                </div>
+              <li key={p.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <p className="px-4 pt-3 text-xs font-bold uppercase tracking-wide text-slate-500">
+                  Settimana tipo · fino al {new Date(`${p.data_fine}T00:00:00Z`).toLocaleDateString("it-IT", { timeZone: "UTC" })}
+                </p>
+                <ul className="divide-y divide-slate-100">
+                  {settimana.map((g) => {
+                    const campo = campi.find((c) => c.id === g.campo) ?? null;
+                    const m = misureCampo(campo);
+                    return (
+                      <li key={g.giorno} className="flex items-start gap-3 px-4 py-2.5">
+                        <MappaOccupazioni
+                          misure={m}
+                          porzione={g.porzione}
+                          zone={zoneOccupate(g.preparatori)}
+                          className="w-11 shrink-0 rounded-md"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold">
+                            {NOMI_GIORNI[g.giorno]} · {g.ora}–{g.fine}
+                          </p>
+                          <p className="truncate text-xs text-slate-600">
+                            {nomeCampo(campo)}
+                            {g.porzione ? ` · ${misuraTesto(g.porzione)}` : " · campo intero"}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {TIPI_PREPARATORE.map((t) => (
+                              <span key={t.id} className="mr-2 whitespace-nowrap">
+                                <span
+                                  className="mr-1 inline-block h-1.5 w-1.5 rounded-full align-middle"
+                                  style={{ background: g.preparatori[t.id].presenza === "si" ? t.colore : "#cbd5e1" }}
+                                />
+                                {t.breve}: {testoPresenza(g.preparatori[t.id].presenza)}
+                              </span>
+                            ))}
+                          </p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
                 {ctx.puoGestire ? (
                   <details className="border-t border-slate-100">
-                    <summary className="cursor-pointer list-none px-4 py-2.5 text-sm font-semibold text-sky-800">Modifica il programma</summary>
+                    <summary className="cursor-pointer list-none px-4 py-2.5 text-sm font-semibold text-sky-800">Modifica la settimana tipo</summary>
                     <div className="px-4 pb-4">
-                      <ModuloAzione azione={modificaProgramma.bind(null, p.id)} testoInvio="Salva modifiche">
-                        <SceltaGiorni valori={p.giorni} />
-                        <Orario ora={p.ora_inizio} oraFine={p.ora_fine} />
-                        <CampoEPorzione campi={campi} valore={p.campo_id} porzione={porzione} />
-                        <details className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
-                          <summary className="cursor-pointer list-none text-sm font-medium text-slate-700">
-                            Preparatore ▾ <span className="font-normal text-slate-500">{riassuntoImpostazione(leggiImpostazione(p.preparatore, misureCampo(p.campo)), p.giorni)}</span>
-                          </summary>
-                          <div className="mt-2">
-                            <EditorImpostazionePreparatore
-                              misure={misureCampo(p.campo)}
-                              porzione={porzione}
-                              durata={minutiTra(p.ora_inizio.slice(0, 5), p.ora_fine.slice(0, 5))}
-                              ora={p.ora_inizio.slice(0, 5)}
-                              iniziale={leggiImpostazione(p.preparatore, misureCampo(p.campo))}
-                              giorni={p.giorni}
-                            />
-                            <p className="mt-2 text-xs text-slate-500">
-                              Vale per gli allenamenti in cui il preparatore non è stato deciso a mano.
-                            </p>
-                          </div>
-                        </details>
+                      <ModuloAzione azione={modificaProgramma.bind(null, p.id)} testoInvio="Salva settimana tipo">
+                        <EditorSettimana campi={campi} iniziale={settimana} />
                         <div className="grid grid-cols-2 gap-3">
                           <Campo etichetta="Modifiche valide dal" name="dal" type="date" required defaultValue={oggi > p.data_inizio ? oggi : p.data_inizio} />
                           <Campo etichetta="Programma fino al" name="al" type="date" required defaultValue={p.data_fine} />
                         </div>
                         <p className="text-xs text-slate-500">
-                          Dalla data scelta gli allenamenti del programma prendono giorni, orari, campo e parte di campo
-                          nuovi: quelli dei giorni tolti spariscono (o vengono annullati se hai già preparato la seduta),
-                          quelli dei giorni aggiunti vengono creati. Gli allenamenti passati non cambiano. Anche quelli
-                          spostati a mano prendono l&apos;orario nuovo.
+                          Dalla data scelta gli allenamenti prendono la settimana tipo nuova: quelli dei giorni tolti
+                          spariscono (o vengono annullati se hai già preparato la seduta), quelli dei giorni aggiunti
+                          vengono creati. Il passato non cambia, e nemmeno gli allenamenti modificati a mano (i
+                          preparatori decisi a mano sul singolo allenamento restano).
                         </p>
                       </ModuloAzione>
                     </div>

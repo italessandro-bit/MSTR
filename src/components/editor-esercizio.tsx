@@ -51,7 +51,7 @@ export function EditorEsercizio({
   valore: Esercizio;
   onChange: (e: Esercizio) => void;
   porzione: Rettangolo | null; // porzione di campo dell'allenamento
-  occupate?: { area: Rettangolo; n?: number }[]; // zone occupate da altri in quel momento
+  occupate?: { area: Rettangolo; colore?: string; n?: number }[]; // zone occupate da altri in quel momento
 }) {
   const [modo, setModo] = useState<"zona" | "disegno">(valore.area ? "disegno" : "zona");
   const [strumento, setStrumento] = useState<Strumento>("giocatore");

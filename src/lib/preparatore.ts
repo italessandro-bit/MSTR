@@ -1,26 +1,24 @@
 import { leggiRettangolo, type Misure, type Rettangolo } from "@/lib/seduta";
 
-// Preparatore all'allenamento: se c'è e quali zone della nostra porzione di
-// campo occupa, per quanto tempo. Zona e tempi possono restare non definiti.
-// I minuti contano dall'inizio dell'allenamento.
+// Preparatori all'allenamento (atletico e dei portieri): se ci sono e, solo
+// se ci sono, quali zone del campo occupano e quando. Zona e tempi possono
+// restare non definiti. I minuti contano dall'inizio dell'allenamento.
 export type Presenza = "si" | "no" | "da_definire";
-export type Occupazione = {
-  chi: string;
-  area: Rettangolo | null; // null = zona non definita
-  da: number | null; // null = dall'inizio / non definito
-  a: number | null; // null = fino alla fine / non definito
-  nota: string;
-};
-export type Preparatore = { presenza: Presenza; occupazioni: Occupazione[]; manuale?: boolean };
-// Impostazione del programma: presenza per giorno della settimana (1 = lunedì)
-export type ImpostazionePreparatore = { giorni: Record<string, Presenza>; occupazioni: Occupazione[] };
+export type TipoPreparatore = "atletico" | "portieri";
+export type ZonaPreparatore = { area: Rettangolo | null; da: number | null; a: number | null };
+export type Preparatore = { presenza: Presenza; zone: ZonaPreparatore[] };
+export type Preparatori = Record<TipoPreparatore, Preparatore> & { manuale?: boolean };
 
+export const TIPI_PREPARATORE: { id: TipoPreparatore; nome: string; breve: string; colore: string }[] = [
+  { id: "atletico", nome: "Preparatore atletico", breve: "Atletico", colore: "#f97316" },
+  { id: "portieri", nome: "Preparatore dei portieri", breve: "Portieri", colore: "#0ea5e9" },
+];
 export const PRESENZE: { id: Presenza; nome: string }[] = [
   { id: "si", nome: "Sì" },
   { id: "no", nome: "No" },
-  { id: "da_definire", nome: "Da definire" },
+  { id: "da_definire", nome: "?" },
 ];
-export const RUOLI_PREPARATORE = ["Preparatore atletico", "Preparatore dei portieri", "Recupero infortunati"];
+export const MAX_ZONE = 4;
 
 const presenza = (v: unknown): Presenza => (v === "si" || v === "no" ? v : "da_definire");
 const minuto = (v: unknown): number | null => {
@@ -29,67 +27,64 @@ const minuto = (v: unknown): number | null => {
   return Number.isFinite(n) && n >= 0 && n <= 600 ? n : null;
 };
 
-export function leggiOccupazioni(v: unknown, m: Misure): Occupazione[] {
+function leggiZone(v: unknown, m: Misure): ZonaPreparatore[] {
   if (!Array.isArray(v)) return [];
-  return v.slice(0, 8).map((x) => {
+  return v.slice(0, MAX_ZONE).map((x) => {
     const o = (x ?? {}) as Record<string, unknown>;
     let da = minuto(o.da);
     let a = minuto(o.a);
     if (da !== null && a !== null && a < da) [da, a] = [a, da];
-    return {
-      chi: typeof o.chi === "string" ? o.chi.slice(0, 60) : "",
-      area: leggiRettangolo(o.area, m),
-      da,
-      a,
-      nota: typeof o.nota === "string" ? o.nota.slice(0, 300) : "",
-    };
+    return { area: leggiRettangolo(o.area, m), da, a };
   });
 }
 
-export function leggiPreparatore(v: unknown, m: Misure): Preparatore {
+function leggiUno(v: unknown, m: Misure): Preparatore {
   const o = (v ?? {}) as Record<string, unknown>;
-  return { presenza: presenza(o.presenza), occupazioni: leggiOccupazioni(o.occupazioni, m), manuale: o.manuale === true };
+  const p = presenza(o.presenza);
+  // Le zone contano solo se il preparatore c'è
+  return { presenza: p, zone: p === "si" ? leggiZone(o.zone ?? o.occupazioni, m) : [] };
 }
 
-export function leggiImpostazione(v: unknown, m: Misure): ImpostazionePreparatore {
+export const preparatoriVuoti = (): Preparatori => ({
+  atletico: { presenza: "da_definire", zone: [] },
+  portieri: { presenza: "da_definire", zone: [] },
+});
+
+export function leggiPreparatori(v: unknown, m: Misure): Preparatori {
   const o = (v ?? {}) as Record<string, unknown>;
-  const g = (o.giorni ?? {}) as Record<string, unknown>;
-  const giorni: Record<string, Presenza> = {};
-  for (let i = 1; i <= 7; i++) if (g[String(i)] === "si" || g[String(i)] === "no") giorni[String(i)] = g[String(i)] as Presenza;
-  return { giorni, occupazioni: leggiOccupazioni(o.occupazioni, m) };
+  // Formato precedente: { presenza, occupazioni } = preparatore atletico
+  if ("presenza" in o && !("atletico" in o)) {
+    return { atletico: leggiUno(o, m), portieri: { presenza: "da_definire", zone: [] }, manuale: o.manuale === true };
+  }
+  return { atletico: leggiUno(o.atletico, m), portieri: leggiUno(o.portieri, m), manuale: o.manuale === true };
 }
 
-// Come preparatore_del_giorno nel database
-export function preparatoreDelGiorno(imp: ImpostazionePreparatore | null, data: string): Preparatore {
-  if (!imp) return { presenza: "da_definire", occupazioni: [] };
-  const dow = ((new Date(`${data}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
-  const p = imp.giorni[String(dow)] ?? "da_definire";
-  return { presenza: p, occupazioni: p === "no" ? [] : imp.occupazioni };
+// Zone occupate (con il colore del preparatore) nel periodo [da, a) della seduta
+export function zoneOccupate(p: Preparatori, da = 0, a = Infinity) {
+  return TIPI_PREPARATORE.flatMap((t) =>
+    p[t.id].presenza === "si"
+      ? p[t.id].zone.filter((z) => z.area && nelPeriodo(z, da, a)).map((z) => ({ area: z.area!, colore: t.colore, tipo: t.id }))
+      : [],
+  );
 }
 
-export function testoTempo(o: Occupazione, ora: string | null, orarioDopo: (o: string | null, m: number) => string | null): string {
-  if (o.da === null && o.a === null) return "Tempi non definiti";
-  const f = (m: number) => (ora ? orarioDopo(ora, m) : `${m}'`);
-  if (o.da !== null && o.a !== null) return `${f(o.da)}–${f(o.a)}`;
-  if (o.da !== null) return `Da ${f(o.da)}`;
-  return `Fino a ${f(o.a!)}`;
-}
-
-// L'occupazione si sovrappone al periodo [da, a) della seduta?
-export function nelPeriodo(o: Occupazione, da: number, a: number): boolean {
-  const inizio = o.da ?? 0;
-  const fine = o.a ?? Infinity;
-  return inizio < a && fine > da;
+// La zona si sovrappone al periodo [da, a) della seduta?
+export function nelPeriodo(o: { da: number | null; a: number | null }, da: number, a: number): boolean {
+  return (o.da ?? 0) < a && (o.a ?? Infinity) > da;
 }
 
 export function siSovrappongono(r: Rettangolo, s: Rettangolo): boolean {
   return r.x < s.x + s.w && s.x < r.x + r.w && r.y < s.y + s.h && s.y < r.y + r.h;
 }
 
-const SIGLE = ["", "lun", "mar", "mer", "gio", "ven", "sab", "dom"];
-export function riassuntoImpostazione(imp: ImpostazionePreparatore, giorni: number[]): string {
-  const si = giorni.filter((g) => imp.giorni[String(g)] === "si").map((g) => SIGLE[g]);
-  const no = giorni.filter((g) => imp.giorni[String(g)] === "no").map((g) => SIGLE[g]);
-  if (!si.length && !no.length) return "· da definire";
-  return `· ${[si.length ? `c'è ${si.join(", ")}` : null, no.length ? `non c'è ${no.join(", ")}` : null].filter(Boolean).join("; ")}`;
+export function testoTempo(o: { da: number | null; a: number | null }, ora: string | null, orarioDopo: (o: string | null, m: number) => string | null): string {
+  if (o.da === null && o.a === null) return "tutto l'allenamento";
+  const f = (m: number) => (ora ? orarioDopo(ora, m) : `${m}'`);
+  if (o.da !== null && o.a !== null) return `${f(o.da)}–${f(o.a)}`;
+  if (o.da !== null) return `dalle ${f(o.da)}`;
+  return `fino alle ${f(o.a!)}`;
+}
+
+export function testoPresenza(p: Presenza): string {
+  return p === "si" ? "c'è" : p === "no" ? "non c'è" : "da definire";
 }

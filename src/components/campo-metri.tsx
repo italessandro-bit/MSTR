@@ -202,31 +202,42 @@ export function AnteprimaEsercizio({
   );
 }
 
-// Zone occupate da altri (es. il preparatore): tratteggio arancione numerato
-export function ZoneOccupate({ zone, u }: { zone: { area: Rettangolo; n?: number }[]; u: number }) {
+// Zone occupate dai preparatori: tratteggio del loro colore
+export type ZonaColorata = { area: Rettangolo; colore?: string; n?: number };
+export function ZoneOccupate({ zone, u }: { zone: ZonaColorata[]; u: number }) {
   return (
     <g pointerEvents="none">
-      {zone.map((z, i) => (
-        <g key={i}>
-          <rect x={z.area.x} y={z.area.y} width={z.area.w} height={z.area.h} fill="#f97316" fillOpacity={0.22} stroke="#f97316" strokeWidth={u * 0.2} strokeDasharray={`${u * 0.5} ${u * 0.3}`} />
-          {Array.from({ length: Math.ceil((z.area.w + z.area.h) / (u * 1.4)) }, (_, k) => {
-            const d = k * u * 1.4;
-            const x1 = z.area.x + Math.min(d, z.area.w);
-            const y1 = z.area.y + Math.max(0, d - z.area.w);
-            const x2 = z.area.x + Math.max(0, d - z.area.h);
-            const y2 = z.area.y + Math.min(d, z.area.h);
-            return <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#f97316" strokeOpacity={0.55} strokeWidth={u * 0.15} />;
-          })}
-          {z.n ? (
-            <>
-              <circle cx={z.area.x + z.area.w / 2} cy={z.area.y + z.area.h / 2} r={u * 1.1} fill="#0f172a" stroke="#f97316" strokeWidth={u * 0.2} />
-              <text x={z.area.x + z.area.w / 2} y={z.area.y + z.area.h / 2 + u * 0.45} textAnchor="middle" fontSize={u * 1.3} fontWeight={800} fill="white">
-                {z.n}
-              </text>
-            </>
-          ) : null}
-        </g>
-      ))}
+      {zone.map((z, i) => {
+        const c = z.colore ?? "#f97316";
+        return (
+          <g key={i}>
+            <rect x={z.area.x} y={z.area.y} width={z.area.w} height={z.area.h} fill={c} fillOpacity={0.22} stroke={c} strokeWidth={u * 0.22} />
+            {Array.from({ length: Math.ceil((z.area.w + z.area.h) / (u * 1.4)) }, (_, k) => {
+              const d = k * u * 1.4;
+              return (
+                <line
+                  key={k}
+                  x1={z.area.x + Math.min(d, z.area.w)}
+                  y1={z.area.y + Math.max(0, d - z.area.w)}
+                  x2={z.area.x + Math.max(0, d - z.area.h)}
+                  y2={z.area.y + Math.min(d, z.area.h)}
+                  stroke={c}
+                  strokeOpacity={0.55}
+                  strokeWidth={u * 0.15}
+                />
+              );
+            })}
+            {z.n ? (
+              <>
+                <circle cx={z.area.x + z.area.w / 2} cy={z.area.y + z.area.h / 2} r={u * 1.1} fill="#0f172a" stroke={c} strokeWidth={u * 0.2} />
+                <text x={z.area.x + z.area.w / 2} y={z.area.y + z.area.h / 2 + u * 0.45} textAnchor="middle" fontSize={u * 1.3} fontWeight={800} fill="white">
+                  {z.n}
+                </text>
+              </>
+            ) : null}
+          </g>
+        );
+      })}
     </g>
   );
 }
@@ -240,7 +251,7 @@ export function MappaOccupazioni({
 }: {
   misure: Misure;
   porzione: Rettangolo | null;
-  zone: { area: Rettangolo; n?: number }[];
+  zone: ZonaColorata[];
   className?: string;
 }) {
   const u = unitaVista({ x: 0, y: 0, w: misure.larghezza, h: misure.lunghezza });
