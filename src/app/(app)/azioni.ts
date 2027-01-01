@@ -7,6 +7,7 @@ import { caricaContesto, richiediSocieta } from "@/lib/contesto";
 import { messaggioErrore } from "@/lib/errori";
 import { intero, testo } from "@/lib/formato";
 import { posizioniValide, ruoloValido } from "@/lib/ruoli";
+import { profiloDaModulo, profiloVuoto } from "@/lib/piano-gara";
 
 function aggiorna() {
   revalidatePath("/", "layout");
@@ -869,4 +870,121 @@ export async function eliminaCompetizione(squadraId: string, competizioneId: str
   }
   aggiorna();
   return { messaggio: "Eliminato." };
+}
+
+// ---------------------------------------------------------------------
+// Tattiche della squadra e piano gara
+// ---------------------------------------------------------------------
+export async function creaTattica(squadraId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const nome = testo(dati.get("nome"));
+  const giocatori = intero(dati.get("giocatori_per_parte")) ?? 11;
+  if (!nome) return { errore: "Dai un nome alla tattica." };
+  const { count } = await ctx.supabase
+    .from("tattica")
+    .select("id", { count: "exact", head: true })
+    .eq("squadra_id", squadraId)
+    .eq("principale", true)
+    .is("archiviato_il", null);
+  const { data: t, error } = await ctx.supabase
+    .from("tattica")
+    .insert({
+      societa_id: ctx.societa.id,
+      squadra_id: squadraId,
+      nome,
+      giocatori_per_parte: Math.min(11, Math.max(3, giocatori)),
+      principale: !count,
+      profilo: profiloVuoto(),
+    })
+    .select("id")
+    .single();
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  redirect(`/squadre/${squadraId}/tattiche/${t.id}`);
+}
+
+export async function salvaTattica(tatticaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const nome = testo(dati.get("nome"));
+  if (!nome) return { errore: "Dai un nome alla tattica." };
+  const giocatori = intero(dati.get("giocatori_per_parte"));
+  const { error } = await ctx.supabase
+    .from("tattica")
+    .update({
+      nome,
+      ...(giocatori ? { giocatori_per_parte: Math.min(11, Math.max(3, giocatori)) } : {}),
+      profilo: profiloDaModulo(dati, "noi"),
+    })
+    .eq("id", tatticaId);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: "Tattica salvata." };
+}
+
+export async function rendiPrincipale(squadraId: string, tatticaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const { error: e1 } = await ctx.supabase
+    .from("tattica")
+    .update({ principale: false })
+    .eq("squadra_id", squadraId)
+    .eq("principale", true);
+  if (e1) return { errore: messaggioErrore(e1) };
+  const { error } = await ctx.supabase.from("tattica").update({ principale: true }).eq("id", tatticaId);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: "Ora è la tattica principale." };
+}
+
+export async function eliminaTattica(squadraId: string, tatticaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  if (dati.get("conferma") !== "on") return { errore: "Spunta la conferma per eliminare la tattica." };
+  const { error } = await ctx.supabase
+    .from("tattica")
+    .update({ archiviato_il: new Date().toISOString(), principale: false })
+    .eq("id", tatticaId);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  redirect(`/squadre/${squadraId}/tattiche`);
+}
+
+async function salvaPiano(attivitaId: string, campi: Record<string, unknown>): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const { error } = await ctx.supabase
+    .from("piano_gara")
+    .upsert({ attivita_id: attivitaId, societa_id: ctx.societa.id, ...campi }, { onConflict: "attivita_id" });
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return undefined;
+}
+
+export async function salvaAvversario(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  return (await salvaPiano(attivitaId, { avversario: profiloDaModulo(dati, "avv") })) ?? { messaggio: "Scheda avversario salvata." };
+}
+
+// Riprende la scheda dell'avversario da un piano gara precedente (es. andata)
+export async function riprendiAvversario(attivitaId: string, daAttivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const { data: prima, error } = await ctx.supabase.from("piano_gara").select("avversario").eq("attivita_id", daAttivitaId).single();
+  if (error) return { errore: messaggioErrore(error) };
+  return (await salvaPiano(attivitaId, { avversario: prima.avversario })) ?? { messaggio: "Scheda ripresa." };
+}
+
+// Sceglie la nostra tattica per la partita: se ne fa una copia modificabile
+export async function applicaTattica(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const tatticaId = testo(dati.get("tattica_id"));
+  if (!tatticaId) return { errore: "Scegli una tattica." };
+  const { data: t, error } = await ctx.supabase.from("tattica").select("profilo").eq("id", tatticaId).single();
+  if (error) return { errore: messaggioErrore(error) };
+  return (await salvaPiano(attivitaId, { tattica_id: tatticaId, noi: t.profilo })) ?? { messaggio: "Tattica applicata." };
+}
+
+export async function salvaNoi(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  return (await salvaPiano(attivitaId, { noi: profiloDaModulo(dati, "noi") })) ?? { messaggio: "Salvato per questa partita." };
+}
+
+export async function salvaNotePiano(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+  return (await salvaPiano(attivitaId, { note: testo(dati.get("note")) })) ?? { messaggio: "Note salvate." };
 }

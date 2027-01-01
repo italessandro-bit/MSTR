@@ -49,7 +49,7 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
     <>
       <Intestazione titolo={squadra.nome} sottotitolo={sottotitolo} indietro={{ href: "/", testo: "Squadre" }} />
 
-      <nav aria-label="Aree della squadra" className="mb-5 grid grid-cols-3 gap-2.5">
+      <nav aria-label="Aree della squadra" className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <Area href={`/squadre/${id}/presenze`} titolo="Presenze" dettaglio="Assenze e avvisi" tono="bg-emerald-100 text-emerald-700">
           <rect x="3" y="4" width="18" height="17" rx="2" />
           <path d="M3 9h18M8 2v4M16 2v4M8 14l2 2 4-4" />
@@ -69,6 +69,13 @@ export default async function PaginaSquadra({ params, searchParams }: PageProps<
           <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" />
           <circle cx="17" cy="9" r="2.5" />
           <path d="M16 14.2c2.8-.4 5 1.8 5 4.8" />
+        </Area>
+        <Area href={`/squadre/${id}/tattiche`} titolo="Tattiche" dettaglio="Come giochiamo" tono="bg-violet-100 text-violet-700">
+          <circle cx="6" cy="6" r="2" />
+          <path d="M16 4l4 4M20 4l-4 4" />
+          <circle cx="18" cy="18" r="2" />
+          <path d="M6 8v3a4 4 0 0 0 4 4h4" />
+          <path d="M12 12l2 3-3 1" />
         </Area>
       </nav>
 
