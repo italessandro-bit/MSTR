@@ -13,6 +13,7 @@ import {
   type Uso,
 } from "@/lib/configurazioni";
 import { misuraTesto, type Misure, type Rettangolo } from "@/lib/seduta";
+import { agganciaSpostamento, piuVicino, prossimo, riferimentiCampo, type Asse, type Riferimenti } from "@/lib/riferimenti";
 
 const classiInput = "block w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900";
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -95,8 +96,11 @@ function Editor({
   const intero = { x: 0, y: 0, w: m.larghezza, h: m.lunghezza };
   const u = unitaVista(intero);
   const svg = useRef<SVGSVGElement>(null);
-  const gesto = useRef<{ tipo: "disegna" | "sposta"; da: { x: number; y: number }; area: Rettangolo } | null>(null);
+  const gesto = useRef<{ tipo: "disegna" | "sposta" | "lati"; da: { x: number; y: number }; area: Rettangolo; lati?: Lati } | null>(null);
   const [bozza, setBozza] = useState<Rettangolo | null>(null);
+  const [guide, setGuide] = useState<{ x: number[]; y: number[] } | null>(null);
+  const rif = riferimentiCampo(m, conf.parti, sel);
+  const aggancio = u * 0.8; // metri entro cui una linea "calamita"
 
   const dentro = (r: Rettangolo): Rettangolo => {
     const w = Math.min(r.w, m.larghezza);
@@ -186,7 +190,10 @@ function Editor({
             const tocca = (r: Rettangolo) => q.x >= r.x && q.x <= r.x + r.w && q.y >= r.y && q.y <= r.y + r.h;
             // si trascina la parte selezionata: si sposta; altrove si disegna
             // (un semplice tocco seleziona la parte toccata)
-            if (a && tocca(a)) {
+            const lati = a ? latiToccati(a, q, u * 1.3) : null;
+            if (a && lati) {
+              gesto.current = { tipo: "lati", da: q, area: a, lati };
+            } else if (a && tocca(a)) {
               gesto.current = { tipo: "sposta", da: q, area: a };
             } else {
               gesto.current = { tipo: "disegna", da: q, area: { ...q, w: 0, h: 0 } };
@@ -199,8 +206,28 @@ function Editor({
             if (!g || !q) return;
             if (g.tipo === "disegna") {
               setBozza({ x: Math.min(g.da.x, q.x), y: Math.min(g.da.y, q.y), w: Math.abs(q.x - g.da.x), h: Math.abs(q.y - g.da.y) });
-            } else if (sel !== null) {
-              cambiaParte(sel, { area: arr(dentro({ ...g.area, x: g.area.x + q.x - g.da.x, y: g.area.y + q.y - g.da.y })) });
+            } else if (sel !== null && g.tipo === "sposta") {
+              const mossa = dentro({ ...g.area, x: g.area.x + q.x - g.da.x, y: g.area.y + q.y - g.da.y });
+              const ag = agganciaSpostamento(mossa, rif, aggancio);
+              setGuide(ag.guide);
+              cambiaParte(sel, { area: arr(dentro(ag.area)) });
+            } else if (sel !== null && g.tipo === "lati" && g.lati) {
+              // ogni lato si muove da solo e si aggancia alle linee vicine
+              const a = g.area;
+              let x1 = a.x, x2 = a.x + a.w, y1 = a.y, y2 = a.y + a.h;
+              const gx: number[] = [];
+              const gy: number[] = [];
+              const aggancia = (v: number, asse: "x" | "y") => {
+                const t = piuVicino(v, rif[asse], aggancio);
+                if (t) (asse === "x" ? gx : gy).push(t.v);
+                return t ? t.v : v;
+              };
+              if (g.lati.l) x1 = Math.min(aggancia(q.x, "x"), x2 - 1);
+              if (g.lati.r) x2 = Math.max(aggancia(q.x, "x"), x1 + 1);
+              if (g.lati.t) y1 = Math.min(aggancia(q.y, "y"), y2 - 1);
+              if (g.lati.b) y2 = Math.max(aggancia(q.y, "y"), y1 + 1);
+              setGuide({ x: gx, y: gy });
+              cambiaParte(sel, { area: arr({ x: x1, y: y1, w: x2 - x1, h: y2 - y1 }) });
             }
           }}
           onPointerUp={(e) => {
@@ -210,6 +237,7 @@ function Editor({
             // così si può disegnare anche sopra
             if (g?.tipo === "sposta" && fine && Math.hypot(fine.x - g.da.x, fine.y - g.da.y) < 0.5) setSel(null);
             gesto.current = null;
+            setGuide(null);
             if (g?.tipo === "disegna" && (!bozza || bozza.w < 2 || bozza.h < 2)) {
               const q = g.da;
               // tocco: seleziona la parte più piccola sotto il dito
@@ -231,12 +259,24 @@ function Editor({
           }}
         >
           <PartiCampo parti={conf.parti} u={u} selezionata={sel} nomi />
+          {sel !== null && conf.parti[sel] ? <Maniglie a={conf.parti[sel].area} u={u} /> : null}
+          {guide ? <Guide guide={guide} m={m} u={u} /> : null}
           {bozza ? <rect x={bozza.x} y={bozza.y} width={bozza.w} height={bozza.h} fill="#fde047" fillOpacity={0.25} stroke="#fde047" strokeWidth={u * 0.3} /> : null}
         </CampoMetri>
         <p className="mt-1 text-center text-[11px] text-slate-500">
-          Campo {misuraTesto(intero)} · trascina per disegnare una parte · tocca una parte per selezionarla, trascinala per spostarla
+          Campo {misuraTesto(intero)} · trascina per disegnare una parte · tocca una parte per selezionarla, trascinala per spostarla o trascina un suo lato · i bordi si agganciano alle linee
         </p>
       </div>
+
+      {sel !== null && conf.parti[sel] ? (
+        <PannelloPosizione
+          parte={conf.parti[sel]}
+          indice={sel}
+          rif={rif}
+          onArea={(a) => cambiaParte(sel, { area: arr(dentro(a)) })}
+          onGuide={setGuide}
+        />
+      ) : null}
 
       <div className="space-y-2">
         {conf.parti.map((p, i) => (
@@ -330,6 +370,207 @@ function Editor({
           </div>
         ))}
         {conf.parti.length === 0 ? <p className="text-center text-xs text-slate-500">Trascina sul campo per disegnare la prima parte.</p> : null}
+      </div>
+    </div>
+  );
+}
+
+type Lati = { l?: boolean; r?: boolean; t?: boolean; b?: boolean };
+
+// Quali lati della parte sono sotto il dito (negli angoli, due)
+function latiToccati(a: Rettangolo, q: { x: number; y: number }, tol: number): Lati | null {
+  const dentroX = q.x > a.x - tol && q.x < a.x + a.w + tol;
+  const dentroY = q.y > a.y - tol && q.y < a.y + a.h + tol;
+  if (!dentroX || !dentroY) return null;
+  // su parti piccole la tolleranza non deve coprire tutta la parte
+  const tx = Math.min(tol, a.w / 4);
+  const ty = Math.min(tol, a.h / 4);
+  const lati: Lati = {
+    l: Math.abs(q.x - a.x) <= tx,
+    r: Math.abs(q.x - (a.x + a.w)) <= tx,
+    t: Math.abs(q.y - a.y) <= ty,
+    b: Math.abs(q.y - (a.y + a.h)) <= ty,
+  };
+  return lati.l || lati.r || lati.t || lati.b ? lati : null;
+}
+
+function Maniglie({ a, u }: { a: Rettangolo; u: number }) {
+  const lungo = u * 2.2;
+  const spesso = u * 0.7;
+  const barre = [
+    { x: a.x - spesso / 2, y: a.y + a.h / 2 - lungo / 2, w: spesso, h: lungo },
+    { x: a.x + a.w - spesso / 2, y: a.y + a.h / 2 - lungo / 2, w: spesso, h: lungo },
+    { x: a.x + a.w / 2 - lungo / 2, y: a.y - spesso / 2, w: lungo, h: spesso },
+    { x: a.x + a.w / 2 - lungo / 2, y: a.y + a.h - spesso / 2, w: lungo, h: spesso },
+  ];
+  const angoli = [
+    [a.x, a.y],
+    [a.x + a.w, a.y],
+    [a.x, a.y + a.h],
+    [a.x + a.w, a.y + a.h],
+  ];
+  return (
+    <g pointerEvents="none">
+      {barre.map((b, i) => (
+        <rect key={i} x={b.x} y={b.y} width={b.w} height={b.h} rx={spesso / 2} fill="white" stroke="#0f172a" strokeWidth={u * 0.15} />
+      ))}
+      {angoli.map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r={u * 0.55} fill="white" stroke="#0f172a" strokeWidth={u * 0.15} />
+      ))}
+    </g>
+  );
+}
+
+// Linee di riferimento a cui la parte si è agganciata
+function Guide({ guide, m, u }: { guide: { x: number[]; y: number[] }; m: Misure; u: number }) {
+  return (
+    <g pointerEvents="none">
+      {guide.x.map((x, i) => (
+        <line key={`x${i}`} x1={x} x2={x} y1={-u} y2={m.lunghezza + u} stroke="#e11d48" strokeWidth={u * 0.22} strokeDasharray={`${u * 0.8} ${u * 0.5}`} />
+      ))}
+      {guide.y.map((y, i) => (
+        <line key={`y${i}`} y1={y} y2={y} x1={-u} x2={m.larghezza + u} stroke="#e11d48" strokeWidth={u * 0.22} strokeDasharray={`${u * 0.8} ${u * 0.5}`} />
+      ))}
+    </g>
+  );
+}
+
+// Posizione della parte rispetto alle linee del campo: appoggiarla a una
+// linea, allungare un solo lato fino a una linea, centrarla tra due linee
+// o farle occupare lo spazio tra due linee
+function PannelloPosizione({
+  parte,
+  indice,
+  rif,
+  onArea,
+  onGuide,
+}: {
+  parte: Parte;
+  indice: number;
+  rif: Riferimenti;
+  onArea: (a: Rettangolo) => void;
+  onGuide: (g: { x: number[]; y: number[] } | null) => void;
+}) {
+  const a = parte.area;
+  const [asse, setAsse] = useState<Asse>("x");
+  const inizio = asse === "x" ? a.x : a.y;
+  const fine = inizio + (asse === "x" ? a.w : a.h);
+  const elenco = rif[asse];
+  // proposte: le linee subito fuori dalla parte
+  const propostaA = [...elenco].reverse().find((r) => r.v <= inizio + 0.05) ?? elenco[0];
+  const propostaB = elenco.find((r) => r.v >= fine - 0.05) ?? elenco[elenco.length - 1];
+  const [scelte, setScelte] = useState<{ chiave: string; a: number; b: number } | null>(null);
+  const chiave = `${indice}${asse}`;
+  const va = scelte?.chiave === chiave ? scelte.a : propostaA.v;
+  const vb = scelte?.chiave === chiave ? scelte.b : propostaB.v;
+  const basso = Math.min(va, vb);
+  const alto = Math.max(va, vb);
+  const mostra = (g: { x: number[]; y: number[] }) => {
+    onGuide(g);
+    window.setTimeout(() => onGuide(null), 1200);
+  };
+  const linee = (v1: number, v2?: number) => (asse === "x" ? { x: v2 === undefined ? [v1] : [v1, v2], y: [] } : { x: [], y: v2 === undefined ? [v1] : [v1, v2] });
+
+  function appoggia(lato: "l" | "r" | "t" | "b", allunga: boolean) {
+    const ax: Asse = lato === "l" || lato === "r" ? "x" : "y";
+    const verso = lato === "l" || lato === "t" ? -1 : 1;
+    const bordo = lato === "l" ? a.x : lato === "r" ? a.x + a.w : lato === "t" ? a.y : a.y + a.h;
+    const t = prossimo(bordo, rif[ax], verso);
+    if (!t) return;
+    const d = t.v - bordo;
+    let n = { ...a };
+    if (!allunga) n = ax === "x" ? { ...a, x: a.x + d } : { ...a, y: a.y + d };
+    else if (lato === "l") n = { ...a, x: t.v, w: a.w - d };
+    else if (lato === "r") n = { ...a, w: a.w + d };
+    else if (lato === "t") n = { ...a, y: t.v, h: a.h - d };
+    else n = { ...a, h: a.h + d };
+    onArea(n);
+    mostra(ax === "x" ? { x: [t.v], y: [] } : { x: [], y: [t.v] });
+  }
+  function centra() {
+    const dim = asse === "x" ? a.w : a.h;
+    const pos = (basso + alto) / 2 - dim / 2;
+    onArea(asse === "x" ? { ...a, x: pos } : { ...a, y: pos });
+    mostra(linee(basso, alto));
+  }
+  function riempi() {
+    if (alto - basso < 1) return;
+    onArea(asse === "x" ? { ...a, x: basso, w: alto - basso } : { ...a, y: basso, h: alto - basso });
+    mostra(linee(basso, alto));
+  }
+  const bottone = "rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700 active:bg-slate-100";
+  const sceltaLinea = (valore: number, cambia: (v: number) => void) => (
+    <select
+      value={valore}
+      onChange={(e) => {
+        cambia(Number(e.target.value));
+      }}
+      onFocus={() => onGuide(linee(valore))}
+      onBlur={() => onGuide(null)}
+      className="w-full rounded-md border border-slate-300 bg-white px-1.5 py-1.5 text-xs text-slate-900"
+    >
+      {elenco.map((r) => (
+        <option key={r.v} value={r.v}>
+          {r.nome}
+        </option>
+      ))}
+    </select>
+  );
+
+  return (
+    <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+      <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+        Posizione di «{parte.nome}» rispetto alle linee
+      </p>
+      <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1.5">
+        <span className="text-xs text-slate-600">Appoggia</span>
+        <div className="grid grid-cols-4 gap-1">
+          <button type="button" className={bottone} onClick={() => appoggia("l", false)} title="Sposta fino alla linea a sinistra">⇤</button>
+          <button type="button" className={bottone} onClick={() => appoggia("r", false)} title="Sposta fino alla linea a destra">⇥</button>
+          <button type="button" className={bottone} onClick={() => appoggia("t", false)} title="Sposta fino alla linea sopra">⤒</button>
+          <button type="button" className={bottone} onClick={() => appoggia("b", false)} title="Sposta fino alla linea sotto">⤓</button>
+        </div>
+        <span className="text-xs text-slate-600">Allunga fino a</span>
+        <div className="grid grid-cols-4 gap-1">
+          <button type="button" className={bottone} onClick={() => appoggia("l", true)} title="Porta il lato sinistro alla linea successiva">◧ ←</button>
+          <button type="button" className={bottone} onClick={() => appoggia("r", true)} title="Porta il lato destro alla linea successiva">→ ◨</button>
+          <button type="button" className={bottone} onClick={() => appoggia("t", true)} title="Porta il lato alto alla linea successiva">⬒ ↑</button>
+          <button type="button" className={bottone} onClick={() => appoggia("b", true)} title="Porta il lato basso alla linea successiva">↓ ⬓</button>
+        </div>
+      </div>
+      <p className="text-[11px] text-slate-500">
+        Ogni tocco porta la parte (o solo quel lato) alla linea successiva: linee laterali e di fondo, metà campo, aree, bordi delle altre parti.
+      </p>
+
+      <div className="rounded-lg border border-slate-200 bg-white p-2">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-slate-700">Tra due linee</span>
+          <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-slate-200/70 p-0.5 text-[11px] font-bold">
+            {(["x", "y"] as Asse[]).map((x) => (
+              <button
+                key={x}
+                type="button"
+                onClick={() => setAsse(x)}
+                className={`rounded-md px-2 py-1 ${asse === x ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`}
+              >
+                {x === "x" ? "↔ in larghezza" : "↕ in lunghezza"}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="space-y-1.5">
+          {sceltaLinea(va, (v) => setScelte({ chiave, a: v, b: vb }))}
+          {sceltaLinea(vb, (v) => setScelte({ chiave, a: va, b: v }))}
+        </div>
+        <p className="mt-1 text-[11px] text-slate-500">Spazio tra le due linee: {(Math.round((alto - basso) * 10) / 10).toString().replace(".", ",")} m</p>
+        <div className="mt-2 grid grid-cols-2 gap-1.5">
+          <button type="button" className={bottone} onClick={centra}>
+            Centra tra le linee
+          </button>
+          <button type="button" className={bottone} onClick={riempi}>
+            Occupa lo spazio tra le linee
+          </button>
+        </div>
       </div>
     </div>
   );
