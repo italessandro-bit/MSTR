@@ -9,9 +9,10 @@ import { moduliPer } from "@/lib/bordocampo/moduli";
 import { richiediSocieta } from "@/lib/contesto";
 import { uno } from "@/lib/dati";
 import { data as formattaData } from "@/lib/formato";
-import { leggiProfilo, profiloVuotoDavvero, testoOpzione } from "@/lib/piano-gara";
+import { leggiProfilo, testoOpzione } from "@/lib/piano-gara";
 import { caricaCatalogo } from "@/lib/catalogo-gioco";
-import { applicaTattica, riprendiAvversario, salvaAvversario, salvaNoi, salvaNotePiano } from "../../../azioni";
+import { applicaTattica, salvaNoi, salvaNotePiano, salvaSchedaAvversario } from "../../../azioni";
+import { caricaSchedaAvversario } from "@/lib/avversari";
 
 const SEZIONI = [
   { id: "avversario", testo: "Avversario" },
@@ -32,14 +33,14 @@ export default async function PianoGara({ params, searchParams }: PageProps<"/pa
       .eq("id", id)
       .eq("tipo", "partita")
       .maybeSingle(),
-    ctx.supabase.from("piano_gara").select("avversario, tattica_id, noi, note").eq("attivita_id", id).maybeSingle(),
+    ctx.supabase.from("piano_gara").select("tattica_id, noi, note").eq("attivita_id", id).maybeSingle(),
   ]);
   if (!att) notFound();
   const partita = uno(att.partita as unknown) as { avversario: string; in_casa: boolean; giocatori_per_parte: number } | null;
   if (!partita) notFound();
   const squadraId = att.squadra_id as string;
 
-  const [{ data: tattiche }, { data: precedenti }, catalogo] = await Promise.all([
+  const [{ data: tattiche }, avversario, catalogo] = await Promise.all([
     ctx.supabase
       .from("tattica")
       .select("id, nome, principale, giocatori_per_parte, profilo")
@@ -47,31 +48,16 @@ export default async function PianoGara({ params, searchParams }: PageProps<"/pa
       .is("archiviato_il", null)
       .order("principale", { ascending: false })
       .order("nome"),
-    // Piani gara di altre partite contro lo stesso avversario (es. andata)
-    ctx.supabase
-      .from("attivita")
-      .select("id, data, partita!inner (avversario), piano_gara!inner (avversario)")
-      .eq("squadra_id", squadraId)
-      .eq("tipo", "partita")
-      .is("archiviato_il", null)
-      .neq("id", id)
-      .ilike("partita.avversario", partita.avversario.replace(/[%_\\]/g, "\\$&"))
-      .order("data", { ascending: false })
-      .limit(3),
+    // La scheda dell'avversario è unica per squadra: la stessa di Tattiche > Avversari
+    caricaSchedaAvversario(ctx.supabase, squadraId, partita.avversario),
     caricaCatalogo(ctx),
   ]);
 
-  const avversario = leggiProfilo(piano?.avversario);
   const noi = piano?.noi ? leggiProfilo(piano.noi) : null;
   const elencoTattiche = tattiche ?? [];
   const base = elencoTattiche.find((t) => t.id === piano?.tattica_id) ?? null;
   const modificata = Boolean(noi && base && JSON.stringify(noi) !== JSON.stringify(leggiProfilo(base.profilo)));
   const moduli = moduliPer(partita.giocatori_per_parte).map((m) => ({ nome: m.nome, posti: m.posti }));
-  const daRiprendere = (precedenti ?? []).find((p) => {
-    const pg = uno(p.piano_gara as unknown) as { avversario: unknown } | null;
-    return pg && !profiloVuotoDavvero(leggiProfilo(pg.avversario));
-  });
-  const avversarioVuoto = profiloVuotoDavvero(avversario);
   const puo = ctx.puoGestire;
 
   return (
@@ -98,24 +84,14 @@ export default async function PianoGara({ params, searchParams }: PageProps<"/pa
       {sezione === "avversario" ? (
         <section>
           <p className="mb-3 text-sm text-slate-600">
-            Come gioca <b>{partita.avversario}</b>. Per ogni modulo alternativo indica quando lo usano e la nostra
-            contromossa.{" "}
-            <Link href="/societa/gioco" className="font-semibold text-emerald-700">
-              Personalizza le voci
-            </Link>
+            Come gioca <b>{partita.avversario}</b>. È la stessa scheda di{" "}
+            <Link href={`/squadre/${squadraId}/avversari/${encodeURIComponent(partita.avversario.trim())}`} className="font-semibold text-emerald-700">
+              Tattiche → Avversari
+            </Link>{" "}
+            e vale per tutte le partite contro di loro: quello che salvi qui si vede anche là.
           </p>
-          {puo && avversarioVuoto && daRiprendere ? (
-            <div className="mb-3 rounded-2xl border border-sky-200 bg-sky-50 p-3">
-              <p className="mb-2 text-sm text-sky-900">
-                C&apos;è già una scheda di {partita.avversario} dalla partita del {formattaData(daRiprendere.data as string)}.
-              </p>
-              <ModuloAzione azione={riprendiAvversario.bind(null, id, daRiprendere.id as string)} testoInvio="Riprendi quella scheda" variante="secondario">
-                {null}
-              </ModuloAzione>
-            </div>
-          ) : null}
           {puo ? (
-            <ModuloAzione azione={salvaAvversario.bind(null, id)} testoInvio="Salva scheda avversario">
+            <ModuloAzione azione={salvaSchedaAvversario.bind(null, squadraId, partita.avversario)} testoInvio="Salva scheda avversario">
               <LavagnaTattica prefisso="avv" iniziale={avversario} moduli={moduli} contromosse catalogo={catalogo} />
             </ModuloAzione>
           ) : (

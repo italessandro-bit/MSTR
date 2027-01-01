@@ -959,18 +959,20 @@ async function salvaPiano(attivitaId: string, campi: Record<string, unknown>): P
   return undefined;
 }
 
-export async function salvaAvversario(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
+// Scheda dell'avversario: una per squadra e avversario, condivisa tra
+// Tattiche > Avversari e i piani gara di tutte le partite contro di lui
+export async function salvaSchedaAvversario(squadraId: string, nome: string, _: Esito, dati: FormData): Promise<Esito> {
   const ctx = await richiediSocieta();
-  return (await salvaPiano(attivitaId, { avversario: profiloDaModulo(dati, "avv", await caricaCatalogo(ctx)) })) ?? { messaggio: "Scheda avversario salvata." };
-}
-
-// Riprende la scheda dell'avversario da un piano gara precedente (es. andata)
-export async function riprendiAvversario(attivitaId: string, daAttivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
-  void dati;
-  const ctx = await richiediSocieta();
-  const { data: prima, error } = await ctx.supabase.from("piano_gara").select("avversario").eq("attivita_id", daAttivitaId).single();
+  const profilo = profiloDaModulo(dati, "avv", await caricaCatalogo(ctx));
+  const { error } = await ctx.supabase
+    .from("scheda_avversario")
+    .upsert(
+      { societa_id: ctx.societa.id, squadra_id: squadraId, nome: nome.trim().replace(/\s+/g, " "), profilo },
+      { onConflict: "squadra_id,chiave" },
+    );
   if (error) return { errore: messaggioErrore(error) };
-  return (await salvaPiano(attivitaId, { avversario: prima.avversario })) ?? { messaggio: "Scheda ripresa." };
+  aggiorna();
+  return { messaggio: "Scheda avversario salvata." };
 }
 
 // Sceglie la nostra tattica per la partita: se ne fa una copia modificabile
