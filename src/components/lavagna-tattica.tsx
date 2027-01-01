@@ -365,9 +365,15 @@ export function LavagnaTattica({
               </span>
             ) : null}
           </span>
-          {modificate && strumento === "giocatori" ? (
-            <button type="button" onClick={ripristina} className="shrink-0 font-semibold text-emerald-700">
-              {scheda === "modulo" ? "Posizioni del modulo" : "Come nel modulo"}
+          {strumento === "giocatori" && posti.length ? (
+            <button
+              type="button"
+              onClick={ripristina}
+              disabled={!modificate}
+              title={scheda === "modulo" ? `Rimette i giocatori come nel ${p.modulo} standard` : "Rimette i giocatori come nella scheda Modulo"}
+              className="flex h-8 shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 font-bold text-slate-700 disabled:opacity-40"
+            >
+              <span aria-hidden>↺</span> Ripristina
             </button>
           ) : null}
           {strumento === "zona" && selDisegno?.tipo === "zona" ? (
