@@ -20,7 +20,23 @@ import {
 type Livello = "zona" | "materiali" | "movimenti";
 type Freccia = "passaggio" | "movimento" | "conduzione" | "tiro";
 type Strumento = "sposta" | "giocatore" | TipoAttrezzo | Freccia | "zona";
-type Disposizione = "singolo" | "fila" | "angoli";
+type Disposizione = "singolo" | "fila" | "angoli" | "forma";
+type Forma = "triangolo" | "quadrato" | "rombo" | "pentagono" | "esagono" | "cerchio";
+const FORME: { id: Forma; nome: string; lati: number; giro: number }[] = [
+  { id: "triangolo", nome: "Triangolo", lati: 3, giro: 0 },
+  { id: "quadrato", nome: "Quadrato", lati: 4, giro: 45 },
+  { id: "rombo", nome: "Rombo", lati: 4, giro: 0 },
+  { id: "pentagono", nome: "Pentagono", lati: 5, giro: 0 },
+  { id: "esagono", nome: "Esagono", lati: 6, giro: 0 },
+  { id: "cerchio", nome: "Cerchio", lati: 0, giro: 0 },
+];
+// Vertici di un poligono regolare di n lati con centro c, raggio r, primo vertice all'angolo a (gradi)
+function vertici(c: Punto, r: number, n: number, a: number): Punto[] {
+  return Array.from({ length: n }, (_, k) => {
+    const t = ((a + (360 / n) * k) * Math.PI) / 180;
+    return { x: tondo(c.x + r * Math.cos(t)), y: tondo(c.y + r * Math.sin(t)) };
+  });
+}
 type Punto = { x: number; y: number };
 type Guide = { x?: number; y?: number };
 
@@ -52,6 +68,9 @@ const inSerie = (s: Strumento) => s === "giocatore" || ["cono", "cinesino", "pal
 const tondo = (v: number) => Math.round(v * 10) / 10;
 
 // Punto di riferimento di un elemento (dove si aggancia e da dove si sposta)
+function centroDi(p: Punto[]): Punto {
+  return { x: p.reduce((t, q) => t + q.x, 0) / p.length, y: p.reduce((t, q) => t + q.y, 0) / p.length };
+}
 function centro(e: Elemento): Punto {
   if (e.t === "freccia") return { x: (e.x1 + e.x2) / 2, y: (e.y1 + e.y2) / 2 };
   if (e.t === "zona") return { x: e.x + e.w / 2, y: e.y + e.h / 2 };
@@ -88,6 +107,7 @@ export function EditorEsercizio({
   const [coloreAttrezzo, setColoreAttrezzo] = useState(0);
   const [disposizione, setDisposizione] = useState<Disposizione>("singolo");
   const [quanti, setQuanti] = useState(5);
+  const [forma, setForma] = useState<Forma>("quadrato");
   const [aggancio, setAggancio] = useState(true);
   const [griglia, setGriglia] = useState(0);
   const [selezionati, setSelezionati] = useState<number[]>([]);
@@ -100,7 +120,7 @@ export function EditorEsercizio({
   const [inMoto, setInMoto] = useState<{ p: Punto; escludi: number[] } | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const gesto = useRef<
-    | { tipo: "rett" | "freccia" | "fila" | "angoli" | "piazza" | "lazo"; da: Punto }
+    | { tipo: "rett" | "freccia" | "fila" | "angoli" | "forma" | "piazza" | "lazo"; da: Punto }
     | { tipo: "sposta"; da: Punto; indici: number[]; origini: Elemento[]; perno: Punto; mosso: boolean }
     | null
   >(null);
@@ -201,6 +221,16 @@ export function EditorEsercizio({
 
   // Elementi in fila da A a B, oppure ai quattro angoli del rettangolo A-B
   function serie(a: Punto, b: Punto): Elemento[] {
+    if (disposizione === "forma") {
+      // a è il centro, b il punto trascinato: dà grandezza e rotazione
+      const r = Math.hypot(b.x - a.x, b.y - a.y);
+      const f = FORME.find((x) => x.id === forma)!;
+      const n = f.lati || Math.max(3, quanti);
+      let ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+      if (aggancio) ang = Math.round(ang / 15) * 15;
+      const punti = r < u * 0.5 ? [a] : vertici(a, r, n, ang + f.giro);
+      return punti.map((p) => nuovo(p)).filter((e): e is Elemento => e !== null);
+    }
     if (disposizione === "angoli")
       return [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }].map((p) => nuovo({ x: tondo(p.x), y: tondo(p.y) })).filter((e): e is Elemento => e !== null);
     const n = Math.max(2, quanti);
@@ -297,7 +327,7 @@ export function EditorEsercizio({
     if (g.tipo === "freccia") setAnteprima([{ t: "freccia", s: strumento as Freccia, x1: g.da.x, y1: g.da.y, x2: a.x, y2: a.y }]);
     else if (g.tipo === "rett")
       setAnteprima([{ t: "zona", x: Math.min(g.da.x, a.x), y: Math.min(g.da.y, a.y), w: Math.abs(a.x - g.da.x), h: Math.abs(a.y - g.da.y), c: coloreAttrezzo }]);
-    else if (g.tipo === "fila" || g.tipo === "angoli") setAnteprima(serie(g.da, a));
+    else if (g.tipo === "fila" || g.tipo === "angoli" || g.tipo === "forma") setAnteprima(serie(g.da, a));
     else if (g.tipo === "piazza") {
       const n = nuovo(a);
       setAnteprima(n ? [n] : []);
@@ -339,7 +369,7 @@ export function EditorEsercizio({
     if (a.t === "zona" && (a.w < 1 || a.h < 1)) return;
     if (a.t === "freccia" && Math.hypot(a.x2 - a.x1, a.y2 - a.y1) < u * 1.2) return;
     // una fila troppo corta diventa un elemento solo
-    const daMettere = (g.tipo === "fila" || g.tipo === "angoli") && nuovi.length > 1 && Math.hypot(nuovi[0].t === "freccia" ? 0 : centro(nuovi.at(-1)!).x - centro(nuovi[0]).x, centro(nuovi.at(-1)!).y - centro(nuovi[0]).y) < u ? nuovi.slice(0, 1) : nuovi;
+    const daMettere = (g.tipo === "fila" || g.tipo === "angoli" || g.tipo === "forma") && nuovi.length > 1 && Math.hypot(nuovi[0].t === "freccia" ? 0 : centro(nuovi.at(-1)!).x - centro(nuovi[0]).x, centro(nuovi.at(-1)!).y - centro(nuovi[0]).y) < u ? nuovi.slice(0, 1) : nuovi;
     impostaElementi([...valore.elementi, ...daMettere.map((x) => (x.t === "zona" ? { ...x, ...arrotonda(x, m) } : x))]);
   }
 
@@ -367,6 +397,19 @@ export function EditorEsercizio({
       }),
     );
   }
+  // Dispone gli elementi selezionati ai vertici di una forma regolare, attorno
+  // al loro centro, con la stessa grandezza media e l'ordine che hanno attorno
+  function formaRegolare() {
+    const punti = selezionati.filter((i) => valore.elementi[i].t !== "freccia" && valore.elementi[i].t !== "zona");
+    if (punti.length < 3) return;
+    const c = centroDi(punti.map((i) => centro(valore.elementi[i])));
+    const ang = (i: number) => Math.atan2(centro(valore.elementi[i]).y - c.y, centro(valore.elementi[i]).x - c.x);
+    const ordine = [...punti].sort((a, b) => ang(a) - ang(b));
+    const r = ordine.reduce((t, i) => t + Math.hypot(centro(valore.elementi[i]).x - c.x, centro(valore.elementi[i]).y - c.y), 0) / ordine.length;
+    const v = vertici(c, r, ordine.length, (ang(ordine[0]) * 180) / Math.PI);
+    const pos = new Map(ordine.map((i, k) => [i, v[k]]));
+    impostaElementi(valore.elementi.map((e, i) => (pos.has(i) ? centratoIn(e, pos.get(i)!.x, pos.get(i)!.y) : e)));
+  }
   function duplica() {
     const copie = sel.map((e) => spostato(e, u * 1.5, u * 1.5));
     const base = valore.elementi.length;
@@ -389,6 +432,12 @@ export function EditorEsercizio({
     const p0 = centro(a[0]);
     const p1 = centro(a.at(-1)!);
     if (disposizione === "angoli") return `${tondo(Math.abs(p1.x - p0.x))} × ${tondo(Math.abs(p1.y - p0.y))} m`;
+    if (disposizione === "forma") {
+      const c = centroDi(a.map(centro));
+      const raggio = Math.hypot(p0.x - c.x, p0.y - c.y);
+      const lato = Math.hypot(centro(a[1]).x - p0.x, centro(a[1]).y - p0.y);
+      return forma === "cerchio" ? `raggio ${tondo(raggio)} m · ${a.length} elementi` : `lato ${tondo(lato)} m`;
+    }
     const l = Math.hypot(p1.x - p0.x, p1.y - p0.y);
     return `${tondo(l)} m · uno ogni ${tondo(l / (a.length - 1))} m`;
   })();
@@ -448,6 +497,8 @@ export function EditorEsercizio({
           setDisposizione={setDisposizione}
           quanti={quanti}
           setQuanti={setQuanti}
+          forma={forma}
+          setForma={setForma}
         />
       )}
 
@@ -506,6 +557,18 @@ export function EditorEsercizio({
                     <DisegnoElemento e={e} u={u} selezionato={selezionati.includes(i)} />
                   </g>
                 ))}
+              {disposizione === "forma" && anteprima.length > 2 ? (
+                <polygon
+                  points={anteprima.map((a) => `${centro(a).x},${centro(a).y}`).join(" ")}
+                  fill="white"
+                  fillOpacity={0.08}
+                  stroke="white"
+                  strokeOpacity={0.7}
+                  strokeWidth={u * 0.08}
+                  strokeDasharray={`${u * 0.35} ${u * 0.25}`}
+                  pointerEvents="none"
+                />
+              ) : null}
               {anteprima.map((a, k) => (
                 <g key={k} opacity={0.75}>
                   <DisegnoElemento e={a} u={u} />
@@ -555,7 +618,9 @@ export function EditorEsercizio({
                 ? "Trascina dal punto di partenza a quello di arrivo."
                 : disposizione === "fila"
                   ? `Trascina da dove inizia a dove finisce la fila: ne metto ${quanti}.`
-                  : disposizione === "angoli"
+                  : disposizione === "forma"
+                    ? "Tocca il centro della forma e trascina fino a un vertice: decidi grandezza e rotazione."
+                    : disposizione === "angoli"
                     ? "Trascina per disegnare il rettangolo: metto un elemento per angolo."
                     : "Tocca il campo per posare. Trascina un elemento già posato per spostarlo."}
           </p>
@@ -628,6 +693,7 @@ export function EditorEsercizio({
           onAllinea={allinea}
           onDistribuisci={distribuisci}
           onDuplica={duplica}
+          onForma={formaRegolare}
           onTogli={togli}
           onChiudi={() => setSelezionati([])}
         />
@@ -645,6 +711,7 @@ function Selezione({
   onAllinea,
   onDistribuisci,
   onDuplica,
+  onForma,
   onTogli,
   onChiudi,
 }: {
@@ -656,6 +723,7 @@ function Selezione({
   onAllinea: (asse: "x" | "y") => void;
   onDistribuisci: (asse: "x" | "y") => void;
   onDuplica: () => void;
+  onForma: () => void;
   onTogli: () => void;
   onChiudi: () => void;
 }) {
@@ -741,6 +809,11 @@ function Selezione({
               ↕ Stessa distanza in verticale
             </button>
           </>
+        ) : null}
+        {sel.filter((e) => e.t !== "freccia" && e.t !== "zona").length > 2 ? (
+          <button type="button" onClick={onForma} className={bottone} title="Li mette ai vertici di una forma regolare">
+            ⬠ Forma regolare ({sel.filter((e) => e.t !== "freccia" && e.t !== "zona").length} vertici)
+          </button>
         ) : null}
         <button type="button" onClick={onDuplica} className={bottone}>
           ⧉ Duplica
@@ -836,6 +909,8 @@ function Strumenti({
   setDisposizione,
   quanti,
   setQuanti,
+  forma,
+  setForma,
 }: {
   livello: Livello;
   strumento: Strumento;
@@ -848,6 +923,8 @@ function Strumenti({
   setDisposizione: (d: Disposizione) => void;
   quanti: number;
   setQuanti: (n: number) => void;
+  forma: Forma;
+  setForma: (f: Forma) => void;
 }) {
   const bottone = (id: Strumento, nome: string, icona: ReactNode, vista = "-2 -2 4 4") => (
     <button
@@ -931,6 +1008,7 @@ function Strumenti({
               ["singolo", "Uno alla volta"],
               ["fila", "In fila"],
               ["angoli", "4 angoli"],
+              ["forma", "Forma"],
             ] as const
           ).map(([id, t]) => (
             <button
@@ -942,13 +1020,34 @@ function Strumenti({
               {t}
             </button>
           ))}
-          {disposizione === "fila" ? (
+          {disposizione === "forma" ? (
+            <div className="flex w-full flex-wrap gap-1.5">
+              {FORME.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setForma(f.id)}
+                  className={`flex items-center gap-1 rounded-full border px-2.5 py-1 font-semibold ${forma === f.id ? "border-emerald-700 bg-emerald-700 text-white" : "border-slate-300 bg-white text-slate-600"}`}
+                >
+                  <svg viewBox="-1.2 -1.2 2.4 2.4" className="h-3.5 w-3.5" aria-hidden>
+                    {f.lati ? (
+                      <polygon points={vertici({ x: 0, y: 0 }, 1, f.lati, -90 + f.giro).map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="currentColor" strokeWidth={0.22} />
+                    ) : (
+                      <circle r={1} fill="none" stroke="currentColor" strokeWidth={0.22} />
+                    )}
+                  </svg>
+                  {f.nome}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {disposizione === "fila" || (disposizione === "forma" && forma === "cerchio") ? (
             <span className="flex items-center overflow-hidden rounded-full border border-slate-300 bg-white">
-              <button type="button" onClick={() => setQuanti(Math.max(2, quanti - 1))} className="px-2 py-1 font-bold" aria-label="Uno in meno nella fila">
+              <button type="button" onClick={() => setQuanti(Math.max(2, quanti - 1))} className="px-2 py-1 font-bold" aria-label="Uno in meno">
                 −
               </button>
               <span className="w-6 text-center font-bold tabular-nums">{quanti}</span>
-              <button type="button" onClick={() => setQuanti(Math.min(30, quanti + 1))} className="px-2 py-1 font-bold" aria-label="Uno in più nella fila">
+              <button type="button" onClick={() => setQuanti(Math.min(30, quanti + 1))} className="px-2 py-1 font-bold" aria-label="Uno in più">
                 +
               </button>
             </span>
