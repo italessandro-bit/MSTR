@@ -24,7 +24,7 @@ export function EditorLibreria({ iniziale, societaId, esercizioId }: { iniziale:
               const disegnato = e.stazioni.some((s) => s.area || s.elementi.length);
               if (disegnato && !confirm("Cambiando campo spazi e disegni ripartono da zero. Procedere?")) return;
               const m = misureDefault(f);
-              setE({ ...e, campo: m, stazioni: e.stazioni.map((s) => ({ ...stazioneVuota(m), titolo: s.titolo, squadre: s.squadre, jolly: s.jolly })) });
+              setE({ ...e, campo: m, stazioni: e.stazioni.map((s) => ({ ...stazioneVuota(m), titolo: s.titolo, tipo: s.tipo, perGruppo: s.perGruppo, squadre: s.squadre, jolly: s.jolly })) });
             }}
             className={`rounded-full border px-2.5 py-1 font-bold ${f === formato ? "border-emerald-700 bg-emerald-700 text-white" : "border-slate-300 bg-white"}`}
           >

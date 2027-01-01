@@ -217,9 +217,18 @@ export type Disegno = {
   area: Rettangolo | null; // spazio in cui si svolge
   elementi: Elemento[];
 };
+// Lavoro individuale, a piccoli gruppi (senza squadre) o a squadre
+export type TipoLavoro = "individuale" | "gruppi" | "squadre";
+export const TIPI_LAVORO: { id: TipoLavoro; nome: string; aiuto: string }[] = [
+  { id: "individuale", nome: "Individuale", aiuto: "Ognuno per sé" },
+  { id: "gruppi", nome: "Piccoli gruppi", aiuto: "Coppie, terzetti… senza squadre" },
+  { id: "squadre", nome: "A squadre", aiuto: "Una o più squadre, con jolly" },
+];
 export type Stazione = Disegno & {
   titolo: string;
-  squadre: number; // 1 = tutti insieme
+  tipo: TipoLavoro;
+  perGruppo: number; // ragazzi per gruppo (lavoro a piccoli gruppi)
+  squadre: number; // lavoro a squadre: quante (anche una)
   jolly: number;
   composizione: Gruppo[]; // chi è in ogni squadra (quando l'esercizio ha una stazione sola)
   jollyPersone: string[];
@@ -228,7 +237,7 @@ export type Esercizio = {
   titolo: string;
   descrizione: string;
   campo: Misure;
-  mister?: string; // chi segue il lavoro (mister o collaboratore)
+  mister: string[]; // chi segue il lavoro (mister o collaboratori)
   link?: Collegamento[]; // siti, video
   immagini?: string[]; // percorsi nello storage (bucket "esercizi")
   libreria?: string; // esercizio della libreria da cui viene
@@ -327,10 +336,10 @@ function leggiElemento(v: unknown, m: Misure): Elemento | null {
 }
 
 export function stazioneVuota(m: Misure, area: Rettangolo | null = null): Stazione {
-  return { titolo: "", campo: m, area, elementi: [], squadre: 1, jolly: 0, composizione: [], jollyPersone: [] };
+  return { titolo: "", campo: m, area, elementi: [], tipo: "individuale", perGruppo: 2, squadre: 2, jolly: 0, composizione: [], jollyPersone: [] };
 }
 export function esercizioVuoto(m: Misure, area: Rettangolo | null = null): Esercizio {
-  return { titolo: "", descrizione: "", campo: m, link: [], immagini: [], rotazione: 8, persone: [], gruppi: [], stazioni: [stazioneVuota(m, area)] };
+  return { titolo: "", descrizione: "", campo: m, mister: [], link: [], immagini: [], rotazione: 8, persone: [], gruppi: [], stazioni: [stazioneVuota(m, area)] };
 }
 
 export function leggiEsercizi(v: unknown, def: Misure): Esercizio[] {
@@ -353,11 +362,21 @@ function leggiDisegno(o: Record<string, unknown>, def: Misure): Disegno {
 
 export function leggiStazione(x: unknown, def: Misure): Stazione {
   const o = (x ?? {}) as Record<string, unknown>;
+  const squadre = n(o.squadre, 1, MAX_SQUADRE, 2);
+  const jolly = n(o.jolly, 0, MAX_JOLLY, 0);
+  // stazioni salvate prima dei tipi: "tutti insieme" diventa individuale
+  const tipo: TipoLavoro = TIPI_LAVORO.some((t) => t.id === o.tipo)
+    ? (o.tipo as TipoLavoro)
+    : Number(o.squadre) > 1 || jolly > 0
+      ? "squadre"
+      : "individuale";
   return {
     ...leggiDisegno(o, def),
     titolo: s(o.titolo, 120),
-    squadre: n(o.squadre, 1, MAX_SQUADRE, 1),
-    jolly: n(o.jolly, 0, MAX_JOLLY, 0),
+    tipo,
+    perGruppo: n(o.perGruppo, 2, 12, 2),
+    squadre,
+    jolly: tipo === "squadre" ? jolly : 0,
     composizione: leggiGruppi(o.composizione),
     jollyPersone: idPersone(o.jollyPersone, MAX_JOLLY),
   };
@@ -368,14 +387,19 @@ export function leggiStazione(x: unknown, def: Misure): Stazione {
 export function leggiEsercizio(x: unknown, def: Misure): Esercizio {
   const o = (x ?? {}) as Record<string, unknown>;
   const campo = { ...def, ...leggiMisure(o.campo, def) };
-  const mister = s(o.mister, 80).trim();
+  // chi segue: prima era un nome solo
+  const mister = (Array.isArray(o.mister) ? o.mister : [o.mister])
+    .filter((x): x is string => typeof x === "string" && x.trim() !== "")
+    .map((x) => x.trim().slice(0, 80))
+    .filter((x, i, l) => l.indexOf(x) === i)
+    .slice(0, 8);
   const libreria = typeof o.libreria === "string" && /^[0-9a-f-]{36}$/i.test(o.libreria) ? o.libreria : undefined;
   const stazioni =
     Array.isArray(o.stazioni) && o.stazioni.length
       ? o.stazioni.slice(0, MAX_STAZIONI).map((st) => leggiStazione(st, campo))
       : [{ ...stazioneVuota(campo), ...leggiDisegno(o, campo) }];
   return {
-    ...(mister ? { mister } : {}),
+    mister,
     ...(libreria ? { libreria } : {}),
     titolo: s(o.titolo, 120),
     descrizione: s(o.descrizione, 3000),
@@ -419,7 +443,7 @@ export function leggiSeduta(organizzazione: unknown, esercizi: unknown, def: Mis
     return [
       {
         ...e,
-        stazioni: [{ ...e.stazioni[0], squadre: org.numero, jolly: org.jolly, composizione: org.gruppi, jollyPersone: org.jollyPersone }],
+        stazioni: [{ ...e.stazioni[0], tipo: "squadre", squadre: org.numero, jolly: org.jolly, composizione: org.gruppi, jollyPersone: org.jollyPersone }],
       },
     ];
   }
@@ -449,8 +473,14 @@ export function stazioniDellaFase(esercizi: Esercizio[]) {
 }
 
 export function riassuntoStazione(st: Stazione): string {
-  if (st.squadre <= 1) return st.jolly ? `Tutti insieme + ${st.jolly} jolly` : "Tutti insieme";
-  return `${st.squadre} squadre${st.jolly ? ` + ${st.jolly} jolly` : ""}`;
+  if (st.tipo === "individuale") return "Lavoro individuale";
+  if (st.tipo === "gruppi") return st.perGruppo === 2 ? "A coppie" : st.perGruppo === 3 ? "A terzetti" : `A gruppi da ${st.perGruppo}`;
+  return `${st.squadre === 1 ? "Una squadra" : `${st.squadre} squadre`}${st.jolly ? ` + ${st.jolly} jolly` : ""}`;
+}
+
+// "Rossi M., Bianchi L."
+export function testoMister(e: { mister: string[] }): string {
+  return e.mister.join(", ");
 }
 
 export function riassuntoEsercizio(e: Esercizio): string {

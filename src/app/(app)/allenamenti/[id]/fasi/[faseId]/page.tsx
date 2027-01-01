@@ -8,7 +8,7 @@ import { AreaTesto, Campo, Intestazione, Scelta } from "@/components/ui";
 import { caricaCategorie } from "@/lib/categorie-lavoro";
 import { richiediSocieta } from "@/lib/contesto";
 import { uno } from "@/lib/dati";
-import { leggiRettangolo, leggiSeduta, misureCampo, orarioDopo, riassuntoEsercizio, riassuntoFase, riassuntoStazione } from "@/lib/seduta";
+import { leggiRettangolo, leggiSeduta, misureCampo, orarioDopo, riassuntoEsercizio, riassuntoFase, riassuntoStazione, testoMister } from "@/lib/seduta";
 import { leggiPreparatori, zoneOccupate } from "@/lib/preparatore";
 import { salvaFase, togliFase } from "../../../../azioni";
 import { nomiStaff } from "@/lib/preparatori-staff";
@@ -166,7 +166,7 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
               </p>
               <p className="mb-2 text-xs text-slate-600">
                 {riassuntoEsercizio(e)}
-                {e.mister ? ` · 👤 ${e.mister}` : ""}
+                {e.mister.length ? ` · 👤 ${testoMister(e)}` : ""}
               </p>
               <div className="space-y-3">
                 {e.stazioni.map((st, k) => (

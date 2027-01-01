@@ -45,7 +45,7 @@ export function perLibreria(e: Esercizio) {
     campo,
     area: areaEsercizio(e),
     elementi: [],
-    stazioni: e.stazioni.map((s) => ({ titolo: s.titolo, campo, area: s.area, elementi: s.elementi, squadre: s.squadre, jolly: s.jolly })),
+    stazioni: e.stazioni.map((s) => ({ titolo: s.titolo, campo, area: s.area, elementi: s.elementi, tipo: s.tipo, perGruppo: s.perGruppo, squadre: s.squadre, jolly: s.jolly })),
     rotazione: e.rotazione,
     link: e.link ?? [],
     immagini: e.immagini ?? [],
@@ -98,6 +98,6 @@ export function adattaDaLibreria(v: VoceLibreria, m: Misure, destinazione: Retta
     persone: prima?.persone ?? [],
     gruppi: [],
     stazioni,
-    ...(prima?.mister ? { mister: prima.mister } : {}),
+    mister: prima?.mister ?? [],
   };
 }

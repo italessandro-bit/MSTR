@@ -10,6 +10,7 @@ import {
   MAX_STAZIONI,
   NOMI_SQUADRE,
   stazioneVuota,
+  TIPI_LAVORO,
   type Esercizio,
   type Gruppo,
   type Rettangolo,
@@ -188,7 +189,7 @@ export function EditorLavoro({
   // Squadre della stazione (con i jolly come ultimo gruppo)
   const gruppiSquadre = (s: Stazione): Gruppo[] => [
     ...Array.from({ length: s.squadre }, (_, i) => ({
-      nome: s.squadre === 1 ? "In campo" : NOMI_SQUADRE[i],
+      nome: NOMI_SQUADRE[i],
       persone: s.composizione[i]?.persone ?? [],
     })),
     ...(s.jolly ? [{ nome: "Jolly", persone: s.jollyPersone }] : []),
@@ -219,18 +220,7 @@ export function EditorLavoro({
         className={classiInput}
         aria-label="Titolo dell'esercizio"
       />
-      {staff ? (
-        <label className="block text-xs font-medium text-slate-600">
-          Chi segue il lavoro
-          <input
-            list="staff-fase"
-            value={valore.mister ?? ""}
-            onChange={(ev) => cambia({ mister: ev.target.value || undefined })}
-            placeholder="Mister o collaboratore"
-            className={`${classiInput} mt-0.5`}
-          />
-        </label>
-      ) : null}
+      {staff ? <SceltaMister staff={staff} scelti={valore.mister} onChange={(mister) => cambia({ mister })} /> : null}
 
       {/* Stazioni e rotazione */}
       <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
@@ -318,45 +308,87 @@ export function EditorLavoro({
           />
         ) : null}
 
-        <div className="grid grid-cols-2 gap-2">
-          <label className="block text-xs font-medium text-slate-600">
-            Come si gioca
-            <select
-              value={st.squadre}
-              onChange={(ev) => cambiaStazione(k, { squadre: Number(ev.target.value), composizione: [], jollyPersone: [] })}
-              className={`${classiInput} mt-0.5`}
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-200/70 p-1">
+          {TIPI_LAVORO.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => cambiaStazione(k, { tipo: t.id, composizione: [], jollyPersone: [] })}
+              className={`rounded-lg px-1 py-1.5 text-center ${st.tipo === t.id ? "bg-white shadow-sm" : "text-slate-600"}`}
             >
-              <option value={1}>Tutti insieme</option>
-              {Array.from({ length: MAX_SQUADRE - 1 }, (_, i) => i + 2).map((n) => (
-                <option key={n} value={n}>
-                  {n} squadre
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-xs font-medium text-slate-600">
-            Jolly
-            <select
-              value={st.jolly}
-              onChange={(ev) => cambiaStazione(k, { jolly: Number(ev.target.value), composizione: [], jollyPersone: [] })}
-              className={`${classiInput} mt-0.5`}
-            >
-              {Array.from({ length: MAX_JOLLY + 1 }, (_, i) => i).map((n) => (
-                <option key={n} value={n}>
-                  {n === 0 ? "Nessuno" : n}
-                </option>
-              ))}
-            </select>
-          </label>
+              <span className="block text-xs font-bold">{t.nome}</span>
+              <span className="block text-[10px] leading-tight text-slate-500">{t.aiuto}</span>
+            </button>
+          ))}
         </div>
-        {perStazione > 0 && st.squadre > 1 ? (
-          <p className="text-xs text-slate-600">
-            Con {perStazione} ragazzi: {st.squadre} squadre da {Math.floor(Math.max(0, perStazione - st.jolly) / st.squadre)}
-            {(perStazione - st.jolly) % st.squadre ? ` (qualcuna da ${Math.floor((perStazione - st.jolly) / st.squadre) + 1})` : ""}
-            {st.jolly ? ` + ${st.jolly} jolly` : ""}
-          </p>
+
+        {st.tipo === "gruppi" ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <label className="flex items-center gap-1.5">
+              Ragazzi per gruppo
+              <select
+                value={st.perGruppo}
+                onChange={(ev) => cambiaStazione(k, { perGruppo: Number(ev.target.value) })}
+                className="rounded-lg border border-slate-300 bg-white px-2 py-1"
+              >
+                {Array.from({ length: 11 }, (_, i) => i + 2).map((x) => (
+                  <option key={x} value={x}>
+                    {x}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {perStazione > 0 ? (
+              <span className="text-xs text-slate-600">
+                Con {perStazione} ragazzi: {Math.max(1, Math.floor(perStazione / st.perGruppo))} gruppi
+                {perStazione % st.perGruppo && perStazione > st.perGruppo ? ` (${perStazione % st.perGruppo} in più da sistemare)` : ""}
+              </span>
+            ) : null}
+          </div>
         ) : null}
-        {m === 1 && ragazzi && quanti > 0 && (st.squadre > 1 || st.jolly > 0) ? (
+
+        {st.tipo === "squadre" ? (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block text-xs font-medium text-slate-600">
+                Squadre
+                <select
+                  value={st.squadre}
+                  onChange={(ev) => cambiaStazione(k, { squadre: Number(ev.target.value), composizione: [], jollyPersone: [] })}
+                  className={`${classiInput} mt-0.5`}
+                >
+                  {Array.from({ length: MAX_SQUADRE }, (_, i) => i + 1).map((x) => (
+                    <option key={x} value={x}>
+                      {x === 1 ? "1 squadra" : `${x} squadre`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-xs font-medium text-slate-600">
+                Jolly
+                <select
+                  value={st.jolly}
+                  onChange={(ev) => cambiaStazione(k, { jolly: Number(ev.target.value), composizione: [], jollyPersone: [] })}
+                  className={`${classiInput} mt-0.5`}
+                >
+                  {Array.from({ length: MAX_JOLLY + 1 }, (_, i) => i).map((x) => (
+                    <option key={x} value={x}>
+                      {x === 0 ? "Nessuno" : x}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {perStazione > 0 ? (
+              <p className="text-xs text-slate-600">
+                Con {perStazione} ragazzi: {st.squadre === 1 ? "una squadra" : `${st.squadre} squadre`} da {Math.floor(Math.max(0, perStazione - st.jolly) / st.squadre)}
+                {(perStazione - st.jolly) % st.squadre ? ` (qualcuna da ${Math.floor((perStazione - st.jolly) / st.squadre) + 1})` : ""}
+                {st.jolly ? ` + ${st.jolly} jolly` : ""}
+              </p>
+            ) : null}
+          </>
+        ) : null}
+        {m === 1 && ragazzi && quanti > 0 && st.tipo === "squadre" ? (
           <div className="space-y-1.5">
             <button type="button" onClick={faiSquadre} className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white">
               {st.composizione.length ? "Rifai le squadre" : "Fai le squadre"}
@@ -402,6 +434,60 @@ export function EditorLavoro({
         immagini={valore.immagini ?? []}
         onImmagini={(immagini) => cambia({ immagini })}
       />
+    </div>
+  );
+}
+
+// Chi segue il lavoro: uno o più dello staff, o altri nomi scritti a mano
+function SceltaMister({ staff, scelti, onChange }: { staff: string[]; scelti: string[]; onChange: (l: string[]) => void }) {
+  const [altro, setAltro] = useState("");
+  const tutti = [...staff, ...scelti.filter((x) => !staff.includes(x))];
+  const cambia = (nome: string) => onChange(scelti.includes(nome) ? scelti.filter((x) => x !== nome) : [...scelti, nome].slice(0, 8));
+  function aggiungi() {
+    const nome = altro.trim().slice(0, 80);
+    if (nome && !scelti.includes(nome)) onChange([...scelti, nome].slice(0, 8));
+    setAltro("");
+  }
+  return (
+    <div>
+      <p className="mb-1 text-xs font-medium text-slate-600">Chi segue il lavoro {scelti.length ? `(${scelti.length})` : ""}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {tutti.map((nome) => {
+          const si = scelti.includes(nome);
+          return (
+            <button
+              key={nome}
+              type="button"
+              onClick={() => cambia(nome)}
+              aria-pressed={si}
+              className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${si ? "border-emerald-700 bg-emerald-700 text-white" : "border-slate-300 bg-white text-slate-700"}`}
+            >
+              {si ? "✓ " : ""}
+              {nome}
+            </button>
+          );
+        })}
+        <span className="flex items-center gap-1">
+          <input
+            value={altro}
+            onChange={(ev) => setAltro(ev.target.value)}
+            onKeyDown={(ev) => {
+              if (ev.key === "Enter") {
+                ev.preventDefault();
+                aggiungi();
+              }
+            }}
+            placeholder="Altro nome"
+            className="w-28 rounded-full border border-dashed border-slate-300 bg-white px-2.5 py-1 text-xs"
+            aria-label="Aggiungi un altro nome"
+          />
+          {altro.trim() ? (
+            <button type="button" onClick={aggiungi} className="rounded-full bg-slate-900 px-2 py-1 text-xs font-bold text-white">
+              +
+            </button>
+          ) : null}
+        </span>
+      </div>
     </div>
   );
 }

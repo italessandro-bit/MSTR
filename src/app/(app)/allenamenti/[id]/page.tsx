@@ -23,6 +23,7 @@ import {
   orarioDopo,
   riassuntoEsercizio,
   riassuntoFase,
+  testoMister,
   leggiSeduta,
   areaEsercizio,
   nomeParte,
@@ -264,7 +265,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
                           ) : null;
                         })()}
                       </div>
-                      {f.esercizi.length > 1 || f.esercizi.some((e) => e.titolo || e.mister || e.stazioni.length > 1) ? (
+                      {f.esercizi.length > 1 || f.esercizi.some((e) => e.titolo || e.mister.length || e.stazioni.length > 1) ? (
                         <ul className="mt-1.5 space-y-0.5 text-xs">
                           {f.esercizi.map((e, k) => (
                             <li key={k} className="flex items-center gap-1.5">
@@ -283,7 +284,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
                                   · {riassuntoEsercizio(e)}
                                   {areaEsercizio(e) ? ` · ${misuraTesto(areaEsercizio(e)!)}` : ""}
                                 </span>
-                                {e.mister ? <span className="text-slate-600"> · 👤 {e.mister}</span> : null}
+                                {e.mister.length ? <span className="text-slate-600"> · 👤 {testoMister(e)}</span> : null}
                               </span>
                             </li>
                           ))}

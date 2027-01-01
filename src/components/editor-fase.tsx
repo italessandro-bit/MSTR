@@ -11,6 +11,7 @@ import {
   esercizioVuoto,
   misuraTesto,
   riassuntoEsercizio,
+  testoMister,
   type Esercizio,
   type Misure,
   type Rettangolo,
@@ -149,7 +150,7 @@ export function EditorFase({
                           {riassuntoEsercizio(e)}
                           {a ? ` · ${misuraTesto(a)}` : " · spazio da definire"}
                         </span>
-                        {e.mister ? <span className="block text-slate-600">👤 {e.mister}</span> : null}
+                        {e.mister.length ? <span className="block text-slate-600">👤 {testoMister(e)}</span> : null}
                       </span>
                     </button>
                   </li>
@@ -173,7 +174,7 @@ export function EditorFase({
                 <span className="block truncate font-bold">{e.titolo || "Senza titolo"}</span>
                 <span className="block truncate text-xs text-slate-600">
                   {riassuntoEsercizio(e)}
-                  {e.mister ? ` · 👤 ${e.mister}` : ""}
+                  {e.mister.length ? ` · 👤 ${testoMister(e)}` : ""}
                   {n > 1 ? ` · ${ragazziDi(e).length} ragazzi` : ""}
                 </span>
               </span>
@@ -259,11 +260,6 @@ export function EditorFase({
           </div>
         ))}
       </div>
-      <datalist id="staff-fase">
-        {staff.map((x) => (
-          <option key={x} value={x} />
-        ))}
-      </datalist>
     </div>
   );
 }
