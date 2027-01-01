@@ -1,5 +1,6 @@
 "use client";
 
+import { IconaPreparatore } from "@/components/icone-sport";
 import { useRef, useState, type PointerEvent as EventoPuntatore, type ReactNode } from "react";
 import { CampoMetri, NostraParte, PartiCampo, ZoneOccupate, unitaVista } from "@/components/campo-metri";
 import { NESSUNA_SCELTA, parteSotto, SceltaParteCampo, statoScelta, type SceltaParte } from "@/components/scelta-parte";
@@ -142,7 +143,7 @@ export function PannelloCampo({
         {TIPI_PREPARATORE.map((t) => (
           <div key={t.id} className="px-3 py-2">
           <div className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: t.colore }} />
+            <IconaPreparatore tipo={t.id} colore={t.colore} className="h-5 w-6" />
             <span className="min-w-0 flex-1 text-sm font-medium text-slate-800">{t.nome}</span>
             <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-slate-100 p-0.5 text-xs font-bold">
               {PRESENZE.map((x) => (
@@ -196,7 +197,11 @@ export function PannelloCampo({
                     modo === t.id ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-700"
                   }`}
                 >
-                  <span className="h-2 w-2 rounded-full" style={{ background: t.colore }} />
+                  {t.id === "parte" ? (
+                    <span className="h-2 w-2 rounded-full" style={{ background: t.colore }} />
+                  ) : (
+                    <IconaPreparatore tipo={t.id} colore={t.colore} className="h-3.5 w-4" />
+                  )}
                   {t.nome}
                 </button>
               ))}

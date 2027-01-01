@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IconaPreparatore } from "@/components/icone-sport";
 import { notFound } from "next/navigation";
 import { CampoEPorzione, Orario } from "@/components/campi-allenamento";
 import { misuraTesto, misureCampo, nomeParte } from "@/lib/seduta";
@@ -181,9 +182,10 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
                           <p className="text-xs text-slate-500">
                             {TIPI_PREPARATORE.map((t) => (
                               <span key={t.id} className="mr-2 whitespace-nowrap">
-                                <span
-                                  className="mr-1 inline-block h-1.5 w-1.5 rounded-full align-middle"
-                                  style={{ background: g.preparatori[t.id].presenza === "si" ? t.colore : "#cbd5e1" }}
+                                <IconaPreparatore
+                                  tipo={t.id}
+                                  colore={g.preparatori[t.id].presenza === "si" ? t.colore : "#cbd5e1"}
+                                  className="mr-1 inline-block h-3 w-3.5 align-middle"
                                 />
                                 {t.breve}: {testoPresenza(g.preparatori[t.id].presenza)}
                                 {g.preparatori[t.id].dove === "fuori" ? " (fuori dalla nostra parte)" : ""}

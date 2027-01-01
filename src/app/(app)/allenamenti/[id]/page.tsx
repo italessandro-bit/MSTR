@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IconaPreparatore } from "@/components/icone-sport";
 import { notFound } from "next/navigation";
 import { CampoEPorzione, Orario } from "@/components/campi-allenamento";
 import { ModuloAzione } from "@/components/modulo-azione";
@@ -159,7 +160,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
                 const p = preparatori[t.id];
                 return (
                   <li key={t.id}>
-                    <span className="mr-1 inline-block h-2 w-2 rounded-full align-middle" style={{ background: p.presenza === "si" ? t.colore : "#cbd5e1" }} />
+                    <IconaPreparatore tipo={t.id} colore={p.presenza === "si" ? t.colore : "#cbd5e1"} className="mr-1 inline-block h-3.5 w-4 align-middle" />
                     <b className="text-slate-800">{t.breve}</b>: {testoPresenza(p.presenza)}
                     {testoDove(t.id, p) ? ` · ${testoDove(t.id, p)}` : null}
                     {haZone(t.id, p)

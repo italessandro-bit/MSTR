@@ -1,31 +1,18 @@
+import { ScarpaCalcio } from "@/components/icone-sport";
+
 // Piccole icone per le schede dei giocatori.
 
-// Due impronte: quella del piede forte è colorata (entrambe se ambidestro).
+// Due scarpe da calcio: quella del piede forte è colorata (entrambe se ambidestro).
 export function Piedi({ piede }: { piede: string | null | undefined }) {
   const sinistro = piede === "sinistro" || piede === "ambidestro";
   const destro = piede === "destro" || piede === "ambidestro";
   const etichetta = piede ? `Piede ${piede}` : "Piede non indicato";
   return (
-    <svg viewBox="0 0 40 32" className="h-7 w-9 shrink-0" role="img" aria-label={etichetta}>
+    <svg viewBox="0 0 50 16" className="h-6 w-[4.7rem] shrink-0" role="img" aria-label={etichetta}>
       <title>{etichetta}</title>
-      <Impronta x={3} attivo={sinistro} specchio />
-      <Impronta x={21} attivo={destro} />
+      <ScarpaCalcio x={0} specchio colore={sinistro ? "#047857" : "#cbd5e1"} />
+      <ScarpaCalcio x={26} colore={destro ? "#047857" : "#cbd5e1"} />
     </svg>
-  );
-}
-
-function Impronta({ x, attivo, specchio }: { x: number; attivo: boolean; specchio?: boolean }) {
-  const colore = attivo ? "#047857" : "#cbd5e1";
-  return (
-    <g transform={specchio ? `translate(${x + 16} 0) scale(-1 1)` : `translate(${x} 0)`} fill={colore}>
-      {/* pianta */}
-      <path d="M8 9c3.6 0 5.6 3 5.6 7.2 0 3.2-1 5-1.6 7.4-.6 2.6-1.4 6.4-4.6 6.4-2.8 0-3.9-2.6-3.9-5.6 0-2.4.9-4.3.9-6.6C4.4 14 4.5 9 8 9Z" />
-      {/* dita */}
-      <circle cx="12.6" cy="5.6" r="1.9" />
-      <circle cx="9" cy="3.6" r="1.6" />
-      <circle cx="5.8" cy="4.4" r="1.4" />
-      <circle cx="3.6" cy="6.6" r="1.2" />
-    </g>
   );
 }
 
