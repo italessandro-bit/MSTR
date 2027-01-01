@@ -40,6 +40,31 @@ export const NOMI_LINEE: Record<TipoLinee, string> = {
 export const ASPETTI = Object.keys(NOMI_ASPETTO) as Aspetto[];
 export const TIPI_LINEE = Object.keys(NOMI_LINEE) as TipoLinee[];
 
+export const leggiColore = (v: unknown): string | null => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : null);
+
+// Colori tipici dei fondi indoor in resina (null = parquet in legno)
+export const COLORI_INDOOR: { colore: string | null; nome: string }[] = [
+  { colore: null, nome: "Parquet" },
+  { colore: "#2563eb", nome: "Blu" },
+  { colore: "#15803d", nome: "Verde" },
+  { colore: "#b45309", nome: "Arancio" },
+  { colore: "#b91c1c", nome: "Rosso" },
+  { colore: "#64748b", nome: "Grigio" },
+];
+
+// Descrizione breve di ogni aspetto, sotto la sua immagine
+export const DESCRIZIONE_ASPETTO: Record<Aspetto, string> = {
+  erba_naturale: "Erba naturale",
+  erba_sintetica: "Erba sintetica",
+  terra: "Terra",
+  sabbia: "Sabbia",
+  palestra: "Palestra / indoor",
+  neutro: "Altro",
+};
+
+// Dal fondo scelto per aspetto al fondo del campo
+export const fondoDaAspetto = (a: Aspetto): Fondo => (a === "neutro" ? "altro" : a);
+
 export const leggiFondo = (v: unknown): Fondo | null => (FONDI.includes(v as Fondo) ? (v as Fondo) : null);
 export const leggiAspetto = (v: unknown): Aspetto | null => (ASPETTI.includes(v as Aspetto) ? (v as Aspetto) : null);
 export const leggiLinee = (v: unknown): TipoLinee | null => (TIPI_LINEE.includes(v as TipoLinee) ? (v as TipoLinee) : null);

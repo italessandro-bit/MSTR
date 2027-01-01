@@ -6,6 +6,7 @@ import {
   aspettoAutomatico,
   formatoDi,
   leggiAspetto,
+  leggiColore,
   leggiFondo,
   leggiLinee,
   lineeAutomatiche,
@@ -26,6 +27,7 @@ export type Misure = {
   formato?: number | null;
   linee?: TipoLinee | null;
   aspetto?: Aspetto | null;
+  colore?: string | null; // colore del fondo indoor (vuoto = parquet)
   confini?: Confini | null;
 };
 
@@ -68,6 +70,7 @@ export function misureCampo(
     fondo?: string | null;
     linee?: string | null;
     aspetto?: string | null;
+    colore?: string | null;
     confini?: unknown;
   } | null,
 ): Misure {
@@ -79,6 +82,7 @@ export function misureCampo(
     formato: c?.formato_massimo ?? null,
     linee: leggiLinee(c?.linee),
     aspetto: leggiAspetto(c?.aspetto),
+    colore: leggiColore(c?.colore),
     confini: leggiConfini(c?.confini),
   };
 }

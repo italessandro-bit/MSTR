@@ -61,7 +61,7 @@ export default async function Allenamenti({ params }: PageProps<"/squadre/[id]/a
       .order("ora"),
     ctx.supabase
       .from("programma_allenamento")
-      .select("id, campo_id, porzione, preparatore, settimana, giorni, ora_inizio, ora_fine, data_inizio, data_fine, campo (nome, lunghezza_m, larghezza_m, formato_massimo, fondo, linee, aspetto, confini, luogo (nome))")
+      .select("id, campo_id, porzione, preparatore, settimana, giorni, ora_inizio, ora_fine, data_inizio, data_fine, campo (nome, lunghezza_m, larghezza_m, formato_massimo, fondo, linee, aspetto, colore, confini, luogo (nome))")
       .eq("squadra_id", id)
       .is("archiviato_il", null)
       .gte("data_fine", oggi)

@@ -40,13 +40,15 @@ export function CampoMetri({
   const bordo = lato * (confini ? 0.085 : 0.04);
   const vb = `${v.x - bordo} ${v.y - bordo} ${v.w + bordo * 2} ${v.h + bordo * 2}`;
   const aspetto = aspettoDi(misure);
-  const stile = ASPETTO[aspetto];
+  // Indoor in resina colorata: campo del colore scelto, linee bianche, niente listoni
+  const resina = aspetto === "palestra" && misure.colore ? misure.colore : null;
+  const stile = resina ? { fuori: "#334155", campo: resina, linee: "#ffffff", opacita: 0.9 } : ASPETTO[aspetto];
   const linea = Math.max(0.08, lato / 350);
   return (
     <svg ref={svgRef} viewBox={vb} className={`block touch-none select-none ${className}`} {...eventi}>
       <rect x={v.x - bordo} y={v.y - bordo} width={v.w + bordo * 2} height={v.h + bordo * 2} fill={stile.fuori} />
       <rect x={-linea * 6} y={-linea * 6} width={W + linea * 12} height={L + linea * 12} fill={stile.campo} />
-      <Superficie aspetto={aspetto} W={W} L={L} lato={lato} />
+      {resina ? null : <Superficie aspetto={aspetto} W={W} L={L} lato={lato} />}
       <Segnature tipo={lineeDi(misure)} W={W} L={L} linea={linea} colore={stile.linee} opacita={stile.opacita} />
       {confini ? <TestiConfini confini={confini} W={W} L={L} bordo={bordo} /> : null}
       {children}

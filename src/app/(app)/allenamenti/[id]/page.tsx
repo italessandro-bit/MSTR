@@ -47,7 +47,7 @@ export default async function SchedaAllenamento({ params }: PageProps<"/allename
     ctx.supabase
       .from("attivita")
       .select(
-        "id, data, data_programma, personalizzato, ora, ora_fine, stato, note, programma_id, campo_id, porzione, preparatore, squadra (id, nome), campo (nome, lunghezza_m, larghezza_m, formato_massimo, fondo, linee, aspetto, confini, luogo (nome))",
+        "id, data, data_programma, personalizzato, ora, ora_fine, stato, note, programma_id, campo_id, porzione, preparatore, squadra (id, nome), campo (nome, lunghezza_m, larghezza_m, formato_massimo, fondo, linee, aspetto, colore, confini, luogo (nome))",
       )
       .eq("id", id)
       .eq("tipo", "allenamento")

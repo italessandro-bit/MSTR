@@ -11,7 +11,7 @@ import { profiloDaModulo, profiloVuoto } from "@/lib/piano-gara";
 import { caricaCatalogo } from "@/lib/catalogo-gioco";
 import { uno } from "@/lib/dati";
 import { oggiIso } from "@/lib/formato";
-import { leggiAspetto, leggiFondo, leggiLinee } from "@/lib/disegno-campo";
+import { leggiAspetto, leggiColore, leggiFondo, leggiLinee } from "@/lib/disegno-campo";
 import { leggiPreparatori } from "@/lib/preparatore";
 import { giornoDellaData, leggiSettimana, NOMI_GIORNI, settimanaDelProgramma } from "@/lib/settimana";
 import {
@@ -578,6 +578,7 @@ function datiCampo(dati: FormData) {
     fondo: leggiFondo(testo(dati.get("fondo"))),
     linee: leggiLinee(testo(dati.get("linee"))),
     aspetto: leggiAspetto(testo(dati.get("aspetto"))),
+    colore: leggiColore(testo(dati.get("colore"))),
     formato_massimo: intero(dati.get("formato_massimo")),
     lunghezza_m: metri(dati.get("lunghezza_m"), 10, 130),
     larghezza_m: metri(dati.get("larghezza_m"), 5, 100),
@@ -1386,7 +1387,7 @@ export async function spostaSuVoceGioco(
 async function misureAllenamento(ctx: Awaited<ReturnType<typeof richiediSocieta>>, attivitaId: string) {
   const { data } = await ctx.supabase
     .from("attivita")
-    .select("campo (lunghezza_m, larghezza_m, formato_massimo, fondo, linee, aspetto, confini)")
+    .select("campo (lunghezza_m, larghezza_m, formato_massimo, fondo, linee, aspetto, colore, confini)")
     .eq("id", attivitaId)
     .single();
   return misureCampo(uno(data?.campo as unknown) as { lunghezza_m: number; larghezza_m: number; formato_massimo: number } | null);

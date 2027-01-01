@@ -20,6 +20,7 @@ type CampoRiga = {
   note: string | null;
   linee: string | null;
   aspetto: string | null;
+  colore: string | null;
   confini: unknown;
   archiviato_il: string | null;
 };
@@ -36,6 +37,7 @@ function CampiCampo({ c }: { c?: CampoRiga }) {
           fondo: c?.fondo ?? null,
           linee: c?.linee ?? null,
           aspetto: c?.aspetto ?? null,
+          colore: c?.colore ?? null,
           confini: leggiConfini(c?.confini),
         }}
       />
@@ -48,7 +50,7 @@ export default async function SchedaLuogo({ params }: PageProps<"/societa/luoghi
   const ctx = await richiediSocieta();
   const { data: luogo } = await ctx.supabase
     .from("luogo")
-    .select("id, nome, tipo, indirizzo, note, archiviato_il, campo (id, nome, fondo, formato_massimo, lunghezza_m, larghezza_m, note, linee, aspetto, confini, archiviato_il)")
+    .select("id, nome, tipo, indirizzo, note, archiviato_il, campo (id, nome, fondo, formato_massimo, lunghezza_m, larghezza_m, note, linee, aspetto, colore, confini, archiviato_il)")
     .eq("id", id)
     .maybeSingle();
   if (!luogo) notFound();
