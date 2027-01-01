@@ -5,13 +5,14 @@ import { ModuloAzione } from "@/components/modulo-azione";
 import { Campo, Etichetta, Intestazione, Scelta, Vuoto } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { leggiProfilo } from "@/lib/piano-gara";
+import { caricaCatalogo } from "@/lib/catalogo-gioco";
 import { creaTattica } from "../../../azioni";
 
 // Tattiche standard della squadra: una principale e altre alternative.
 export default async function Tattiche({ params }: PageProps<"/squadre/[id]/tattiche">) {
   const { id } = await params;
   const ctx = await richiediSocieta();
-  const [{ data: squadra }, { data: tattiche }, { data: ultima }] = await Promise.all([
+  const [{ data: squadra }, { data: tattiche }, { data: ultima }, catalogo] = await Promise.all([
     ctx.supabase.from("squadra").select("id, nome").eq("id", id).maybeSingle(),
     ctx.supabase
       .from("tattica")
@@ -29,6 +30,7 @@ export default async function Tattiche({ params }: PageProps<"/squadre/[id]/tatt
       .order("data", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    caricaCatalogo(ctx),
   ]);
   if (!squadra) notFound();
   const giocatori =
@@ -39,7 +41,10 @@ export default async function Tattiche({ params }: PageProps<"/squadre/[id]/tatt
       <Intestazione titolo="Tattiche" sottotitolo={squadra.nome} indietro={{ href: `/squadre/${id}`, testo: squadra.nome }} />
       <p className="mb-4 text-sm text-slate-600">
         Come gioca la squadra: modulo, alternative e le tre fasi del possesso. Nel piano gara di ogni partita ne scegli
-        una e la adatti all&apos;avversario.
+        una e la adatti all&apos;avversario.{" "}
+        <Link href="/societa/gioco" className="font-semibold text-emerald-700">
+          Personalizza domande e risposte
+        </Link>
       </p>
 
       {(tattiche ?? []).length === 0 ? (
@@ -59,7 +64,7 @@ export default async function Tattiche({ params }: PageProps<"/squadre/[id]/tatt
                   {t.principale ? <Etichetta tono="verde">Principale</Etichetta> : null}
                   <Etichetta>{t.giocatori_per_parte} vs {t.giocatori_per_parte}</Etichetta>
                 </div>
-                <RiassuntoProfilo profilo={leggiProfilo(t.profilo)} />
+                <RiassuntoProfilo profilo={leggiProfilo(t.profilo)} catalogo={catalogo} />
               </Link>
             </li>
           ))}

@@ -50,3 +50,49 @@ export function ModuloAzione({
     </form>
   );
 }
+
+// Variante compatta: campi e tasto piccolo sulla stessa riga (liste modificabili)
+export function ModuloCompatto({
+  azione,
+  children,
+  testoInvio,
+  tono = "neutro",
+  className = "",
+  titolo,
+}: {
+  azione: Azione;
+  children?: ReactNode;
+  testoInvio: string;
+  tono?: "neutro" | "verde" | "rosso";
+  className?: string;
+  titolo?: string;
+}) {
+  const [stato, esegui, inCorso] = useActionState(azione, undefined);
+  function invia(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    const dati = new FormData(evento.currentTarget);
+    startTransition(() => esegui(dati));
+  }
+  const toni = {
+    neutro: "border-slate-300 bg-white text-slate-700",
+    verde: "border-emerald-700 bg-emerald-700 text-white",
+    rosso: "border-red-200 bg-white text-red-700",
+  };
+  return (
+    <form onSubmit={invia} className={className}>
+      <div className="flex items-center gap-1.5">
+        {children}
+        <button
+          type="submit"
+          disabled={inCorso}
+          title={titolo}
+          aria-label={titolo}
+          className={`h-9 shrink-0 rounded-lg border px-2.5 text-xs font-bold disabled:opacity-50 ${toni[tono]}`}
+        >
+          {inCorso ? "…" : testoInvio}
+        </button>
+      </div>
+      {stato?.errore ? <p role="alert" className="mt-1 text-xs text-red-700">{stato.errore}</p> : null}
+    </form>
+  );
+}

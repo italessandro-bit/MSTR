@@ -5,18 +5,19 @@ import { Campo, Etichetta, Intestazione, Scelta } from "@/components/ui";
 import { moduliPer } from "@/lib/bordocampo/moduli";
 import { richiediSocieta } from "@/lib/contesto";
 import { leggiProfilo } from "@/lib/piano-gara";
+import { caricaCatalogo } from "@/lib/catalogo-gioco";
 import { eliminaTattica, rendiPrincipale, salvaTattica } from "../../../../azioni";
 
 export default async function SchedaTattica({ params }: PageProps<"/squadre/[id]/tattiche/[tatticaId]">) {
   const { id, tatticaId } = await params;
   const ctx = await richiediSocieta();
-  const { data: t } = await ctx.supabase
+  const [{ data: t }, catalogo] = await Promise.all([ctx.supabase
     .from("tattica")
     .select("id, nome, principale, giocatori_per_parte, profilo, squadra (id, nome)")
     .eq("id", tatticaId)
     .eq("squadra_id", id)
     .is("archiviato_il", null)
-    .maybeSingle();
+    .maybeSingle(), caricaCatalogo(ctx)]);
   if (!t) notFound();
   const squadra = t.squadra as unknown as { id: string; nome: string };
   const moduli = moduliPer(t.giocatori_per_parte as number).map((m) => m.nome);
@@ -43,7 +44,7 @@ export default async function SchedaTattica({ params }: PageProps<"/squadre/[id]
                 ))}
               </Scelta>
             </div>
-            <CampiProfilo prefisso="noi" valori={leggiProfilo(t.profilo)} moduli={moduli} />
+            <CampiProfilo prefisso="noi" valori={leggiProfilo(t.profilo)} moduli={moduli} catalogo={catalogo} />
           </ModuloAzione>
 
           <div className="mt-6 space-y-3 border-t border-slate-200 pt-4">

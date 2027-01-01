@@ -13,6 +13,7 @@ export default async function Societa() {
   const voci = [
     { href: "/societa/luoghi", titolo: "Luoghi e campi", testo: "Centri sportivi, stadi, oratori e i loro campi", n: luoghi ?? 0, unita: "luoghi" },
     { href: "/", titolo: "Squadre", testo: "Squadre della stagione, rose e staff", n: squadre ?? 0, unita: "squadre" },
+    { href: "/societa/gioco", titolo: "Classificazione del gioco", testo: "Domande e risposte per descrivere avversari e tattiche", n: null, unita: "" },
     { href: "/persone", titolo: "Persone", testo: "Anagrafica di giocatori, allenatori e collaboratori", n: persone ?? 0, unita: "persone" },
   ];
 
@@ -30,9 +31,11 @@ export default async function Societa() {
                 <span className="block text-lg font-bold">{v.titolo}</span>
                 <span className="block text-sm text-slate-600">{v.testo}</span>
               </span>
-              <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                {v.n} {v.unita}
-              </span>
+              {v.n !== null ? (
+                <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                  {v.n} {v.unita}
+                </span>
+              ) : null}
             </Link>
           </li>
         ))}

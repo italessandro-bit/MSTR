@@ -1,200 +1,233 @@
 // Classificazione del modo di giocare (avversario e nostre tattiche).
-// Fasi della fase di possesso, come nei modelli FIFA/UEFA e nelle tesi di
-// match analysis: costruzione (primo terzo), sviluppo (terzo centrale),
-// conclusione (ultimo terzo). Per ogni fase: modo, zona, velocità, giocate.
+//
+// Le FASI sono fisse: sono i momenti della partita dei modelli FIFA/UEFA.
+// Dentro ogni fase la società definisce le DOMANDE (dimensioni) e le
+// RISPOSTE (opzioni), modificabili dall'app. Regole per le domande:
+//  - una domanda descrive un solo aspetto (modo, zona, ritmo, giocata…);
+//  - le risposte di una domanda a scelta singola si escludono a vicenda;
+//  - lo stesso concetto non compare in due domande della stessa fase;
+//  - i giudizi ("dove soffre") sono domande a sé, non risposte mescolate.
 
-export type Voce = { id: string; testo: string };
+export type IdFase =
+  | "costruzione"
+  | "sviluppo"
+  | "conclusione"
+  | "difesa"
+  | "transizione_difensiva"
+  | "transizione_offensiva";
 
-export type Fase = {
-  id: "costruzione" | "sviluppo" | "conclusione";
-  titolo: string;
-  spiegazione: string;
-  modi: Voce[]; // scelta principale (una)
-  giocate: Voce[]; // caratteristiche (più di una)
+export const FASI: { id: IdFase; titolo: string; gruppo: "Con la palla" | "Senza palla"; spiegazione: string }[] = [
+  { id: "costruzione", titolo: "Costruzione", gruppo: "Con la palla", spiegazione: "Dalla rimessa del portiere al primo passaggio oltre la prima pressione." },
+  { id: "sviluppo", titolo: "Sviluppo", gruppo: "Con la palla", spiegazione: "Come porta la palla dalla propria metà campo all'ultimo terzo." },
+  { id: "conclusione", titolo: "Conclusione", gruppo: "Con la palla", spiegazione: "Come crea l'occasione e arriva al tiro nell'ultimo terzo." },
+  { id: "difesa", titolo: "Difesa", gruppo: "Senza palla", spiegazione: "Come difende quando l'avversario ha la palla in modo organizzato." },
+  { id: "transizione_difensiva", titolo: "Quando perde palla", gruppo: "Senza palla", spiegazione: "I secondi subito dopo aver perso il pallone." },
+  { id: "transizione_offensiva", titolo: "Quando recupera palla", gruppo: "Con la palla", spiegazione: "I secondi subito dopo aver recuperato il pallone." },
+];
+// Ordine di gioco: prima con la palla, poi senza
+export const ORDINE_FASI: IdFase[] = ["costruzione", "sviluppo", "conclusione", "transizione_offensiva", "difesa", "transizione_difensiva"];
+
+// Classificazione di partenza (la società poi la modifica)
+type DimensioneBase = { nome: string; aiuto?: string; multipla?: boolean; opzioni: string[] };
+export const CLASSIFICAZIONE_BASE: Record<IdFase | "condizioni", DimensioneBase[]> = {
+  condizioni: [
+    {
+      nome: "Quando cambia modulo",
+      opzioni: ["In svantaggio", "In vantaggio", "In parità nel finale", "Dopo l'intervallo", "In inferiorità numerica", "In superiorità numerica"],
+    },
+  ],
+  costruzione: [
+    { nome: "Uscita", aiuto: "Come riparte dal portiere", opzioni: ["Corta, palla a terra", "Lunga", "Corta, ma lunga se pressata"] },
+    { nome: "Bersaglio del lancio", aiuto: "Se lancia, verso chi", opzioni: ["Punta centrale", "Esterni alti", "Centrocampisti, sulla seconda palla"] },
+    {
+      nome: "Disposizione",
+      aiuto: "Chi costruisce dietro",
+      opzioni: ["Portiere e due centrali", "Tre dietro: mediano tra i centrali", "Tre dietro: terzino che resta basso", "Quattro in linea"],
+    },
+    { nome: "Lato preferito", opzioni: ["Sinistro", "Destro", "Nessuno"] },
+    { nome: "Sotto pressione", aiuto: "Cosa fa se la pressiamo alta", opzioni: ["Mantiene il possesso", "Lancia lungo", "Sbaglia e perde palla"] },
+  ],
+  sviluppo: [
+    { nome: "Stile", opzioni: ["Manovrato, con tanti passaggi", "Diretto, verticalizza appena può"] },
+    { nome: "Corridoio", aiuto: "Dove passa più spesso", opzioni: ["Fasce", "Centro", "Entrambi"] },
+    { nome: "Ritmo", opzioni: ["Lento", "Medio", "Alto"] },
+    {
+      nome: "Giocate ricorrenti",
+      multipla: true,
+      opzioni: [
+        "Sovrapposizioni sulle fasce",
+        "Combinazioni strette",
+        "Palla tra le linee",
+        "Lancio alle spalle della difesa",
+        "Sponda della punta",
+        "Conduzione palla al piede",
+        "Cambio di gioco",
+      ],
+    },
+  ],
+  conclusione: [
+    {
+      nome: "Rifinitura",
+      aiuto: "Come arriva la palla in zona tiro",
+      multipla: true,
+      opzioni: ["Cross dal fondo", "Cross dalla trequarti", "Palla filtrante", "Palla arretrata dal fondo", "Combinazione al limite", "Tiro da fuori", "Dribbling in area"],
+    },
+    { nome: "Giocatori in area", opzioni: ["Uno o due", "Tre", "Quattro o più"] },
+    { nome: "Chi conclude", opzioni: ["La punta di riferimento", "Inserimenti dei centrocampisti", "Esterni sul secondo palo", "Diversi, nessun riferimento"] },
+  ],
+  difesa: [
+    { nome: "Altezza del blocco", opzioni: ["Alto", "Medio", "Basso"] },
+    { nome: "Pressing", opzioni: ["Continuo", "Su segnali (retropassaggio, palla al terzino…)", "Nessuno, aspetta"] },
+    { nome: "Marcatura", opzioni: ["A zona", "A uomo", "Mista"] },
+    { nome: "Indirizza il gioco verso", opzioni: ["L'esterno", "Il centro", "Nessuna direzione"] },
+    {
+      nome: "Dove soffre",
+      multipla: true,
+      opzioni: ["Alle spalle dei terzini", "Tra le linee", "Sulle palle alte", "Sui cambi di gioco", "In velocità sui centrali"],
+    },
+  ],
+  transizione_difensiva: [
+    { nome: "Reazione", opzioni: ["Riaggredisce subito", "Ripiega subito", "Fa fallo tattico"] },
+    { nome: "Giocatori dietro la palla", aiuto: "Quando attacca, quanti restano a coprire", opzioni: ["Pochi (due o meno)", "Tre", "Quattro o più"] },
+  ],
+  transizione_offensiva: [
+    { nome: "Scelta", opzioni: ["Contropiede immediato", "Mette la palla al sicuro", "Dipende da dove recupera"] },
+    { nome: "Come risale", opzioni: ["Lancio sulla punta", "Conduzione palla al piede", "Passaggi corti e veloci"] },
+    { nome: "Giocatori che attaccano", opzioni: ["Uno o due", "Tre", "Quattro o più"] },
+  ],
 };
 
-export const ZONE: Voce[] = [
-  { id: "sinistra", testo: "Fascia sinistra" },
-  { id: "centro", testo: "Centro" },
-  { id: "destra", testo: "Fascia destra" },
-];
+// ---------------------------------------------------------------------
+// Catalogo della società (dal database)
+// ---------------------------------------------------------------------
+export type Opzione = { id: string; testo: string; archiviata: boolean };
+export type Dimensione = {
+  id: string;
+  fase: IdFase | "condizioni";
+  nome: string;
+  aiuto: string | null;
+  multipla: boolean;
+  archiviata: boolean;
+  opzioni: Opzione[];
+};
+export type Catalogo = Dimensione[];
 
-export const VELOCITA: Voce[] = [
-  { id: "lenta", testo: "Lenta, paziente" },
-  { id: "media", testo: "Media" },
-  { id: "veloce", testo: "Veloce, verticale" },
-];
+export const attive = <T extends { archiviata: boolean }>(v: T[]) => v.filter((x) => !x.archiviata);
+export function dimensioniDi(c: Catalogo, fase: IdFase | "condizioni"): Dimensione[] {
+  return attive(c.filter((d) => d.fase === fase));
+}
+export function testoOpzione(c: Catalogo, id: string): string | null {
+  for (const d of c) for (const o of d.opzioni) if (o.id === id) return o.testo;
+  return null;
+}
 
-export const FASI: Fase[] = [
-  {
-    id: "costruzione",
-    titolo: "Costruzione",
-    spiegazione: "Come esce dalla propria metà campo: rimesse del portiere e primi passaggi.",
-    modi: [
-      { id: "dal_basso", testo: "Dal basso, palla a terra" },
-      { id: "mista", testo: "Mista: dal basso, lancia se pressata" },
-      { id: "difensore_lancio", testo: "Passa al difensore, che lancia" },
-      { id: "rinvio_portiere", testo: "Rinvio lungo del portiere" },
-      { id: "lancio_seconda_palla", testo: "Lancio sulla punta e seconda palla" },
-    ],
-    giocate: [
-      { id: "portiere_coinvolto", testo: "Portiere coinvolto nel giro palla" },
-      { id: "centrali_larghi", testo: "Centrali larghi, portiere in mezzo" },
-      { id: "mediano_abbassato", testo: "Mediano che si abbassa tra i centrali" },
-      { id: "terzini_alti", testo: "Terzini alti e larghi" },
-      { id: "terzino_basso", testo: "Un terzino resta basso (difesa a 3)" },
-      { id: "vertice_basso", testo: "Vertice basso a ricevere" },
-      { id: "cerca_punta", testo: "Cerca la punta spalle alla porta" },
-      { id: "cerca_esterno", testo: "Cerca l'esterno alto sulla linea" },
-      { id: "regge_pressione", testo: "Regge il pressing" },
-      { id: "soffre_pressione", testo: "Sotto pressione sbaglia" },
-    ],
-  },
-  {
-    id: "sviluppo",
-    titolo: "Sviluppo",
-    spiegazione: "Come porta la palla nella metà campo avversaria.",
-    modi: [
-      { id: "possesso", testo: "Possesso e giro palla" },
-      { id: "fasce", testo: "Sulle fasce" },
-      { id: "centrale", testo: "Per vie centrali" },
-      { id: "diretto", testo: "Diretto, palla lunga avanti" },
-      { id: "ripartenza", testo: "Attende e riparte in contropiede" },
-    ],
-    giocate: [
-      { id: "sovrapposizioni", testo: "Sovrapposizioni dei terzini" },
-      { id: "combinazioni", testo: "Uno-due e combinazioni strette" },
-      { id: "cambi_gioco", testo: "Cambi di gioco" },
-      { id: "tra_le_linee", testo: "Palla tra le linee al trequartista" },
-      { id: "profondita", testo: "Palla in profondità alle spalle della difesa" },
-      { id: "sponda_punta", testo: "Sponda della punta e inserimenti" },
-      { id: "dribbling", testo: "Dribbling e conduzione individuale" },
-      { id: "seconde_palle", testo: "Attacca le seconde palle" },
-      { id: "giocatore_chiave", testo: "Passa quasi sempre da un giocatore chiave" },
-    ],
-  },
-  {
-    id: "conclusione",
-    titolo: "Conclusione",
-    spiegazione: "Come crea l'occasione e arriva al tiro nell'ultimo terzo.",
-    modi: [
-      { id: "cross_fondo", testo: "Cross dal fondo" },
-      { id: "cross_trequarti", testo: "Cross dalla trequarti" },
-      { id: "filtrante", testo: "Palla filtrante in profondità" },
-      { id: "combinazioni_area", testo: "Combinazioni al limite e in area" },
-      { id: "tiro_fuori", testo: "Tiro da fuori" },
-      { id: "individuale", testo: "Giocata individuale (uno contro uno)" },
-    ],
-    giocate: [
-      { id: "punta_testa", testo: "Punta forte di testa" },
-      { id: "primo_palo", testo: "Attacca il primo palo" },
-      { id: "secondo_palo", testo: "Attacca il secondo palo" },
-      { id: "palla_arretrata", testo: "Palla arretrata dal fondo" },
-      { id: "inserimenti", testo: "Inserimenti dei centrocampisti" },
-      { id: "tiratori", testo: "Ha tiratori dalla distanza" },
-      { id: "molti_in_area", testo: "Porta molti giocatori in area" },
-      { id: "palle_inattive", testo: "Pericolosa su palle inattive" },
-    ],
-  },
-];
-
-// Quando scatta un modulo alternativo ("SE")
-export const QUANDO: Voce[] = [
-  { id: "in_svantaggio", testo: "Se è in svantaggio" },
-  { id: "in_vantaggio", testo: "Se è in vantaggio" },
-  { id: "pareggio", testo: "Se è in parità nel finale" },
-  { id: "secondo_tempo", testo: "Nel secondo tempo" },
-  { id: "inferiorita", testo: "Se resta in inferiorità numerica" },
-  { id: "superiorita", testo: "Se è in superiorità numerica" },
-  { id: "altro", testo: "Altro (vedi nota)" },
-];
-
-export type ProfiloFase = { modo: string | null; zone: string[]; velocita: string | null; giocate: string[]; note: string };
-export type Alternativa = { modulo: string; quando: string; nota: string; contromossa?: string };
+// ---------------------------------------------------------------------
+// Profilo: come gioca una squadra (avversario o nostra tattica)
+// ---------------------------------------------------------------------
+export type Alternativa = { modulo: string; quando: string | null; nota: string; contromossa?: string };
+export type ProfiloFase = { scelte: Record<string, string[]>; note: string };
 export type Profilo = {
   modulo: string | null;
   alternative: Alternativa[];
-  fasi: Record<Fase["id"], ProfiloFase>;
+  fasi: Partial<Record<IdFase, ProfiloFase>>;
   note: string;
 };
 
 export const MAX_ALTERNATIVE = 3;
 
 export function profiloVuoto(): Profilo {
-  const fase = (): ProfiloFase => ({ modo: null, zone: [], velocita: null, giocate: [], note: "" });
-  return { modulo: null, alternative: [], fasi: { costruzione: fase(), sviluppo: fase(), conclusione: fase() }, note: "" };
+  return { modulo: null, alternative: [], fasi: {}, note: "" };
 }
 
-// Legge un profilo salvato (jsonb), tollerando campi mancanti
+export function faseDi(p: Profilo, f: IdFase): ProfiloFase {
+  return p.fasi[f] ?? { scelte: {}, note: "" };
+}
+
+// Legge un profilo salvato (jsonb), tollerando campi mancanti o vecchi formati
 export function leggiProfilo(v: unknown): Profilo {
   const base = profiloVuoto();
   if (!v || typeof v !== "object") return base;
-  const o = v as Partial<Profilo>;
-  const fasi = { ...base.fasi };
+  const o = v as Record<string, unknown>;
+  const fasi: Profilo["fasi"] = {};
+  const lette = (o.fasi ?? {}) as Record<string, Record<string, unknown>>;
   for (const f of FASI) {
-    const x = (o.fasi?.[f.id] ?? {}) as Partial<ProfiloFase>;
-    fasi[f.id] = {
-      modo: typeof x.modo === "string" ? x.modo : null,
-      zone: Array.isArray(x.zone) ? x.zone : [],
-      velocita: typeof x.velocita === "string" ? x.velocita : null,
-      giocate: Array.isArray(x.giocate) ? x.giocate : [],
-      note: typeof x.note === "string" ? x.note : "",
-    };
+    const x = lette[f.id];
+    if (!x || typeof x !== "object" || typeof x.scelte !== "object" || !x.scelte) continue;
+    const scelte: Record<string, string[]> = {};
+    for (const [k, val] of Object.entries(x.scelte as Record<string, unknown>))
+      if (Array.isArray(val)) scelte[k] = val.filter((s): s is string => typeof s === "string");
+    fasi[f.id] = { scelte, note: typeof x.note === "string" ? x.note : "" };
   }
+  const alternative = Array.isArray(o.alternative)
+    ? (o.alternative as Record<string, unknown>[])
+        .filter((a) => a && typeof a.modulo === "string")
+        .map((a) => ({
+          modulo: a.modulo as string,
+          quando: typeof a.quando === "string" && /^[0-9a-f-]{36}$/.test(a.quando) ? a.quando : null,
+          nota: typeof a.nota === "string" ? a.nota : "",
+          contromossa: typeof a.contromossa === "string" ? a.contromossa : undefined,
+        }))
+    : [];
   return {
     modulo: typeof o.modulo === "string" ? o.modulo : null,
-    alternative: Array.isArray(o.alternative) ? o.alternative.filter((a) => a && typeof a.modulo === "string") : [],
+    alternative,
     fasi,
     note: typeof o.note === "string" ? o.note : "",
   };
 }
 
-// Costruisce un profilo dai campi di un modulo (prefisso: "avv" o "noi")
-export function profiloDaModulo(dati: FormData, p: string): Profilo {
+export function profiloVuotoDavvero(p: Profilo): boolean {
+  return (
+    !p.modulo &&
+    p.alternative.length === 0 &&
+    !p.note &&
+    Object.values(p.fasi).every((f) => !f || (!f.note && Object.values(f.scelte).every((s) => s.length === 0)))
+  );
+}
+
+// Costruisce un profilo dai campi di un modulo (prefisso: "avv" o "noi"),
+// tenendo solo le risposte che esistono nel catalogo
+export function profiloDaModulo(dati: FormData, p: string, catalogo: Catalogo): Profilo {
   const t = (k: string) => {
     const v = dati.get(`${p}.${k}`);
     return typeof v === "string" && v.trim() ? v.trim() : null;
   };
-  const tutti = (k: string) => dati.getAll(`${p}.${k}`).filter((v): v is string => typeof v === "string" && v !== "");
-  const valido = (v: string | null, voci: Voce[]) => (v && voci.some((x) => x.id === v) ? v : null);
-  const validi = (vv: string[], voci: Voce[]) => vv.filter((v) => voci.some((x) => x.id === v));
-
   const profilo = profiloVuoto();
   profilo.modulo = t("modulo");
   profilo.note = t("note") ?? "";
+  const condizioni = new Set(catalogo.filter((d) => d.fase === "condizioni").flatMap((d) => d.opzioni.map((o) => o.id)));
   for (let i = 0; i < MAX_ALTERNATIVE; i++) {
     const modulo = t(`alt${i}.modulo`);
     if (!modulo) continue;
+    const quando = t(`alt${i}.quando`);
     profilo.alternative.push({
       modulo,
-      quando: valido(t(`alt${i}.quando`), QUANDO) ?? "altro",
+      quando: quando && condizioni.has(quando) ? quando : null,
       nota: t(`alt${i}.nota`) ?? "",
       contromossa: t(`alt${i}.contromossa`) ?? undefined,
     });
   }
   for (const f of FASI) {
-    profilo.fasi[f.id] = {
-      modo: valido(t(`${f.id}.modo`), f.modi),
-      zone: validi(tutti(`${f.id}.zone`), ZONE),
-      velocita: valido(t(`${f.id}.velocita`), VELOCITA),
-      giocate: validi(tutti(`${f.id}.giocate`), f.giocate),
-      note: t(`${f.id}.note`) ?? "",
-    };
+    const scelte: Record<string, string[]> = {};
+    for (const d of catalogo.filter((x) => x.fase === f.id)) {
+      const valide = new Set(d.opzioni.map((o) => o.id));
+      const date = dati.getAll(`${p}.${d.id}`).filter((v): v is string => typeof v === "string" && valide.has(v));
+      if (date.length) scelte[d.id] = d.multipla ? date : date.slice(0, 1);
+    }
+    const note = t(`${f.id}.note`) ?? "";
+    if (Object.keys(scelte).length || note) profilo.fasi[f.id] = { scelte, note };
   }
   return profilo;
 }
 
-export function testoDi(voci: Voce[], id: string | null | undefined): string | null {
-  return voci.find((v) => v.id === id)?.testo ?? null;
-}
-
-// Riassunto in una riga di una fase (per le schede compatte)
-export function riassuntoFase(f: Fase, x: ProfiloFase): string {
-  return [
-    testoDi(f.modi, x.modo),
-    x.zone.length ? x.zone.map((z) => testoDi(ZONE, z)).join(", ") : null,
-    testoDi(VELOCITA, x.velocita),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+// Riassunto di una fase: "Domanda: risposta, risposta" per le domande compilate
+export function riassuntoFase(c: Catalogo, p: Profilo, f: IdFase): { nome: string; testo: string }[] {
+  const x = faseDi(p, f);
+  return c
+    .filter((d) => d.fase === f)
+    .map((d) => ({
+      nome: d.nome,
+      testo: (x.scelte[d.id] ?? []).map((id) => testoOpzione(c, id)).filter(Boolean).join(", "),
+    }))
+    .filter((r) => r.testo);
 }

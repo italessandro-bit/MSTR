@@ -8,7 +8,8 @@ import { moduliPer } from "@/lib/bordocampo/moduli";
 import { richiediSocieta } from "@/lib/contesto";
 import { uno } from "@/lib/dati";
 import { data as formattaData } from "@/lib/formato";
-import { QUANDO, leggiProfilo, testoDi } from "@/lib/piano-gara";
+import { leggiProfilo, profiloVuotoDavvero, testoOpzione } from "@/lib/piano-gara";
+import { caricaCatalogo } from "@/lib/catalogo-gioco";
 import { applicaTattica, riprendiAvversario, salvaAvversario, salvaNoi, salvaNotePiano } from "../../../azioni";
 
 const SEZIONI = [
@@ -37,7 +38,7 @@ export default async function PianoGara({ params, searchParams }: PageProps<"/pa
   if (!partita) notFound();
   const squadraId = att.squadra_id as string;
 
-  const [{ data: tattiche }, { data: precedenti }] = await Promise.all([
+  const [{ data: tattiche }, { data: precedenti }, catalogo] = await Promise.all([
     ctx.supabase
       .from("tattica")
       .select("id, nome, principale, giocatori_per_parte, profilo")
@@ -56,6 +57,7 @@ export default async function PianoGara({ params, searchParams }: PageProps<"/pa
       .ilike("partita.avversario", partita.avversario.replace(/[%_\\]/g, "\\$&"))
       .order("data", { ascending: false })
       .limit(3),
+    caricaCatalogo(ctx),
   ]);
 
   const avversario = leggiProfilo(piano?.avversario);
@@ -66,9 +68,9 @@ export default async function PianoGara({ params, searchParams }: PageProps<"/pa
   const moduli = moduliPer(partita.giocatori_per_parte).map((m) => m.nome);
   const daRiprendere = (precedenti ?? []).find((p) => {
     const pg = uno(p.piano_gara as unknown) as { avversario: unknown } | null;
-    return pg && JSON.stringify(leggiProfilo(pg.avversario)) !== JSON.stringify(leggiProfilo(null));
+    return pg && !profiloVuotoDavvero(leggiProfilo(pg.avversario));
   });
-  const avversarioVuoto = JSON.stringify(avversario) === JSON.stringify(leggiProfilo(null));
+  const avversarioVuoto = profiloVuotoDavvero(avversario);
   const puo = ctx.puoGestire;
 
   return (
@@ -96,7 +98,10 @@ export default async function PianoGara({ params, searchParams }: PageProps<"/pa
         <section>
           <p className="mb-3 text-sm text-slate-600">
             Come gioca <b>{partita.avversario}</b>. Per ogni modulo alternativo indica quando lo usano e la nostra
-            contromossa.
+            contromossa.{" "}
+            <Link href="/societa/gioco" className="font-semibold text-emerald-700">
+              Personalizza le voci
+            </Link>
           </p>
           {puo && avversarioVuoto && daRiprendere ? (
             <div className="mb-3 rounded-2xl border border-sky-200 bg-sky-50 p-3">
@@ -110,10 +115,10 @@ export default async function PianoGara({ params, searchParams }: PageProps<"/pa
           ) : null}
           {puo ? (
             <ModuloAzione azione={salvaAvversario.bind(null, id)} testoInvio="Salva scheda avversario">
-              <CampiProfilo prefisso="avv" valori={avversario} moduli={moduli} contromosse />
+              <CampiProfilo prefisso="avv" valori={avversario} moduli={moduli} contromosse catalogo={catalogo} />
             </ModuloAzione>
           ) : (
-            <RiassuntoProfilo profilo={avversario} />
+            <RiassuntoProfilo profilo={avversario} catalogo={catalogo} />
           )}
         </section>
       ) : null}
@@ -123,12 +128,12 @@ export default async function PianoGara({ params, searchParams }: PageProps<"/pa
           {/* Promemoria dell'avversario e dei suoi "SE" */}
           <div className="rounded-2xl border border-slate-200 bg-white p-3">
             <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">L&apos;avversario</p>
-            <RiassuntoProfilo profilo={avversario} vuoto="Scheda avversario non compilata." />
+            <RiassuntoProfilo profilo={avversario} catalogo={catalogo} vuoto="Scheda avversario non compilata." />
             {avversario.alternative.length ? (
               <ul className="mt-2 space-y-1.5 border-t border-slate-100 pt-2">
                 {avversario.alternative.map((a, i) => (
                   <li key={i} className="text-sm">
-                    <span className="font-semibold">SE</span> {(testoDi(QUANDO, a.quando) ?? "").replace(/^Se /, "").toLowerCase()} passa al{" "}
+                    <span className="font-semibold">SE</span> {a.quando ? (testoOpzione(catalogo, a.quando) ?? "").toLowerCase() : "cambia"}, passa al{" "}
                     <b>{a.modulo}</b>
                     {a.contromossa ? (
                       <>
@@ -192,10 +197,10 @@ export default async function PianoGara({ params, searchParams }: PageProps<"/pa
             puo ? (
               <ModuloAzione azione={salvaNoi.bind(null, id)} testoInvio="Salva per questa partita">
                 <p className="text-xs text-slate-500">Le modifiche valgono solo per questa partita: la tattica standard non cambia.</p>
-                <CampiProfilo prefisso="noi" valori={noi} moduli={moduli} />
+                <CampiProfilo prefisso="noi" valori={noi} moduli={moduli} catalogo={catalogo} />
               </ModuloAzione>
             ) : (
-              <RiassuntoProfilo profilo={noi} />
+              <RiassuntoProfilo profilo={noi} catalogo={catalogo} />
             )
           ) : null}
         </section>

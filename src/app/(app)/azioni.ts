@@ -8,6 +8,7 @@ import { messaggioErrore } from "@/lib/errori";
 import { intero, testo } from "@/lib/formato";
 import { posizioniValide, ruoloValido } from "@/lib/ruoli";
 import { profiloDaModulo, profiloVuoto } from "@/lib/piano-gara";
+import { caricaCatalogo } from "@/lib/catalogo-gioco";
 
 function aggiorna() {
   revalidatePath("/", "layout");
@@ -913,7 +914,7 @@ export async function salvaTattica(tatticaId: string, _: Esito, dati: FormData):
     .update({
       nome,
       ...(giocatori ? { giocatori_per_parte: Math.min(11, Math.max(3, giocatori)) } : {}),
-      profilo: profiloDaModulo(dati, "noi"),
+      profilo: profiloDaModulo(dati, "noi", await caricaCatalogo(ctx)),
     })
     .eq("id", tatticaId);
   if (error) return { errore: messaggioErrore(error) };
@@ -959,7 +960,8 @@ async function salvaPiano(attivitaId: string, campi: Record<string, unknown>): P
 }
 
 export async function salvaAvversario(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
-  return (await salvaPiano(attivitaId, { avversario: profiloDaModulo(dati, "avv") })) ?? { messaggio: "Scheda avversario salvata." };
+  const ctx = await richiediSocieta();
+  return (await salvaPiano(attivitaId, { avversario: profiloDaModulo(dati, "avv", await caricaCatalogo(ctx)) })) ?? { messaggio: "Scheda avversario salvata." };
 }
 
 // Riprende la scheda dell'avversario da un piano gara precedente (es. andata)
@@ -982,9 +984,135 @@ export async function applicaTattica(attivitaId: string, _: Esito, dati: FormDat
 }
 
 export async function salvaNoi(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
-  return (await salvaPiano(attivitaId, { noi: profiloDaModulo(dati, "noi") })) ?? { messaggio: "Salvato per questa partita." };
+  const ctx = await richiediSocieta();
+  return (await salvaPiano(attivitaId, { noi: profiloDaModulo(dati, "noi", await caricaCatalogo(ctx)) })) ?? { messaggio: "Salvato per questa partita." };
 }
 
 export async function salvaNotePiano(attivitaId: string, _: Esito, dati: FormData): Promise<Esito> {
   return (await salvaPiano(attivitaId, { note: testo(dati.get("note")) })) ?? { messaggio: "Note salvate." };
+}
+
+// ---------------------------------------------------------------------
+// Classificazione del gioco (domande e risposte della società)
+// ---------------------------------------------------------------------
+const FASI_GIOCO = ["condizioni", "costruzione", "sviluppo", "conclusione", "difesa", "transizione_difensiva", "transizione_offensiva"];
+
+export async function aggiungiDomanda(fase: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const nome = testo(dati.get("nome"));
+  if (!nome) return { errore: "Scrivi la domanda." };
+  if (!FASI_GIOCO.includes(fase)) return { errore: "Fase non valida." };
+  const { data: ultima } = await ctx.supabase
+    .from("dimensione_gioco")
+    .select("ordine")
+    .eq("societa_id", ctx.societa.id)
+    .eq("fase", fase)
+    .order("ordine", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { error } = await ctx.supabase.from("dimensione_gioco").insert({
+    societa_id: ctx.societa.id,
+    fase,
+    nome,
+    multipla: dati.get("multipla") === "si",
+    ordine: ((ultima?.ordine as number | undefined) ?? 0) + 10,
+  });
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: "Domanda aggiunta." };
+}
+
+export async function modificaDomanda(id: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const nome = testo(dati.get("nome"));
+  if (!nome) return { errore: "La domanda non può essere vuota." };
+  const { error } = await ctx.supabase
+    .from("dimensione_gioco")
+    .update({ nome, aiuto: testo(dati.get("aiuto")), multipla: dati.get("multipla") === "si" })
+    .eq("id", id);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return { messaggio: "Salvato." };
+}
+
+// Toglie (archivia) o rimette una domanda o una risposta
+export async function archiviaVoceGioco(
+  tabella: "dimensione_gioco" | "opzione_gioco",
+  id: string,
+  togli: boolean,
+  _: Esito,
+  dati: FormData,
+): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const { error } = await ctx.supabase
+    .from(tabella)
+    .update({ archiviato_il: togli ? new Date().toISOString() : null })
+    .eq("id", id);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return undefined;
+}
+
+export async function aggiungiRisposta(dimensioneId: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const t = testo(dati.get("testo"));
+  if (!t) return { errore: "Scrivi la risposta." };
+  const { data: ultima } = await ctx.supabase
+    .from("opzione_gioco")
+    .select("ordine")
+    .eq("dimensione_id", dimensioneId)
+    .order("ordine", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { error } = await ctx.supabase.from("opzione_gioco").insert({
+    societa_id: ctx.societa.id,
+    dimensione_id: dimensioneId,
+    testo: t,
+    ordine: ((ultima?.ordine as number | undefined) ?? 0) + 10,
+  });
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return undefined;
+}
+
+export async function modificaRisposta(id: string, _: Esito, dati: FormData): Promise<Esito> {
+  const ctx = await richiediSocieta();
+  const t = testo(dati.get("testo"));
+  if (!t) return { errore: "La risposta non può essere vuota." };
+  const { error } = await ctx.supabase.from("opzione_gioco").update({ testo: t }).eq("id", id);
+  if (error) return { errore: messaggioErrore(error) };
+  aggiorna();
+  return undefined;
+}
+
+// Sposta una domanda o una risposta di un posto più su (scambia l'ordine con la precedente)
+export async function spostaSuVoceGioco(
+  tabella: "dimensione_gioco" | "opzione_gioco",
+  id: string,
+  _: Esito,
+  dati: FormData,
+): Promise<Esito> {
+  void dati;
+  const ctx = await richiediSocieta();
+  const gruppo = tabella === "dimensione_gioco" ? "fase" : "dimensione_id";
+  const { data: voce } = await ctx.supabase.from(tabella).select(`ordine, ${gruppo}`).eq("id", id).single();
+  if (!voce) return { errore: "Voce non trovata." };
+  const v = voce as unknown as Record<string, unknown>;
+  const { data: prima } = await ctx.supabase
+    .from(tabella)
+    .select("id, ordine")
+    .eq("societa_id", ctx.societa.id)
+    .eq(gruppo, v[gruppo] as string)
+    .is("archiviato_il", null)
+    .lt("ordine", v.ordine as number)
+    .order("ordine", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!prima) return undefined;
+  const a = await ctx.supabase.from(tabella).update({ ordine: prima.ordine }).eq("id", id);
+  const b = await ctx.supabase.from(tabella).update({ ordine: v.ordine }).eq("id", prima.id);
+  if (a.error || b.error) return { errore: messaggioErrore(a.error ?? b.error) };
+  aggiorna();
+  return undefined;
 }
