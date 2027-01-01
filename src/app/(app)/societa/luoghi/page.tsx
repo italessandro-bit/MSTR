@@ -4,6 +4,7 @@ import { Campo, Intestazione, Scelta, Vuoto } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { NOMI_TIPO_LUOGO } from "@/lib/luoghi";
 import { creaLuogo, ripristinaLuogo } from "../../azioni";
+import { IndirizzoMappa } from "@/components/indirizzo-mappa";
 
 type Luogo = {
   id: string;
@@ -45,7 +46,7 @@ export default async function Luoghi() {
                 </option>
               ))}
             </Scelta>
-            <Campo etichetta="Indirizzo" name="indirizzo" placeholder="Facoltativo" />
+            <IndirizzoMappa indirizzo={null} link={null} nome={null} />
           </ModuloAzione>
         </div>
       </details>

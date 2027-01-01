@@ -41,3 +41,22 @@ export async function caricaCampi(supabase: unknown): Promise<CampoConLuogo[]> {
     (a, b) => (a.luogo?.nome ?? "").localeCompare(b.luogo?.nome ?? "") || a.nome.localeCompare(b.nome),
   );
 }
+
+// Link per aprire il luogo in Google Maps: quello salvato, altrimenti una
+// ricerca per nome e indirizzo
+export function linkMappa(indirizzo: string | null, nome: string | null, link: string | null): string | null {
+  if (link) return link;
+  const q = [nome, indirizzo].filter(Boolean).join(", ");
+  return q ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : null;
+}
+
+// Accetta solo link https (Maps o altri servizi di mappe)
+export function leggiLinkMappa(v: string | null): string | null {
+  if (!v) return null;
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" ? u.toString().slice(0, 500) : null;
+  } catch {
+    return null;
+  }
+}

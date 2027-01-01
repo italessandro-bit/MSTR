@@ -11,6 +11,7 @@ import { profiloDaModulo, profiloVuoto } from "@/lib/piano-gara";
 import { caricaCatalogo } from "@/lib/catalogo-gioco";
 import { uno } from "@/lib/dati";
 import { oggiIso } from "@/lib/formato";
+import { leggiLinkMappa } from "@/lib/luoghi";
 import { leggiAspetto, leggiColore, leggiFondo, leggiLinee } from "@/lib/disegno-campo";
 import { leggiPreparatori } from "@/lib/preparatore";
 import { giornoDellaData, leggiSettimana, NOMI_GIORNI, settimanaDelProgramma } from "@/lib/settimana";
@@ -539,7 +540,13 @@ export async function creaLuogo(_: Esito, dati: FormData): Promise<Esito> {
   const tipo = TIPI_LUOGO.find((t) => t === testo(dati.get("tipo"))) ?? "centro_sportivo";
   const { data, error } = await ctx.supabase
     .from("luogo")
-    .insert({ societa_id: ctx.societa.id, nome, tipo, indirizzo: testo(dati.get("indirizzo")) })
+    .insert({
+      societa_id: ctx.societa.id,
+      nome,
+      tipo,
+      indirizzo: testo(dati.get("indirizzo")),
+      link_mappa: leggiLinkMappa(testo(dati.get("link_mappa"))),
+    })
     .select("id")
     .single();
   if (error) {
@@ -557,7 +564,13 @@ export async function aggiornaLuogo(luogoId: string, _: Esito, dati: FormData): 
   const tipo = TIPI_LUOGO.find((t) => t === testo(dati.get("tipo"))) ?? "centro_sportivo";
   const { error } = await ctx.supabase
     .from("luogo")
-    .update({ nome, tipo, indirizzo: testo(dati.get("indirizzo")), note: testo(dati.get("note")) })
+    .update({
+      nome,
+      tipo,
+      indirizzo: testo(dati.get("indirizzo")),
+      link_mappa: leggiLinkMappa(testo(dati.get("link_mappa"))),
+      note: testo(dati.get("note")),
+    })
     .eq("id", luogoId);
   if (error) {
     if (error.code === "23505") return { errore: "Esiste già un luogo con questo nome." };

@@ -18,7 +18,7 @@ import {
   type Aspetto,
   type TipoLinee,
 } from "@/lib/disegno-campo";
-import { misureDefault, type Confini, type Misure } from "@/lib/seduta";
+import { misureDefault, type Confini, type LatoCampo, type Misure } from "@/lib/seduta";
 
 const classi = "mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900";
 
@@ -68,8 +68,6 @@ export function ConfigurazioneCampo({ iniziale }: { iniziale: Iniziale }) {
     colore: aspetto === "palestra" ? colore : null,
     confini: c,
   };
-  // In scala con un campo a 11: un campo piccolo si vede piccolo
-  const riferimento = Math.max(68, larghezza, (lunghezza * 68) / 105);
 
   return (
     <div className="space-y-3">
@@ -164,39 +162,102 @@ export function ConfigurazioneCampo({ iniziale }: { iniziale: Iniziale }) {
         </div>
       </div>
 
-      <fieldset className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-        <legend className="px-1 text-sm font-medium text-slate-700">Cosa c&apos;è attorno</legend>
-        <p className="mb-2 text-xs text-slate-500">Per ogni lato, cosa confina col campo (es. Campo 2, recinzione, spogliatoi, parcheggio).</p>
-        <Lato nome="confine_alto" etichetta="Dietro la porta in alto" valore={c.alto} onChange={(v) => setC({ ...c, alto: v })} />
-        <div className="my-2 grid grid-cols-[1fr_8.5rem_1fr] items-center gap-2">
-          <Lato nome="confine_sinistra" etichetta="A sinistra" valore={c.sinistra} onChange={(v) => setC({ ...c, sinistra: v })} />
-          <div className="flex justify-center">
-            <CampoMetri misure={misure} mostraConfini className="rounded-lg" style={{ width: `${(larghezza / riferimento) * 100}%` }} />
-          </div>
-          <Lato nome="confine_destra" etichetta="A destra" valore={c.destra} onChange={(v) => setC({ ...c, destra: v })} />
-        </div>
-        <Lato nome="confine_basso" etichetta="Dietro la porta in basso" valore={c.basso} onChange={(v) => setC({ ...c, basso: v })} />
+      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <p className="text-sm font-medium text-slate-700">Cosa c&apos;è attorno</p>
+        <p className="mb-2 text-xs text-slate-500">Tocca un lato per scrivere cosa confina col campo (es. Campo 2, recinzione, spogliatoi).</p>
+        <CampoConConfini misure={misure} confini={c} onChange={setC} />
         <p className="mt-2 text-center text-[11px] text-slate-500">
-          {lunghezza} × {larghezza} m · disegnato in scala rispetto a un campo a 11 (105 × 68 m)
+          {lunghezza} × {larghezza} m
         </p>
-      </fieldset>
+      </div>
     </div>
   );
 }
 
-function Lato({ nome, etichetta, valore, onChange }: { nome: string; etichetta: string; valore?: string; onChange: (v: string) => void }) {
+// Campo grande al centro; su ogni lato la scritta di cosa confina, che si
+// tocca per modificarla. Invia confine_alto, confine_basso, confine_sinistra,
+// confine_destra.
+function CampoConConfini({ misure, confini, onChange }: { misure: Misure; confini: Confini; onChange: (c: Confini) => void }) {
+  const [aperto, setAperto] = useState<LatoCampo | null>(null);
+  // Alto al massimo ~22rem, largo al massimo ~15rem, con le proporzioni vere
+  const larghezza = Math.min(15, (22 * misure.larghezza) / misure.lunghezza);
+  const lato = (l: LatoCampo, verticale: "sx" | "dx" | null) => (
+    <Confine
+      valore={confini[l] ?? ""}
+      aperto={aperto === l}
+      onApri={() => setAperto(l)}
+      onChiudi={() => setAperto(null)}
+      onChange={(v) => onChange({ ...confini, [l]: v })}
+      verticale={verticale}
+      nome={`confine_${l}`}
+    />
+  );
   return (
-    <label className="block text-xs font-medium text-slate-600">
-      {etichetta}
-      <input
-        name={nome}
-        value={valore ?? ""}
-        maxLength={60}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="—"
-        className="mt-0.5 block w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900"
-      />
-    </label>
+    <div className="grid grid-cols-[2.5rem_auto_2.5rem] grid-rows-[auto_auto_auto] items-stretch justify-center gap-1.5">
+      <div />
+      {lato("alto", null)}
+      <div />
+      {lato("sinistra", "sx")}
+      <CampoMetri misure={{ ...misure, confini: null }} className="rounded-xl" style={{ width: `${larghezza}rem` }} />
+      {lato("destra", "dx")}
+      <div />
+      {lato("basso", null)}
+      <div />
+    </div>
+  );
+}
+
+function Confine({
+  valore,
+  aperto,
+  onApri,
+  onChiudi,
+  onChange,
+  verticale,
+  nome,
+}: {
+  valore: string;
+  aperto: boolean;
+  onApri: () => void;
+  onChiudi: () => void;
+  onChange: (v: string) => void;
+  verticale: "sx" | "dx" | null;
+  nome: string;
+}) {
+  return (
+    <div className={`relative flex items-center justify-center ${verticale ? "min-h-0" : ""}`}>
+      <input type="hidden" name={nome} value={valore} />
+      <button
+        type="button"
+        onClick={onApri}
+        className={`flex items-center justify-center rounded-lg border border-dashed px-2 py-1.5 text-sm font-semibold ${
+          valore ? "border-slate-300 bg-white text-slate-800" : "border-slate-300 text-slate-400"
+        } ${verticale ? "absolute inset-0" : "w-full"}`}
+        style={verticale ? { writingMode: "vertical-rl", transform: verticale === "sx" ? "rotate(180deg)" : undefined } : undefined}
+      >
+        {valore || "+ cosa c'è qui"}
+      </button>
+      {aperto ? (
+        <div className="absolute left-1/2 top-1/2 z-10 w-56 -translate-x-1/2 -translate-y-1/2 rounded-xl border border-slate-300 bg-white p-2 shadow-lg">
+          <input
+            autoFocus
+            value={valore}
+            maxLength={60}
+            onChange={(e) => onChange(e.target.value)}
+            onBlur={onChiudi}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === "Escape") {
+                e.preventDefault();
+                onChiudi();
+              }
+            }}
+            placeholder="Es. Campo 2"
+            className="block w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-slate-900"
+          />
+          <p className="mt-1 text-[10px] text-slate-500">Invio per confermare</p>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

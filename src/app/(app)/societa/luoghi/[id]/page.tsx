@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { ModuloAzione } from "@/components/modulo-azione";
 import { AreaTesto, Campo, Intestazione, Scelta, Scheda } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
-import { NOMI_FONDO, NOMI_TIPO_LUOGO } from "@/lib/luoghi";
+import { linkMappa, NOMI_FONDO, NOMI_TIPO_LUOGO } from "@/lib/luoghi";
+import { IndirizzoMappa } from "@/components/indirizzo-mappa";
 import type { Fondo } from "@/lib/disegno-campo";
 import { ConfigurazioneCampo } from "@/components/configurazione-campo";
 import { CampoMetri } from "@/components/campo-metri";
@@ -50,7 +51,7 @@ export default async function SchedaLuogo({ params }: PageProps<"/societa/luoghi
   const ctx = await richiediSocieta();
   const { data: luogo } = await ctx.supabase
     .from("luogo")
-    .select("id, nome, tipo, indirizzo, note, archiviato_il, campo (id, nome, fondo, formato_massimo, lunghezza_m, larghezza_m, note, linee, aspetto, colore, confini, archiviato_il)")
+    .select("id, nome, tipo, indirizzo, link_mappa, note, archiviato_il, campo (id, nome, fondo, formato_massimo, lunghezza_m, larghezza_m, note, linee, aspetto, colore, confini, archiviato_il)")
     .eq("id", id)
     .maybeSingle();
   if (!luogo) notFound();
@@ -65,6 +66,18 @@ export default async function SchedaLuogo({ params }: PageProps<"/societa/luoghi
         sottotitolo={[NOMI_TIPO_LUOGO[luogo.tipo as string], luogo.indirizzo].filter(Boolean).join(" · ")}
         indietro={{ href: "/societa/luoghi", testo: "Luoghi e campi" }}
       />
+
+      {linkMappa(luogo.indirizzo as string | null, luogo.nome as string, luogo.link_mappa as string | null) ? (
+        <a
+          href={linkMappa(luogo.indirizzo as string | null, luogo.nome as string, luogo.link_mappa as string | null)!}
+          target="_blank"
+          rel="noreferrer"
+          className="mb-4 flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm"
+        >
+          <span className="font-semibold">📍 Apri in Google Maps</span>
+          <span className="truncate pl-3 text-sm text-slate-500">{(luogo.indirizzo as string | null) ?? ""}</span>
+        </a>
+      ) : null}
 
       <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-500">Campi ({campi.length})</h2>
       <div className="mb-3 space-y-2">
@@ -146,7 +159,7 @@ export default async function SchedaLuogo({ params }: PageProps<"/societa/luoghi
               </option>
             ))}
           </Scelta>
-          <Campo etichetta="Indirizzo" name="indirizzo" defaultValue={luogo.indirizzo ?? ""} />
+          <IndirizzoMappa indirizzo={luogo.indirizzo as string | null} link={luogo.link_mappa as string | null} nome={luogo.nome as string} />
           <AreaTesto etichetta="Note" name="note" defaultValue={luogo.note ?? ""} />
         </ModuloAzione>
       </Scheda>
