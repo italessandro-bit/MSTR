@@ -1,5 +1,6 @@
 import type { Contesto } from "@/lib/contesto";
-import { CLASSIFICAZIONE_BASE, type Catalogo, type Dimensione } from "@/lib/piano-gara";
+import { celleValide } from "@/lib/campo";
+import { CLASSIFICAZIONE_BASE, testoOpzioneBase, zoneOpzioneBase, type Catalogo, type Dimensione } from "@/lib/piano-gara";
 
 type Ctx = Contesto & { societa: NonNullable<Contesto["societa"]> };
 
@@ -23,7 +24,7 @@ async function leggi(ctx: Ctx): Promise<Catalogo> {
       .order("ordine"),
     ctx.supabase
       .from("opzione_gioco")
-      .select("id, dimensione_id, testo, ordine, archiviato_il")
+      .select("id, dimensione_id, testo, zone, ordine, archiviato_il")
       .eq("societa_id", ctx.societa.id)
       .order("ordine"),
   ]);
@@ -37,7 +38,12 @@ async function leggi(ctx: Ctx): Promise<Catalogo> {
       archiviata: Boolean(d.archiviato_il),
       opzioni: (opz ?? [])
         .filter((o) => o.dimensione_id === d.id)
-        .map((o) => ({ id: o.id as string, testo: o.testo as string, archiviata: Boolean(o.archiviato_il) })),
+        .map((o) => ({
+          id: o.id as string,
+          testo: o.testo as string,
+          archiviata: Boolean(o.archiviato_il),
+          zone: celleValide(o.zone),
+        })),
     }),
   );
 }
@@ -59,10 +65,11 @@ async function semina(ctx: Ctx) {
         .single();
       if (error || !nuova) return;
       await ctx.supabase.from("opzione_gioco").insert(
-        d.opzioni.map((testo, j) => ({
+        d.opzioni.map((o, j) => ({
           societa_id: ctx.societa.id,
           dimensione_id: nuova.id,
-          testo,
+          testo: testoOpzioneBase(o),
+          zone: zoneOpzioneBase(o),
           ordine: (j + 1) * 10,
         })),
       );

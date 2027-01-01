@@ -1,5 +1,6 @@
 "use client";
 
+import { CampoCalcio } from "@/components/campo-calcio";
 import type { PostoInCampo } from "@/lib/bordocampo/stato";
 
 export type InfoGiocatore = { numero: number | null; cognome: string; gialli: number };
@@ -19,14 +20,7 @@ export function Campo({
   onTocca: (indice: number) => void;
 }) {
   return (
-    <div className="relative mx-auto aspect-[68/96] w-full max-w-md overflow-hidden rounded-2xl bg-emerald-700 shadow-inner">
-      {/* Segnature */}
-      <div className="pointer-events-none absolute inset-2 rounded-lg border-2 border-white/40" />
-      <div className="pointer-events-none absolute left-2 right-2 top-1/2 border-t-2 border-white/40" />
-      <div className="pointer-events-none absolute left-1/2 top-1/2 h-[18%] w-[26%] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/40" />
-      <div className="pointer-events-none absolute left-1/2 top-2 h-[15%] w-[56%] -translate-x-1/2 border-2 border-t-0 border-white/40" />
-      <div className="pointer-events-none absolute bottom-2 left-1/2 h-[15%] w-[56%] -translate-x-1/2 border-2 border-b-0 border-white/40" />
-
+    <CampoCalcio className="mx-auto w-full max-w-md">
       {posti.map((p, i) => {
         if (!p) return null;
         const g = p.persona_id ? info(p.persona_id) : undefined;
@@ -72,6 +66,6 @@ export function Campo({
           </button>
         );
       })}
-    </div>
+    </CampoCalcio>
   );
 }

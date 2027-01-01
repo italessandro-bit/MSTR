@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CampiProfilo, RiassuntoProfilo } from "@/components/campi-profilo";
+import { CampiProfilo, MappaProfilo, RiassuntoProfilo } from "@/components/campi-profilo";
 import { ModuloAzione } from "@/components/modulo-azione";
 import { titoloPartita } from "@/components/partita-ui";
 import { AreaTesto, Etichetta, Intestazione, Scelta, classiBottone } from "@/components/ui";
@@ -113,9 +113,13 @@ export default async function PianoGara({ params, searchParams }: PageProps<"/pa
               </ModuloAzione>
             </div>
           ) : null}
+          <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-3">
+            <MappaProfilo profilo={avversario} catalogo={catalogo} giocatori={partita.giocatori_per_parte} />
+            {profiloVuotoDavvero(avversario) ? <p className="text-sm text-slate-500">Compila la scheda: qui comparirà la mappa.</p> : null}
+          </div>
           {puo ? (
             <ModuloAzione azione={salvaAvversario.bind(null, id)} testoInvio="Salva scheda avversario">
-              <CampiProfilo prefisso="avv" valori={avversario} moduli={moduli} contromosse catalogo={catalogo} />
+              <CampiProfilo prefisso="avv" valori={avversario} moduli={moduli} contromosse catalogo={catalogo} giocatori={partita.giocatori_per_parte} />
             </ModuloAzione>
           ) : (
             <RiassuntoProfilo profilo={avversario} catalogo={catalogo} />
@@ -128,7 +132,10 @@ export default async function PianoGara({ params, searchParams }: PageProps<"/pa
           {/* Promemoria dell'avversario e dei suoi "SE" */}
           <div className="rounded-2xl border border-slate-200 bg-white p-3">
             <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">L&apos;avversario</p>
-            <RiassuntoProfilo profilo={avversario} catalogo={catalogo} vuoto="Scheda avversario non compilata." />
+            <MappaProfilo profilo={avversario} catalogo={catalogo} giocatori={partita.giocatori_per_parte} />
+            <div className="mt-2">
+              <RiassuntoProfilo profilo={avversario} catalogo={catalogo} vuoto="Scheda avversario non compilata." />
+            </div>
             {avversario.alternative.length ? (
               <ul className="mt-2 space-y-1.5 border-t border-slate-100 pt-2">
                 {avversario.alternative.map((a, i) => (
@@ -194,10 +201,17 @@ export default async function PianoGara({ params, searchParams }: PageProps<"/pa
           ) : null}
 
           {noi ? (
+            <div className="rounded-2xl border border-emerald-200 bg-white p-3">
+              <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-emerald-700">Noi in questa partita</p>
+              <MappaProfilo profilo={noi} catalogo={catalogo} giocatori={partita.giocatori_per_parte} />
+            </div>
+          ) : null}
+
+          {noi ? (
             puo ? (
               <ModuloAzione azione={salvaNoi.bind(null, id)} testoInvio="Salva per questa partita">
                 <p className="text-xs text-slate-500">Le modifiche valgono solo per questa partita: la tattica standard non cambia.</p>
-                <CampiProfilo prefisso="noi" valori={noi} moduli={moduli} catalogo={catalogo} />
+                <CampiProfilo prefisso="noi" valori={noi} moduli={moduli} catalogo={catalogo} giocatori={partita.giocatori_per_parte} />
               </ModuloAzione>
             ) : (
               <RiassuntoProfilo profilo={noi} catalogo={catalogo} />

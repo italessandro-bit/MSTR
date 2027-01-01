@@ -9,6 +9,7 @@ import { intero, testo } from "@/lib/formato";
 import { posizioniValide, ruoloValido } from "@/lib/ruoli";
 import { profiloDaModulo, profiloVuoto } from "@/lib/piano-gara";
 import { caricaCatalogo } from "@/lib/catalogo-gioco";
+import { celleValide } from "@/lib/campo";
 
 function aggiorna() {
   revalidatePath("/", "layout");
@@ -1080,7 +1081,16 @@ export async function modificaRisposta(id: string, _: Esito, dati: FormData): Pr
   const ctx = await richiediSocieta();
   const t = testo(dati.get("testo"));
   if (!t) return { errore: "La risposta non può essere vuota." };
-  const { error } = await ctx.supabase.from("opzione_gioco").update({ testo: t }).eq("id", id);
+  let zone: number[] | undefined;
+  try {
+    zone = dati.has("zone") ? celleValide(JSON.parse(String(dati.get("zone")))) : undefined;
+  } catch {
+    zone = undefined;
+  }
+  const { error } = await ctx.supabase
+    .from("opzione_gioco")
+    .update({ testo: t, ...(zone ? { zone } : {}) })
+    .eq("id", id);
   if (error) return { errore: messaggioErrore(error) };
   aggiorna();
   return undefined;

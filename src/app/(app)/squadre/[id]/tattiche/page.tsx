@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { RiassuntoProfilo } from "@/components/campi-profilo";
+import { CampoCalcio, FormazioneCampo } from "@/components/campo-calcio";
 import { ModuloAzione } from "@/components/modulo-azione";
 import { Campo, Etichetta, Intestazione, Scelta, Vuoto } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
@@ -59,12 +60,19 @@ export default async function Tattiche({ params }: PageProps<"/squadre/[id]/tatt
                 href={`/squadre/${id}/tattiche/${t.id}`}
                 className={`block rounded-2xl border bg-white p-4 shadow-sm active:scale-[0.99] ${t.principale ? "border-emerald-500 ring-1 ring-emerald-500" : "border-slate-200"}`}
               >
-                <div className="mb-2 flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate font-bold">{t.nome}</span>
-                  {t.principale ? <Etichetta tono="verde">Principale</Etichetta> : null}
-                  <Etichetta>{t.giocatori_per_parte} vs {t.giocatori_per_parte}</Etichetta>
+                <div className="flex gap-3">
+                  <CampoCalcio piccolo className="w-16 shrink-0 self-start">
+                    <FormazioneCampo modulo={leggiProfilo(t.profilo).modulo} giocatori={t.giocatori_per_parte as number} />
+                  </CampoCalcio>
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-2 flex items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate font-bold">{t.nome}</span>
+                      {t.principale ? <Etichetta tono="verde">Principale</Etichetta> : null}
+                      <Etichetta>{t.giocatori_per_parte} vs {t.giocatori_per_parte}</Etichetta>
+                    </div>
+                    <RiassuntoProfilo profilo={leggiProfilo(t.profilo)} catalogo={catalogo} />
+                  </div>
                 </div>
-                <RiassuntoProfilo profilo={leggiProfilo(t.profilo)} catalogo={catalogo} />
               </Link>
             </li>
           ))}

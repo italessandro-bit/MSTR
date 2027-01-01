@@ -1,8 +1,9 @@
+import { CampoCalcio, FormazioneCampo, ZoneCampo } from "@/components/campo-calcio";
+import { DomandaCampo, ModuloConCampo } from "@/components/campo-interattivo";
 import {
   FASI,
   MAX_ALTERNATIVE,
   ORDINE_FASI,
-
   dimensioniDi,
   faseDi,
   riassuntoFase,
@@ -20,12 +21,14 @@ export function CampiProfilo({
   valori,
   moduli,
   catalogo,
+  giocatori,
   contromosse = false,
 }: {
   prefisso: string;
   valori: Profilo;
   moduli: string[];
   catalogo: Catalogo;
+  giocatori: number;
   contromosse?: boolean; // per l'avversario: cosa facciamo noi se cambia modulo
 }) {
   const n = (k: string) => `${prefisso}.${k}`;
@@ -37,7 +40,7 @@ export function CampiProfilo({
     <div className="space-y-3">
       <fieldset className="rounded-2xl border border-slate-200 bg-white p-3">
         <legend className="px-1 text-sm font-bold">Modulo</legend>
-        <SceltaModulo name={n("modulo")} valore={valori.modulo} moduli={elencoModuli} vuoto="Non so" />
+        <ModuloConCampo name={n("modulo")} valore={valori.modulo} moduli={elencoModuli} giocatori={giocatori} vuoto="Non so" />
 
         <p className="mb-1.5 mt-3 text-xs font-bold uppercase tracking-wide text-slate-500">Moduli alternativi: SE…</p>
         <div className="space-y-2">
@@ -97,7 +100,19 @@ export function CampiProfilo({
                   </summary>
                   <div className="space-y-4 border-t border-slate-100 p-3">
                     {domande.map((d) => (
-                      <Domanda key={d.id} d={d} name={n(d.id)} scelti={v.scelte[d.id] ?? []} />
+                      <DomandaCampo
+                        key={d.id}
+                        name={n(d.id)}
+                        nome={d.nome}
+                        aiuto={d.aiuto}
+                        multipla={d.multipla}
+                        scelti={v.scelte[d.id] ?? []}
+                        voci={opzioniVisibili(d, v.scelte[d.id] ?? []).map((o) => ({
+                          id: o.id,
+                          testo: o.archiviata ? `${o.testo} (tolta)` : o.testo,
+                          zone: o.zone,
+                        }))}
+                      />
                     ))}
                     {domande.length === 0 ? <p className="text-sm text-slate-500">Nessuna domanda per questa fase.</p> : null}
                     <textarea name={n(`${f.id}.note`)} defaultValue={v.note} rows={2} placeholder="Note (giocatori chiave, dettagli…)" className={classiInput} />
@@ -131,46 +146,6 @@ function SceltaModulo({ name, valore, moduli, vuoto }: { name: string; valore: s
         </option>
       ))}
     </select>
-  );
-}
-
-// Una domanda: pulsanti a scelta singola (con "Non so") o multipla
-function Domanda({ d, name, scelti }: { d: Dimensione; name: string; scelti: string[] }) {
-  const tipo = d.multipla ? "checkbox" : "radio";
-  const voci = [
-    ...opzioniVisibili(d, scelti).map((o) => ({ id: o.id, testo: o.archiviata ? `${o.testo} (tolta)` : o.testo })),
-    ...(d.multipla ? [] : [{ id: "", testo: "Non so" }]),
-  ];
-  return (
-    <div>
-      <p className="text-xs font-bold uppercase tracking-wide text-slate-600">
-        {d.nome}
-        {d.multipla ? <span className="ml-1 font-normal normal-case text-slate-400">· anche più di una</span> : null}
-      </p>
-      {d.aiuto ? <p className="text-xs text-slate-500">{d.aiuto}</p> : null}
-      <div className="mt-1.5 flex flex-wrap gap-1.5">
-        {voci.map((v) => (
-          <label key={v.id || "nessuno"} className="cursor-pointer">
-            <input
-              type={tipo}
-              name={name}
-              value={v.id}
-              defaultChecked={v.id ? scelti.includes(v.id) : scelti.length === 0}
-              className="peer sr-only"
-            />
-            <span
-              className={`block rounded-full border px-3 py-1.5 text-xs font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-600/40 ${
-                v.id
-                  ? "border-slate-300 bg-white text-slate-700 peer-checked:border-emerald-700 peer-checked:bg-emerald-700 peer-checked:text-white"
-                  : "border-dashed border-slate-300 bg-white text-slate-400 peer-checked:bg-slate-100 peer-checked:text-slate-600"
-              }`}
-            >
-              {v.testo}
-            </span>
-          </label>
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -216,3 +191,69 @@ export function RiassuntoProfilo({
   );
 }
 
+
+// Colori delle zone sulla mappa, uno per domanda (zona e legenda)
+const TINTE = [
+  { zona: "bg-amber-300/60", punto: "bg-amber-300" },
+  { zona: "bg-sky-300/60", punto: "bg-sky-300" },
+  { zona: "bg-rose-400/60", punto: "bg-rose-400" },
+  { zona: "bg-violet-400/60", punto: "bg-violet-400" },
+  { zona: "bg-lime-300/60", punto: "bg-lime-300" },
+  { zona: "bg-orange-400/60", punto: "bg-orange-400" },
+];
+
+// Mappa di un profilo: due campi (con la palla, senza palla) con la formazione
+// e le zone delle risposte date. Ogni domanda ha il suo colore.
+export function MappaProfilo({ profilo, catalogo, giocatori }: { profilo: Profilo; catalogo: Catalogo; giocatori: number }) {
+  const gruppi = (["Con la palla", "Senza palla"] as const).map((g) => {
+    const strati: { colore: (typeof TINTE)[number]; titolo: string; testo: string; celle: number[] }[] = [];
+    for (const id of ORDINE_FASI) {
+      const f = FASI.find((x) => x.id === id)!;
+      if (f.gruppo !== g) continue;
+      const v = faseDi(profilo, id);
+      for (const d of catalogo.filter((x) => x.fase === id)) {
+        const scelte = (v.scelte[d.id] ?? []).map((oid) => d.opzioni.find((o) => o.id === oid)).filter((o) => o && o.zone.length);
+        if (!scelte.length) continue;
+        strati.push({
+          colore: TINTE[strati.length % TINTE.length],
+          titolo: `${f.titolo} · ${d.nome}`,
+          testo: scelte.map((o) => o!.testo).join(", "),
+          celle: [...new Set(scelte.flatMap((o) => o!.zone))],
+        });
+      }
+    }
+    return { g, strati };
+  });
+  if (!profilo.modulo && gruppi.every((x) => x.strati.length === 0)) return null;
+
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      {gruppi.map(({ g, strati }) => (
+        <figure key={g}>
+          <figcaption className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">{g}</figcaption>
+          <CampoCalcio className="w-full">
+            {strati.map((s, i) => (
+              <ZoneCampo key={i} colori={Object.fromEntries(s.celle.map((c) => [c, s.colore.zona]))} />
+            ))}
+            {g === "Con la palla" ? <FormazioneCampo modulo={profilo.modulo} giocatori={giocatori} /> : null}
+            <span className="absolute left-1/2 top-1 -translate-x-1/2 text-[9px] font-bold text-white/80">▲ attacca</span>
+          </CampoCalcio>
+          {strati.length ? (
+            <ul className="mt-1.5 space-y-0.5 text-[11px] leading-tight">
+              {strati.map((s, i) => (
+                <li key={i} className="flex gap-1.5">
+                  <span className={`mt-0.5 h-2.5 w-2.5 shrink-0 rounded-sm ${s.colore.punto}`} />
+                  <span>
+                    <span className="text-slate-500">{s.titolo}:</span> {s.testo}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1.5 text-[11px] text-slate-400">Nessuna zona indicata.</p>
+          )}
+        </figure>
+      ))}
+    </div>
+  );
+}

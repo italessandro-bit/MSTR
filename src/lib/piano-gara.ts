@@ -1,3 +1,5 @@
+import { celleValide, zona } from "@/lib/campo";
+
 // Classificazione del modo di giocare (avversario e nostre tattiche).
 //
 // Le FASI sono fisse: sono i momenti della partita dei modelli FIFA/UEFA.
@@ -27,8 +29,16 @@ export const FASI: { id: IdFase; titolo: string; gruppo: "Con la palla" | "Senza
 // Ordine di gioco: prima con la palla, poi senza
 export const ORDINE_FASI: IdFase[] = ["costruzione", "sviluppo", "conclusione", "transizione_offensiva", "difesa", "transizione_difensiva"];
 
-// Classificazione di partenza (la società poi la modifica)
-type DimensioneBase = { nome: string; aiuto?: string; multipla?: boolean; opzioni: string[] };
+// Classificazione di partenza (la società poi la modifica).
+// Una risposta può indicare le sue zone del campo (vedi lib/campo.ts):
+// righe 0-5 dall'alto (la squadra descritta attacca verso l'alto),
+// colonne 0-4 da sinistra. Le risposte senza zona non hanno un luogo preciso.
+type OpzioneBase = string | { testo: string; zone: number[] };
+type DimensioneBase = { nome: string; aiuto?: string; multipla?: boolean; opzioni: OpzioneBase[] };
+const Z = (testo: string, righe: number[], colonne: number[]): OpzioneBase => ({ testo, zone: zona(righe, colonne) });
+const FASCE = [0, 4];
+const CENTRALI = [1, 2, 3];
+const TUTTE = [0, 1, 2, 3, 4];
 export const CLASSIFICAZIONE_BASE: Record<IdFase | "condizioni", DimensioneBase[]> = {
   condizioni: [
     {
@@ -38,27 +48,31 @@ export const CLASSIFICAZIONE_BASE: Record<IdFase | "condizioni", DimensioneBase[
   ],
   costruzione: [
     { nome: "Uscita", aiuto: "Come riparte dal portiere", opzioni: ["Corta, palla a terra", "Lunga", "Corta, ma lunga se pressata"] },
-    { nome: "Bersaglio del lancio", aiuto: "Se lancia, verso chi", opzioni: ["Punta centrale", "Esterni alti", "Centrocampisti, sulla seconda palla"] },
+    {
+      nome: "Bersaglio del lancio",
+      aiuto: "Se lancia, verso chi",
+      opzioni: [Z("Punta centrale", [1, 2], [2]), Z("Esterni alti", [1, 2], FASCE), Z("Centrocampisti, sulla seconda palla", [2, 3], CENTRALI)],
+    },
     {
       nome: "Disposizione",
       aiuto: "Chi costruisce dietro",
       opzioni: ["Portiere e due centrali", "Tre dietro: mediano tra i centrali", "Tre dietro: terzino che resta basso", "Quattro in linea"],
     },
-    { nome: "Lato preferito", opzioni: ["Sinistro", "Destro", "Nessuno"] },
+    { nome: "Lato preferito", opzioni: [Z("Sinistro", [3, 4, 5], [0, 1]), Z("Destro", [3, 4, 5], [3, 4]), "Nessuno"] },
     { nome: "Sotto pressione", aiuto: "Cosa fa se la pressiamo alta", opzioni: ["Mantiene il possesso", "Lancia lungo", "Sbaglia e perde palla"] },
   ],
   sviluppo: [
     { nome: "Stile", opzioni: ["Manovrato, con tanti passaggi", "Diretto, verticalizza appena può"] },
-    { nome: "Corridoio", aiuto: "Dove passa più spesso", opzioni: ["Fasce", "Centro", "Entrambi"] },
+    { nome: "Corridoio", aiuto: "Dove passa più spesso", opzioni: [Z("Fasce", [2, 3], FASCE), Z("Centro", [2, 3], CENTRALI), Z("Entrambi", [2, 3], TUTTE)] },
     { nome: "Ritmo", opzioni: ["Lento", "Medio", "Alto"] },
     {
       nome: "Giocate ricorrenti",
       multipla: true,
       opzioni: [
-        "Sovrapposizioni sulle fasce",
+        Z("Sovrapposizioni sulle fasce", [1, 2, 3], FASCE),
         "Combinazioni strette",
-        "Palla tra le linee",
-        "Lancio alle spalle della difesa",
+        Z("Palla tra le linee", [2], CENTRALI),
+        Z("Lancio alle spalle della difesa", [0, 1], CENTRALI),
         "Sponda della punta",
         "Conduzione palla al piede",
         "Cambio di gioco",
@@ -70,20 +84,34 @@ export const CLASSIFICAZIONE_BASE: Record<IdFase | "condizioni", DimensioneBase[
       nome: "Rifinitura",
       aiuto: "Come arriva la palla in zona tiro",
       multipla: true,
-      opzioni: ["Cross dal fondo", "Cross dalla trequarti", "Palla filtrante", "Palla arretrata dal fondo", "Combinazione al limite", "Tiro da fuori", "Dribbling in area"],
+      opzioni: [
+        Z("Cross dal fondo", [0], FASCE),
+        Z("Cross dalla trequarti", [1], FASCE),
+        Z("Palla filtrante", [0], CENTRALI),
+        Z("Palla arretrata dal fondo", [0], FASCE),
+        Z("Combinazione al limite", [1], CENTRALI),
+        Z("Tiro da fuori", [1], CENTRALI),
+        Z("Dribbling in area", [0], CENTRALI),
+      ],
     },
     { nome: "Giocatori in area", opzioni: ["Uno o due", "Tre", "Quattro o più"] },
     { nome: "Chi conclude", opzioni: ["La punta di riferimento", "Inserimenti dei centrocampisti", "Esterni sul secondo palo", "Diversi, nessun riferimento"] },
   ],
   difesa: [
-    { nome: "Altezza del blocco", opzioni: ["Alto", "Medio", "Basso"] },
+    { nome: "Altezza del blocco", aiuto: "Dove inizia a difendere", opzioni: [Z("Alto", [0, 1], TUTTE), Z("Medio", [2, 3], TUTTE), Z("Basso", [4, 5], TUTTE)] },
     { nome: "Pressing", opzioni: ["Continuo", "Su segnali (retropassaggio, palla al terzino…)", "Nessuno, aspetta"] },
     { nome: "Marcatura", opzioni: ["A zona", "A uomo", "Mista"] },
-    { nome: "Indirizza il gioco verso", opzioni: ["L'esterno", "Il centro", "Nessuna direzione"] },
+    { nome: "Indirizza il gioco verso", opzioni: [Z("L'esterno", [1, 2, 3, 4], FASCE), Z("Il centro", [1, 2, 3, 4], [2]), "Nessuna direzione"] },
     {
       nome: "Dove soffre",
       multipla: true,
-      opzioni: ["Alle spalle dei terzini", "Tra le linee", "Sulle palle alte", "Sui cambi di gioco", "In velocità sui centrali"],
+      opzioni: [
+        Z("Alle spalle dei terzini", [4, 5], FASCE),
+        Z("Tra le linee", [3], CENTRALI),
+        Z("Sulle palle alte", [5], CENTRALI),
+        Z("Sui cambi di gioco", [3, 4], FASCE),
+        Z("In velocità sui centrali", [4], CENTRALI),
+      ],
     },
   ],
   transizione_difensiva: [
@@ -100,7 +128,7 @@ export const CLASSIFICAZIONE_BASE: Record<IdFase | "condizioni", DimensioneBase[
 // ---------------------------------------------------------------------
 // Catalogo della società (dal database)
 // ---------------------------------------------------------------------
-export type Opzione = { id: string; testo: string; archiviata: boolean };
+export type Opzione = { id: string; testo: string; archiviata: boolean; zone: number[] };
 export type Dimensione = {
   id: string;
   fase: IdFase | "condizioni";
@@ -116,6 +144,13 @@ export const attive = <T extends { archiviata: boolean }>(v: T[]) => v.filter((x
 export function dimensioniDi(c: Catalogo, fase: IdFase | "condizioni"): Dimensione[] {
   return attive(c.filter((d) => d.fase === fase));
 }
+export function testoOpzioneBase(o: OpzioneBase): string {
+  return typeof o === "string" ? o : o.testo;
+}
+export function zoneOpzioneBase(o: OpzioneBase): number[] {
+  return typeof o === "string" ? [] : celleValide(o.zone);
+}
+
 export function testoOpzione(c: Catalogo, id: string): string | null {
   for (const d of c) for (const o of d.opzioni) if (o.id === id) return o.testo;
   return null;
