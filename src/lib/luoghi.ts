@@ -6,12 +6,7 @@ export const NOMI_TIPO_LUOGO: Record<string, string> = {
   altro: "Altro",
 };
 
-export const NOMI_FONDO: Record<string, string> = {
-  erba_naturale: "Erba naturale",
-  erba_sintetica: "Erba sintetica",
-  terra: "Terra",
-  altro: "Altro",
-};
+export { NOMI_FONDO } from "@/lib/disegno-campo";
 
 export type CampoConLuogo = {
   id: string;
@@ -21,6 +16,8 @@ export type CampoConLuogo = {
   larghezza_m?: number | null;
   formato_massimo?: number | null;
   fondo?: string | null;
+  linee?: string | null;
+  aspetto?: string | null;
   confini?: unknown;
 };
 
@@ -38,7 +35,7 @@ type ClientSupabase = {
 
 // Tutti i campi attivi della società, con il loro luogo, in ordine.
 export async function caricaCampi(supabase: unknown): Promise<CampoConLuogo[]> {
-  const { data } = await (supabase as ClientSupabase).from("campo").select("id, nome, lunghezza_m, larghezza_m, formato_massimo, fondo, confini, luogo (id, nome)").is("archiviato_il", null);
+  const { data } = await (supabase as ClientSupabase).from("campo").select("id, nome, lunghezza_m, larghezza_m, formato_massimo, fondo, linee, aspetto, confini, luogo (id, nome)").is("archiviato_il", null);
   return ((data ?? []) as CampoConLuogo[]).sort(
     (a, b) => (a.luogo?.nome ?? "").localeCompare(b.luogo?.nome ?? "") || a.nome.localeCompare(b.nome),
   );

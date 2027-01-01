@@ -21,7 +21,7 @@ export default async function FaseAllenamento({ params }: PageProps<"/allenament
   const [{ data: att }, { data: fase }, categorie] = await Promise.all([
     ctx.supabase
       .from("attivita")
-      .select("id, data, ora, squadra_id, porzione, preparatore, campo (lunghezza_m, larghezza_m, formato_massimo, fondo, confini)")
+      .select("id, data, ora, squadra_id, porzione, preparatore, campo (lunghezza_m, larghezza_m, formato_massimo, fondo, linee, aspetto, confini)")
       .eq("id", id)
       .eq("tipo", "allenamento")
       .maybeSingle(),

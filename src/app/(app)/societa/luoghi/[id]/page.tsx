@@ -3,7 +3,8 @@ import { ModuloAzione } from "@/components/modulo-azione";
 import { AreaTesto, Campo, Intestazione, Scelta, Scheda } from "@/components/ui";
 import { richiediSocieta } from "@/lib/contesto";
 import { NOMI_FONDO, NOMI_TIPO_LUOGO } from "@/lib/luoghi";
-import { FondoEConfini } from "@/components/fondo-e-confini";
+import type { Fondo } from "@/lib/disegno-campo";
+import { ConfigurazioneCampo } from "@/components/configurazione-campo";
 import { CampoMetri } from "@/components/campo-metri";
 import { leggiConfini, misureCampo } from "@/lib/seduta";
 import { ModuloCompatto } from "@/components/modulo-azione";
@@ -17,6 +18,8 @@ type CampoRiga = {
   lunghezza_m: number | null;
   larghezza_m: number | null;
   note: string | null;
+  linee: string | null;
+  aspetto: string | null;
   confini: unknown;
   archiviato_il: string | null;
 };
@@ -25,22 +28,17 @@ function CampiCampo({ c }: { c?: CampoRiga }) {
   return (
     <>
       <Campo etichetta="Nome del campo" name="nome" required defaultValue={c?.nome ?? ""} placeholder="Es. Campo 1" />
-      <div className="grid grid-cols-1 gap-3">
-        <Scelta etichetta="Formato massimo" name="formato_massimo" defaultValue={c?.formato_massimo ?? ""}>
-          <option value="">—</option>
-          {[11, 9, 7, 5].map((n) => (
-            <option key={n} value={n}>
-              {n} contro {n}
-            </option>
-          ))}
-        </Scelta>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <Campo etichetta="Lunghezza (m)" name="lunghezza_m" inputMode="decimal" defaultValue={c?.lunghezza_m ?? ""} placeholder="Es. 100" />
-        <Campo etichetta="Larghezza (m)" name="larghezza_m" inputMode="decimal" defaultValue={c?.larghezza_m ?? ""} placeholder="Es. 60" />
-      </div>
-      <p className="-mt-1 text-xs text-slate-500">Le misure servono per disegnare gli esercizi in scala. Se mancano si usano quelle tipiche del formato.</p>
-      <FondoEConfini misure={misureCampo(c ?? null)} fondo={c?.fondo ?? null} confini={leggiConfini(c?.confini)} />
+      <ConfigurazioneCampo
+        iniziale={{
+          formato: c?.formato_massimo ?? null,
+          lunghezza: c?.lunghezza_m ?? null,
+          larghezza: c?.larghezza_m ?? null,
+          fondo: c?.fondo ?? null,
+          linee: c?.linee ?? null,
+          aspetto: c?.aspetto ?? null,
+          confini: leggiConfini(c?.confini),
+        }}
+      />
     </>
   );
 }
@@ -50,7 +48,7 @@ export default async function SchedaLuogo({ params }: PageProps<"/societa/luoghi
   const ctx = await richiediSocieta();
   const { data: luogo } = await ctx.supabase
     .from("luogo")
-    .select("id, nome, tipo, indirizzo, note, archiviato_il, campo (id, nome, fondo, formato_massimo, lunghezza_m, larghezza_m, note, confini, archiviato_il)")
+    .select("id, nome, tipo, indirizzo, note, archiviato_il, campo (id, nome, fondo, formato_massimo, lunghezza_m, larghezza_m, note, linee, aspetto, confini, archiviato_il)")
     .eq("id", id)
     .maybeSingle();
   if (!luogo) notFound();
@@ -75,7 +73,7 @@ export default async function SchedaLuogo({ params }: PageProps<"/societa/luoghi
               <span className="flex-1 font-semibold">{c.nome}</span>
               <span className="text-sm text-slate-600">
                 {[
-                  c.fondo ? NOMI_FONDO[c.fondo] : null,
+                  c.fondo ? NOMI_FONDO[c.fondo as Fondo] : null,
                   c.formato_massimo ? `${c.formato_massimo} vs ${c.formato_massimo}` : null,
                   c.lunghezza_m && c.larghezza_m ? `${c.lunghezza_m}×${c.larghezza_m} m` : null,
                 ]

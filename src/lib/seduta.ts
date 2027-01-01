@@ -2,12 +2,36 @@
 // dei gruppi. Le coordinate sono in metri sul campo intero: x sulla
 // larghezza (0 = sinistra), y sulla lunghezza (0 = porta in alto).
 
-// fondo e confini servono solo a disegnare il campo (tipo di terreno e cosa
-// c'è attorno a ogni lato)
-export type Fondo = "erba_naturale" | "erba_sintetica" | "terra" | "altro";
+import {
+  aspettoAutomatico,
+  formatoDi,
+  leggiAspetto,
+  leggiFondo,
+  leggiLinee,
+  lineeAutomatiche,
+  segnatureDelCampo,
+  type Aspetto,
+  type Fondo,
+  type TipoLinee,
+} from "@/lib/disegno-campo";
+
+// Oltre a lunghezza e larghezza, il resto serve solo a disegnare il campo:
+// fondo, formato, tipo di linee, aspetto del fondo, cosa c'è attorno
 export type LatoCampo = "alto" | "basso" | "sinistra" | "destra";
 export type Confini = Partial<Record<LatoCampo, string>>;
-export type Misure = { lunghezza: number; larghezza: number; fondo?: Fondo | null; confini?: Confini | null };
+export type Misure = {
+  lunghezza: number;
+  larghezza: number;
+  fondo?: Fondo | null;
+  formato?: number | null;
+  linee?: TipoLinee | null;
+  aspetto?: Aspetto | null;
+  confini?: Confini | null;
+};
+
+// Linee e aspetto effettivi (scelti o automatici)
+export const lineeDi = (m: Misure): TipoLinee => m.linee ?? lineeAutomatiche(formatoDi(m.formato, m.lunghezza));
+export const aspettoDi = (m: Misure): Aspetto => m.aspetto ?? aspettoAutomatico(m.fondo);
 
 export const LATI_CAMPO: { id: LatoCampo; nome: string }[] = [
   { id: "alto", nome: "Dietro la porta in alto" },
@@ -42,15 +66,19 @@ export function misureCampo(
     larghezza_m?: number | null;
     formato_massimo?: number | null;
     fondo?: string | null;
+    linee?: string | null;
+    aspetto?: string | null;
     confini?: unknown;
   } | null,
 ): Misure {
   const d = misureDefault(c?.formato_massimo);
-  const fondo = ["erba_naturale", "erba_sintetica", "terra", "altro"].includes(c?.fondo ?? "") ? (c!.fondo as Fondo) : null;
   return {
     lunghezza: Number(c?.lunghezza_m) || d.lunghezza,
     larghezza: Number(c?.larghezza_m) || d.larghezza,
-    fondo,
+    fondo: leggiFondo(c?.fondo),
+    formato: c?.formato_massimo ?? null,
+    linee: leggiLinee(c?.linee),
+    aspetto: leggiAspetto(c?.aspetto),
     confini: leggiConfini(c?.confini),
   };
 }
@@ -59,7 +87,8 @@ export function misureCampo(
 export function porzioniPronte(m: Misure): { id: string; nome: string; r: Rettangolo }[] {
   const L = m.lunghezza;
   const W = m.larghezza;
-  const area = { w: Math.min(W, 40.3), h: Math.min(L / 2, 16.5) };
+  const grande = segnatureDelCampo(lineeDi(m), W, L).grande;
+  const area = grande ? { w: Math.min(W, grande.w), h: Math.min(L / 2, grande.h) } : null;
   return [
     { id: "intero", nome: "Intero", r: { x: 0, y: 0, w: W, h: L } },
     { id: "meta_alta", nome: "Metà (alta)", r: { x: 0, y: 0, w: W, h: L / 2 } },
@@ -68,7 +97,7 @@ export function porzioniPronte(m: Misure): { id: string; nome: string; r: Rettan
     { id: "meta_dx", nome: "Metà (destra)", r: { x: W / 2, y: 0, w: W / 2, h: L } },
     { id: "terzo", nome: "Terzo centrale", r: { x: 0, y: L / 3, w: W, h: L / 3 } },
     { id: "quarto", nome: "Un quarto", r: { x: 0, y: 0, w: W / 2, h: L / 2 } },
-    { id: "area", nome: "Area di rigore", r: { x: (W - area.w) / 2, y: 0, w: area.w, h: area.h } },
+    ...(area ? [{ id: "area", nome: "Area di rigore", r: { x: (W - area.w) / 2, y: 0, w: area.w, h: area.h } }] : []),
   ];
 }
 
@@ -190,7 +219,7 @@ export function leggiEsercizi(v: unknown, def: Misure): Esercizio[] {
   if (!Array.isArray(v)) return [];
   return v.slice(0, 8).map((x) => {
     const o = (x ?? {}) as Record<string, unknown>;
-    const campo = { ...leggiMisure(o.campo, def), fondo: def.fondo, confini: def.confini };
+    const campo = { ...def, ...leggiMisure(o.campo, def) };
     return {
       titolo: s(o.titolo, 120),
       descrizione: s(o.descrizione, 3000),

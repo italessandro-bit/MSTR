@@ -1,17 +1,20 @@
 import type { ReactNode } from "react";
-import { COLORI_ATTREZZO, COLORI_GIOCATORE, type Elemento, type Misure, type Rettangolo } from "@/lib/seduta";
+import { segnatureDelCampo, type Aspetto, type TipoLinee } from "@/lib/disegno-campo";
+import { aspettoDi, COLORI_ATTREZZO, COLORI_GIOCATORE, lineeDi, type Elemento, type Misure, type Rettangolo } from "@/lib/seduta";
 
-// Aspetto del campo in base al fondo: erba naturale (strisce del taglio),
-// erba sintetica (verde uniforme e granulato), terra (marrone, righe di gesso)
-const ASPETTO = {
-  erba_naturale: { fuori: "#065f46", campo: "#15803d", linee: 0.8 },
-  erba_sintetica: { fuori: "#14532d", campo: "#22a352", linee: 0.95 },
-  terra: { fuori: "#57391f", campo: "#a87443", linee: 0.7 },
-  altro: { fuori: "#374151", campo: "#4b6b55", linee: 0.75 },
-} as const;
+// Colori di ogni aspetto del fondo: bordo attorno, campo, linee
+const ASPETTO: Record<Aspetto, { fuori: string; campo: string; linee: string; opacita: number }> = {
+  erba_naturale: { fuori: "#065f46", campo: "#15803d", linee: "#ffffff", opacita: 0.8 },
+  erba_sintetica: { fuori: "#14532d", campo: "#22a352", linee: "#ffffff", opacita: 0.95 },
+  terra: { fuori: "#57391f", campo: "#a87443", linee: "#ffffff", opacita: 0.7 },
+  sabbia: { fuori: "#b08d57", campo: "#e6cf98", linee: "#1d4ed8", opacita: 0.9 },
+  palestra: { fuori: "#475569", campo: "#d4a062", linee: "#1e3a8a", opacita: 0.9 },
+  neutro: { fuori: "#374151", campo: "#4b6b55", linee: "#ffffff", opacita: 0.75 },
+};
 
-// Campo in metri, in SVG: segnature vere (aree, cerchio, dischetti) in scala.
-// "vista" è la parte di campo mostrata (per disegnare in una porzione).
+// Campo in metri, in SVG: segnature in scala secondo il tipo di linee
+// (misure fisse da regolamento, non stirate sul campo) e fondo disegnato
+// secondo l'aspetto. "vista" è la parte di campo mostrata.
 // mostraConfini: scrive attorno al campo cosa confina con ogni lato.
 export function CampoMetri({
   misure,
@@ -36,67 +39,132 @@ export function CampoMetri({
   const lato = Math.max(v.w, v.h);
   const bordo = lato * (confini ? 0.085 : 0.04);
   const vb = `${v.x - bordo} ${v.y - bordo} ${v.w + bordo * 2} ${v.h + bordo * 2}`;
-  const stile = ASPETTO[misure.fondo ?? "erba_naturale"];
-  // Aree in scala per i campi piccoli
-  const k = Math.min(1, W / 68, L / 105);
-  const area = { w: 40.3 * k, h: 16.5 * k };
-  const piccola = { w: 18.3 * k, h: 5.5 * k };
-  const linea = Math.max(0.12, lato / 350);
-  const tratto = { stroke: "white", strokeOpacity: stile.linee, strokeWidth: linea, fill: "none" } as const;
-  const grana = lato / 90; // passo della grana di sintetico e terra
+  const aspetto = aspettoDi(misure);
+  const stile = ASPETTO[aspetto];
+  const linea = Math.max(0.08, lato / 350);
   return (
     <svg ref={svgRef} viewBox={vb} className={`block touch-none select-none ${className}`} {...eventi}>
       <rect x={v.x - bordo} y={v.y - bordo} width={v.w + bordo * 2} height={v.h + bordo * 2} fill={stile.fuori} />
       <rect x={-linea * 6} y={-linea * 6} width={W + linea * 12} height={L + linea * 12} fill={stile.campo} />
-      {misure.fondo === "erba_sintetica" ? (
-        // granulato: puntini regolari
-        <g stroke="#052e16" strokeOpacity={0.22} strokeWidth={grana * 0.35} strokeLinecap="round" strokeDasharray={`0 ${grana}`}>
-          {Array.from({ length: Math.ceil(L / grana) }, (_, i) => (
-            <line key={i} x1={(i % 2) * grana * 0.5} y1={i * grana + grana / 2} x2={W} y2={i * grana + grana / 2} />
-          ))}
-        </g>
-      ) : misure.fondo === "terra" ? (
-        // terra: grana irregolare chiara e scura
-        <g strokeLinecap="round">
-          {Array.from({ length: Math.ceil(L / (grana * 1.3)) }, (_, i) => (
-            <line
-              key={i}
-              x1={((i * 7) % 5) * grana * 0.3}
-              y1={i * grana * 1.3}
-              x2={W}
-              y2={i * grana * 1.3}
-              stroke={i % 3 ? "#3f2a16" : "#f5deb3"}
-              strokeOpacity={i % 3 ? 0.22 : 0.3}
-              strokeWidth={grana * (0.2 + (i % 4) * 0.08)}
-              strokeDasharray={`0 ${grana * (1.1 + (i % 5) * 0.35)}`}
-            />
-          ))}
-        </g>
-      ) : misure.fondo === "altro" ? null : (
-        // erba naturale: strisce del taglio
-        Array.from({ length: 10 }, (_, i) =>
-          i % 2 ? <rect key={i} x={0} y={(L / 10) * i} width={W} height={L / 10} fill="white" fillOpacity={0.06} /> : null,
-        )
-      )}
-      <rect x={0} y={0} width={W} height={L} {...tratto} />
-      <line x1={0} y1={L / 2} x2={W} y2={L / 2} {...tratto} />
-      <circle cx={W / 2} cy={L / 2} r={9.15 * k} {...tratto} />
-      <circle cx={W / 2} cy={L / 2} r={linea * 1.5} fill="white" fillOpacity={stile.linee} />
-      {[0, 1].map((basso) => {
-        const y0 = basso ? L : 0;
-        const dir = basso ? -1 : 1;
-        return (
-          <g key={basso}>
-            <rect x={(W - area.w) / 2} y={basso ? L - area.h : 0} width={area.w} height={area.h} {...tratto} />
-            <rect x={(W - piccola.w) / 2} y={basso ? L - piccola.h : 0} width={piccola.w} height={piccola.h} {...tratto} />
-            <circle cx={W / 2} cy={y0 + dir * 11 * k} r={linea * 1.5} fill="white" fillOpacity={stile.linee} />
-            <rect x={W / 2 - 3.66 * k} y={basso ? L : -1.2 * k} width={7.32 * k} height={1.2 * k} {...tratto} />
-          </g>
-        );
-      })}
+      <Superficie aspetto={aspetto} W={W} L={L} lato={lato} />
+      <Segnature tipo={lineeDi(misure)} W={W} L={L} linea={linea} colore={stile.linee} opacita={stile.opacita} />
       {confini ? <TestiConfini confini={confini} W={W} L={L} bordo={bordo} /> : null}
       {children}
     </svg>
+  );
+}
+
+// Trama del fondo
+function Superficie({ aspetto, W, L, lato }: { aspetto: Aspetto; W: number; L: number; lato: number }) {
+  const grana = lato / 90;
+  if (aspetto === "erba_naturale") {
+    // strisce del taglio, larghe circa 5 m
+    const n = Math.max(4, Math.round(L / 5.25));
+    return (
+      <g>
+        {Array.from({ length: n }, (_, i) =>
+          i % 2 ? <rect key={i} x={0} y={(L / n) * i} width={W} height={L / n} fill="white" fillOpacity={0.06} /> : null,
+        )}
+      </g>
+    );
+  }
+  if (aspetto === "erba_sintetica") {
+    // granulato: puntini regolari
+    return (
+      <g stroke="#052e16" strokeOpacity={0.22} strokeWidth={grana * 0.35} strokeLinecap="round" strokeDasharray={`0 ${grana}`}>
+        {Array.from({ length: Math.ceil(L / grana) }, (_, i) => (
+          <line key={i} x1={(i % 2) * grana * 0.5} y1={i * grana + grana / 2} x2={W} y2={i * grana + grana / 2} />
+        ))}
+      </g>
+    );
+  }
+  if (aspetto === "terra" || aspetto === "sabbia") {
+    // grana irregolare chiara e scura
+    const scuro = aspetto === "terra" ? "#3f2a16" : "#8a6a35";
+    const chiaro = aspetto === "terra" ? "#f5deb3" : "#fffbeb";
+    return (
+      <g strokeLinecap="round">
+        {Array.from({ length: Math.ceil(L / (grana * 1.3)) }, (_, i) => (
+          <line
+            key={i}
+            x1={((i * 7) % 5) * grana * 0.3}
+            y1={i * grana * 1.3}
+            x2={W}
+            y2={i * grana * 1.3}
+            stroke={i % 3 ? scuro : chiaro}
+            strokeOpacity={i % 3 ? 0.22 : 0.35}
+            strokeWidth={grana * (0.2 + (i % 4) * 0.08)}
+            strokeDasharray={`0 ${grana * (1.1 + (i % 5) * 0.35)}`}
+          />
+        ))}
+      </g>
+    );
+  }
+  if (aspetto === "palestra") {
+    // listoni del parquet con le giunte sfalsate
+    const listone = Math.max(W / 30, 0.8);
+    const n = Math.ceil(W / listone);
+    const giunte = 4;
+    return (
+      <g stroke="#7c4a1e" strokeOpacity={0.2} strokeWidth={listone * 0.06}>
+        {Array.from({ length: n }, (_, i) => (
+          <line key={i} x1={i * listone} y1={0} x2={i * listone} y2={L} />
+        ))}
+        {Array.from({ length: n * giunte }, (_, k) => {
+          const i = k % n;
+          const y = ((Math.floor(k / n) + ((i * 7) % giunte) / giunte) * L) / giunte;
+          return <line key={`g${k}`} x1={i * listone} x2={(i + 1) * listone} y1={y} y2={y} />;
+        })}
+      </g>
+    );
+  }
+  return null;
+}
+
+// Linee del campo secondo il tipo: misure fisse (da regolamento o tipiche),
+// centrate sulle porte, non stirate sulle dimensioni del campo
+function Segnature({ tipo, W, L, linea, colore, opacita }: { tipo: TipoLinee; W: number; L: number; linea: number; colore: string; opacita: number }) {
+  const s = segnatureDelCampo(tipo, W, L);
+  const tratto = { stroke: colore, strokeOpacity: opacita, strokeWidth: linea, fill: "none" } as const;
+  const punto = (cx: number, cy: number) => <circle cx={cx} cy={cy} r={linea * 1.6} fill={colore} fillOpacity={opacita} />;
+  const c = W / 2;
+  return (
+    <g pointerEvents="none">
+      <rect x={0} y={0} width={W} height={L} {...tratto} />
+      {s.metaCampo ? <line x1={0} y1={L / 2} x2={W} y2={L / 2} {...tratto} /> : null}
+      {s.cerchio ? (
+        <>
+          <circle cx={c} cy={L / 2} r={s.cerchio} {...tratto} />
+          {punto(c, L / 2)}
+        </>
+      ) : null}
+      {[0, 1].map((basso) => {
+        // si disegna la metà in alto; quella in basso è specchiata
+        const specchio = basso ? `translate(0 ${L}) scale(1 -1)` : undefined;
+        const lunetta =
+          s.lunetta && s.grande && s.dischetto && s.cerchio && s.dischetto + s.cerchio > s.grande.h
+            ? Math.sqrt(s.cerchio ** 2 - (s.grande.h - s.dischetto) ** 2)
+            : null;
+        return (
+          <g key={basso} transform={specchio}>
+            {s.grande ? <rect x={c - s.grande.w / 2} y={0} width={s.grande.w} height={s.grande.h} {...tratto} /> : null}
+            {s.piccola ? <rect x={c - s.piccola.w / 2} y={0} width={s.piccola.w} height={s.piccola.h} {...tratto} /> : null}
+            {s.curva ? (
+              <path
+                d={`M${c - s.porta / 2 - s.curva},0 A${s.curva},${s.curva} 0 0 0 ${c - s.porta / 2},${s.curva} H${c + s.porta / 2} A${s.curva},${s.curva} 0 0 0 ${c + s.porta / 2 + s.curva},0`}
+                {...tratto}
+              />
+            ) : null}
+            {lunetta && s.grande && s.dischetto && s.cerchio ? (
+              <path d={`M${c - lunetta},${s.grande.h} A${s.cerchio},${s.cerchio} 0 0 0 ${c + lunetta},${s.grande.h}`} {...tratto} />
+            ) : null}
+            {s.dischetto ? punto(c, s.dischetto) : null}
+            {s.secondoDischetto ? punto(c, s.secondoDischetto) : null}
+            <rect x={c - s.porta / 2} y={-Math.max(1, s.porta * 0.16)} width={s.porta} height={Math.max(1, s.porta * 0.16)} {...tratto} />
+          </g>
+        );
+      })}
+    </g>
   );
 }
 

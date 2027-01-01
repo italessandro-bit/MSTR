@@ -11,6 +11,7 @@ import { profiloDaModulo, profiloVuoto } from "@/lib/piano-gara";
 import { caricaCatalogo } from "@/lib/catalogo-gioco";
 import { uno } from "@/lib/dati";
 import { oggiIso } from "@/lib/formato";
+import { leggiAspetto, leggiFondo, leggiLinee } from "@/lib/disegno-campo";
 import { leggiPreparatori } from "@/lib/preparatore";
 import { giornoDellaData, leggiSettimana, NOMI_GIORNI, settimanaDelProgramma } from "@/lib/settimana";
 import {
@@ -530,7 +531,6 @@ export async function aggiungiConvocatoEsterno(
 // Società: luoghi e campi
 // ---------------------------------------------------------------------
 const TIPI_LUOGO = ["centro_sportivo", "stadio", "oratorio", "palestra", "altro"] as const;
-const FONDI = ["erba_naturale", "erba_sintetica", "terra", "altro"] as const;
 
 export async function creaLuogo(_: Esito, dati: FormData): Promise<Esito> {
   const ctx = await richiediSocieta();
@@ -575,7 +575,9 @@ function metri(v: FormDataEntryValue | null, min: number, max: number): number |
 function datiCampo(dati: FormData) {
   return {
     nome: testo(dati.get("nome")),
-    fondo: FONDI.find((f) => f === testo(dati.get("fondo"))) ?? null,
+    fondo: leggiFondo(testo(dati.get("fondo"))),
+    linee: leggiLinee(testo(dati.get("linee"))),
+    aspetto: leggiAspetto(testo(dati.get("aspetto"))),
     formato_massimo: intero(dati.get("formato_massimo")),
     lunghezza_m: metri(dati.get("lunghezza_m"), 10, 130),
     larghezza_m: metri(dati.get("larghezza_m"), 5, 100),
@@ -1384,7 +1386,7 @@ export async function spostaSuVoceGioco(
 async function misureAllenamento(ctx: Awaited<ReturnType<typeof richiediSocieta>>, attivitaId: string) {
   const { data } = await ctx.supabase
     .from("attivita")
-    .select("campo (lunghezza_m, larghezza_m, formato_massimo)")
+    .select("campo (lunghezza_m, larghezza_m, formato_massimo, fondo, linee, aspetto, confini)")
     .eq("id", attivitaId)
     .single();
   return misureCampo(uno(data?.campo as unknown) as { lunghezza_m: number; larghezza_m: number; formato_massimo: number } | null);
