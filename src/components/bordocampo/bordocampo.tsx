@@ -14,6 +14,7 @@ import {
   Whistle,
   Shirt,
   Camera,
+  LayoutGrid,
 } from "lucide-react";
 import { CampoPartita, type Pedina } from "./campo";
 import { DistintaAvversaria } from "./distinta-avversaria";
@@ -93,6 +94,7 @@ type Pannello =
   | { tipo: "minuti" }
   | { tipo: "numeri" }
   | { tipo: "distinta" }
+  | { tipo: "cambio_modulo" }
   | { tipo: "numero_nostro"; persona: string; poi?: Pannello }
   | null;
 
@@ -382,7 +384,9 @@ export function Bordocampo({
   const ultimoTempo = stato.tempiGiocati >= partita.numero_tempi;
   const campo = inCampo(stato);
   const numeriAvv = avversariInCampo(stato).length ? avversariInCampo(stato) : avv.posti.map((p) => p.numero).filter((n): n is number => n !== null);
-  const ultimoAnnullabile = [...stato.validi].reverse().find((e) => e.tipo !== "formazione" && e.tipo !== "formazione_avversario");
+  const ultimoAnnullabile = [...stato.validi]
+    .reverse()
+    .find((e) => (e.tipo !== "formazione" || e.dettagli.cambio_modulo) && e.tipo !== "formazione_avversario");
   const inCampoSet = new Set(stato.posti.map((p) => p.persona_id).filter(Boolean));
   const panchina = convocati.filter((c) => !inCampoSet.has(c.id));
 
@@ -630,6 +634,9 @@ export function Bordocampo({
         </Tasto>
         <Tasto icona={<NotebookPen className="h-5 w-5" />} onClick={() => setPannello({ tipo: "nota", persona: null })}>
           Nota
+        </Tasto>
+        <Tasto icona={<LayoutGrid className="h-5 w-5" />} onClick={() => setPannello({ tipo: "cambio_modulo" })}>
+          Cambia modulo
         </Tasto>
         <Tasto icona={<Users className="h-5 w-5" />} onClick={() => setPannello({ tipo: "modulo_avversario" })}>
           Modulo avversario
@@ -954,6 +961,28 @@ export function Bordocampo({
                 avv.posti.map((p, i) => (i === pannello.indice ? { ...p, numero: n } : p)),
               );
             }
+            setPannello(null);
+          }}
+        />
+      ) : null}
+
+      {pannello?.tipo === "cambio_modulo" ? (
+        <FoglioCambioModulo
+          formato={partita.giocatori_per_parte}
+          preferiti={preferiti}
+          modulo={stato.modulo ?? ""}
+          posti={stato.posti}
+          misure={misure}
+          maglie={maglie}
+          numero={(id) => {
+            const c = perId.get(id);
+            return c?.numero != null ? String(c.numero) : "?";
+          }}
+          cognome={(id) => perId.get(id)?.cognome ?? ""}
+          espulso={(id) => stato.espulsi.has(id)}
+          onChiudi={() => setPannello(null)}
+          onConferma={(modulo, posti) => {
+            evento("formazione", { dettagli: { modulo, posti, cambio_modulo: true } });
             setPannello(null);
           }}
         />
@@ -1416,7 +1445,7 @@ function descrivi(e: Evento, nome: (id: string | null) => string): string {
     case "nota":
       return `Nota${e.persona_id ? ` su ${nome(e.persona_id)}` : d.avversario ? ` sul ${d.numero} avversario` : ""}: ${d.testo ?? ""}`;
     case "formazione":
-      return `Formazione (${d.modulo ?? ""})`;
+      return d.cambio_modulo ? `Cambio modulo: ${d.modulo ?? ""}` : `Formazione (${d.modulo ?? ""})`;
     case "formazione_avversario":
       return `Modulo avversario (${d.modulo ?? ""})`;
   }
@@ -1444,6 +1473,8 @@ function IconaEvento({ e }: { e: Evento }) {
       return <ArrowLeftRight className={`${c} text-sky-700`} />;
     case "formazione_avversario":
       return <Users className={`${c} text-slate-500`} />;
+    case "formazione":
+      return <LayoutGrid className={`${c} text-slate-600`} />;
     default:
       return <Whistle className={`${c} text-slate-500`} />;
   }
@@ -1458,7 +1489,7 @@ function Cronaca({
   nome: (id: string | null) => string;
   onAnnulla?: (e: Evento) => void;
 }) {
-  const visibili = eventi.filter((e) => e.tipo !== "formazione").reverse();
+  const visibili = eventi.filter((e) => e.tipo !== "formazione" || e.dettagli.cambio_modulo).reverse();
   if (visibili.length === 0) return <p className="text-sm text-slate-500">Nessun evento.</p>;
   return (
     <ul className="divide-y divide-slate-100">
@@ -1996,6 +2027,102 @@ function Preparazione({
 }
 
 export type Preferito = { id: string; nome: string; posti: Posto[] | null };
+
+// Cambio modulo a partita in corso: i giocatori vanno nelle nuove posizioni
+// più vicine al loro ruolo; toccandone due si scambiano prima di confermare.
+function FoglioCambioModulo({
+  formato,
+  preferiti,
+  modulo,
+  posti,
+  misure,
+  maglie,
+  numero,
+  cognome,
+  espulso,
+  onChiudi,
+  onConferma,
+}: {
+  formato: number;
+  preferiti: Preferito[];
+  modulo: string;
+  posti: PostoInCampo[];
+  misure: Misure;
+  maglie: { noi: string; loro: string };
+  numero: (id: string) => string;
+  cognome: (id: string) => string;
+  espulso: (id: string) => boolean;
+  onChiudi: () => void;
+  onConferma: (modulo: string, posti: PostoInCampo[]) => void;
+}) {
+  const standard = moduliPer(formato);
+  const scelte = [
+    ...preferiti.filter((p) => p.posti && p.posti.length === formato).map((p) => ({ nome: p.nome, posti: p.posti as Posto[], stella: true })),
+    ...standard.map((m) => ({ nome: m.nome, posti: m.posti, stella: false })),
+  ];
+  const [scelta, setScelta] = useState<string | null>(null);
+  const [nuovi, setNuovi] = useState<PostoInCampo[]>(posti);
+  const [toccato, setToccato] = useState<number | null>(null);
+
+  const scegli = (nome: string, schema: Posto[]) => {
+    setScelta(nome);
+    setToccato(null);
+    setNuovi(ricollocaGiocatori(posti, schema));
+  };
+  const tocca = (i: number) => {
+    if (toccato === null) return setToccato(i);
+    if (toccato !== i)
+      setNuovi((attuali) => {
+        const n = [...attuali];
+        const a = n[toccato].persona_id;
+        n[toccato] = { ...n[toccato], persona_id: n[i].persona_id };
+        n[i] = { ...n[i], persona_id: a };
+        return n;
+      });
+    setToccato(null);
+  };
+
+  return (
+    <Foglio titolo={`Cambia modulo · ora ${modulo || "—"}`} onChiudi={onChiudi}>
+      <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-2">
+        {scelte.map((m) => (
+          <TastoModulo key={(m.stella ? "★" : "") + m.nome} nome={m.nome} stella={m.stella} attivo={scelta === m.nome} onClick={() => scegli(m.nome, m.posti)} />
+        ))}
+      </div>
+      {scelta ? (
+        <>
+          <CampoPartita
+            misure={misure}
+            className="mx-auto max-h-[48svh] w-full rounded-xl"
+            pedine={nuovi.map((p, i) => ({
+              chiave: `m${i}`,
+              x: p.x,
+              y: p.y,
+              colore: maglie.noi,
+              testoColore: testoSu(maglie.noi),
+              testo: p.persona_id ? numero(p.persona_id) : "",
+              vuota: !p.persona_id,
+              etichetta: p.persona_id ? cognome(p.persona_id).slice(0, 11) : undefined,
+              sbiadita: p.persona_id ? espulso(p.persona_id) : false,
+              selezionata: toccato === i,
+              onTocca: () => tocca(i),
+            }))}
+          />
+          <p className="mt-1.5 text-center text-xs text-slate-500">
+            {toccato === null ? "Per spostare qualcuno tocca due giocatori: si scambiano di posto." : "Ora tocca il giocatore con cui scambiarlo."}
+          </p>
+          <div className="mt-3">
+            <BottoneGrande tono="verde" onClick={() => onConferma(scelta, nuovi)}>
+              Passa al {scelta}
+            </BottoneGrande>
+          </div>
+        </>
+      ) : (
+        <p className="mt-2 text-sm text-slate-500">Scegli il nuovo modulo: i giocatori si sistemano da soli, poi puoi spostarli.</p>
+      )}
+    </Foglio>
+  );
+}
 
 function RigaModuli({ titolo, children }: { titolo: string; children: React.ReactNode }) {
   return (

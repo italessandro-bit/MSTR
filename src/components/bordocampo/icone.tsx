@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 // Icone della partita in stile fantacalcio: pallone (gol), scarpino
 // (assist), guantone rosso (autogol), cartellini, frecce di entrata e uscita.
 // Disegnate su una griglia 24×24: si usano sia nelle pagine (Icona…) sia
@@ -14,49 +16,85 @@ function Svg({ className = "h-5 w-5", titolo, children }: P & { children: React.
   );
 }
 
-export function DisegnoPallone() {
-  const pent = (r: number, k: number) => [12 + r * Math.sin((k * 2 * Math.PI) / 5), 12 - r * Math.cos((k * 2 * Math.PI) / 5)].map((v) => v.toFixed(2)).join(",");
+// Pallone classico a pentagoni neri, come nelle pagelle del fantacalcio
+export function DisegnoPallone({ colore = "#111827" }: { colore?: string }) {
+  const id = useId();
+  const punto = (cx: number, cy: number, r: number, gradi: number) => {
+    const a = (gradi * Math.PI) / 180;
+    return `${(cx + r * Math.sin(a)).toFixed(2)},${(cy - r * Math.cos(a)).toFixed(2)}`;
+  };
+  const pentagono = (cx: number, cy: number, r: number, rot: number) => [0, 1, 2, 3, 4].map((k) => punto(cx, cy, r, rot + k * 72)).join(" ");
   return (
     <g>
-      <circle cx="12" cy="12" r="10.5" fill="white" stroke="#0f172a" strokeWidth="1.6" />
-      <polygon points={[0, 1, 2, 3, 4].map((k) => pent(4, k)).join(" ")} fill="#0f172a" />
-      {[0, 1, 2, 3, 4].map((k) => {
-        const [x1, y1] = pent(4, k).split(",");
-        const [x2, y2] = pent(9.8, k).split(",");
-        return <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#0f172a" strokeWidth="1.4" />;
-      })}
+      <defs>
+        <clipPath id={id}>
+          <circle cx="12" cy="12" r="10.6" />
+        </clipPath>
+        <radialGradient id={`${id}l`} cx="0.35" cy="0.3" r="0.8">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="1" stopColor="#d1d5db" />
+        </radialGradient>
+      </defs>
+      <circle cx="12" cy="12" r="10.6" fill={`url(#${id}l)`} />
+      <g clipPath={`url(#${id})`} fill={colore} stroke={colore} strokeLinejoin="round">
+        <polygon points={pentagono(12, 12, 3.9, 0)} strokeWidth="0.6" />
+        {[0, 1, 2, 3, 4].map((k) => {
+          const a = 36 + k * 72;
+          const [cx, cy] = punto(12, 12, 11.6, a).split(",").map(Number);
+          const [x1, y1] = punto(12, 12, 3.9, k * 72).split(",");
+          const [x2, y2] = punto(12, 12, 7.6, k * 72).split(",");
+          const [x3, y3] = punto(12, 12, 9.6, k * 72 - 14).split(",");
+          const [x4, y4] = punto(12, 12, 9.6, k * 72 + 14).split(",");
+          return (
+            <g key={k}>
+              <polygon points={pentagono(cx, cy, 3.6, a + 180)} strokeWidth="0.6" />
+              <polyline points={`${x3},${y3} ${x2},${y2} ${x4},${y4}`} fill="none" strokeWidth="0.9" />
+              <line x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth="0.9" />
+            </g>
+          );
+        })}
+      </g>
+      <circle cx="12" cy="12" r="10.6" fill="none" stroke={colore} strokeWidth="1.3" />
     </g>
   );
 }
 
-// Scarpino da calcio di lato, coi tacchetti
-export function DisegnoScarpino({ colore = "#0f172a" }: { colore?: string }) {
+// Scarpino da calcio di profilo: tomaia scura, banda bianca, lacci, tacchetti
+export function DisegnoScarpino({ colore = "#1e3a8a" }: { colore?: string }) {
   return (
     <g>
       <path
-        d="M3 9.2c0-1.1.9-2 2-2h3.3l1.4 2.1c.5.7 1.3 1.1 2.1 1.1h2.1c2.9 0 5.5 1.5 7 3.9.5.8.6 1.6.6 2.2v.6c0 .9-.7 1.6-1.6 1.6H4.6c-.9 0-1.6-.7-1.6-1.6Z"
+        d="M2.4 15.6V8.9c0-1 .8-1.8 1.8-1.8h2.4c.7 0 1.2.4 1.5 1l1 1.9c.4.8 1.2 1.3 2.1 1.3h2.6c4 0 7.3 1.6 8.6 4 .3.5.3 1 .3 1.5v.5c0 .7-.6 1.3-1.3 1.3H3.7c-.7 0-1.3-.6-1.3-1.3Z"
         fill={colore}
+        stroke="#0b1020"
+        strokeWidth="0.9"
+        strokeLinejoin="round"
       />
-      <path d="M9.8 12.3l1.4-1.2M12.3 12.6l1.2-1.3M14.8 12.8l.9-1.4" stroke="white" strokeWidth="1.1" strokeLinecap="round" />
-      <path d="M3.6 16.4h18.2" stroke="white" strokeWidth="0.9" opacity="0.8" />
-      {[5.5, 9, 15.5, 19.5].map((x) => (
-        <rect key={x} x={x - 0.8} y="18.5" width="1.6" height="2" rx="0.5" fill={colore} />
+      <path d="M4.6 15.3c3.5-2.2 9.4-2.6 14.6-.8" stroke="white" strokeWidth="1.5" strokeLinecap="round" fill="none" />
+      <path d="M9.4 10.6l1.6-1.1M11.6 11.2l1.4-1.3M13.9 11.5l1.1-1.4" stroke="white" strokeWidth="1.1" strokeLinecap="round" />
+      <rect x="2.6" y="17.3" width="19.8" height="1.5" rx="0.75" fill="#0b1020" />
+      {[4.6, 8, 14.5, 18.2, 21].map((x) => (
+        <path key={x} d={`M${x - 0.9} 18.6h1.8l-.35 1.9h-1.1Z`} fill="#64748b" />
       ))}
     </g>
   );
 }
 
+// Guantone rosso (autogol)
 export function DisegnoGuanto({ colore = "#dc2626" }: { colore?: string }) {
   return (
     <g>
       <path
-        d="M7 13.5V7.6a1.8 1.8 0 0 1 3.6 0V6.3a1.8 1.8 0 0 1 3.6 0v.9a1.8 1.8 0 0 1 3.6 0v2.2a1.6 1.6 0 0 1 3.2 0v5.2a5.4 5.4 0 0 1-5.4 5.4h-3.4a4.6 4.6 0 0 1-3.5-1.6L3.4 14.4a1.75 1.75 0 0 1 2.6-2.3L7 13.2"
+        d="M6.6 13.6V7.4a1.75 1.75 0 0 1 3.5 0V5.9a1.75 1.75 0 0 1 3.5 0v.7a1.75 1.75 0 0 1 3.5 0v1.9a1.6 1.6 0 0 1 3.2 0v5.5a5.2 5.2 0 0 1-5.2 5.2h-3.5a4.5 4.5 0 0 1-3.4-1.5l-4.6-5.2a1.7 1.7 0 0 1 2.5-2.3l.5.6"
         fill={colore}
-        stroke="#450a0a"
-        strokeWidth="1.2"
+        stroke="#7f1d1d"
+        strokeWidth="1.1"
         strokeLinejoin="round"
       />
-      <rect x="9.4" y="19" width="9.6" height="3.6" rx="1.2" fill="#450a0a" />
+      <path d="M10.1 7.4v4.2M13.6 6.6v5M17.1 8.5v3.6" stroke="#7f1d1d" strokeWidth="0.9" strokeLinecap="round" opacity="0.7" />
+      <path d="M8.2 11.2h12" stroke="white" strokeWidth="1.2" opacity="0.55" />
+      <rect x="9.2" y="19" width="10" height="3.6" rx="1.2" fill="#111827" />
+      <path d="M11 20.8h6.4" stroke="white" strokeWidth="0.9" opacity="0.7" />
     </g>
   );
 }
@@ -69,7 +107,12 @@ export function DisegnoCartellino({ tipo }: { tipo: "giallo" | "rosso" | "doppio
         <rect x="9" y="6" width="11" height="15" rx="1.6" fill="#dc2626" stroke="#7f1d1d" strokeWidth="1" transform="rotate(8 14.5 13.5)" />
       </g>
     );
-  return <rect x="6" y="3" width="12" height="17" rx="1.8" fill={tipo === "giallo" ? "#facc15" : "#dc2626"} stroke={tipo === "giallo" ? "#854d0e" : "#7f1d1d"} strokeWidth="1" />;
+  return (
+    <g>
+      <rect x="6" y="3" width="12" height="17" rx="2" fill={tipo === "giallo" ? "#facc15" : "#dc2626"} stroke={tipo === "giallo" ? "#a16207" : "#7f1d1d"} strokeWidth="1" />
+      <path d="M8 5.2h5.5L8 14Z" fill="white" opacity="0.35" />
+    </g>
+  );
 }
 
 export function DisegnoFreccia({ verso }: { verso: "entra" | "esce" }) {
