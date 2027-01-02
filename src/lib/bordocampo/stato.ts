@@ -3,6 +3,7 @@
 
 export type TipoEvento =
   | "formazione"
+  | "formazione_avversario"
   | "inizio_tempo"
   | "fine_tempo"
   | "gol"
@@ -28,6 +29,13 @@ export type Evento = {
 };
 
 export type PostoInCampo = { sigla: string; x: number; y: number; persona_id: string | null };
+// Posto dell'avversario: numero di maglia al posto della persona
+export type PostoAvversario = { sigla: string; x: number; y: number; numero: number | null; entrato?: boolean };
+
+// Chi riceve un cartellino: un nostro giocatore o dello staff (persona_id),
+// oppure dell'avversario: un giocatore (numero) o un membro dello staff (ruolo)
+export const chiaveAvversario = (d: Record<string, unknown>) =>
+  typeof d.numero === "number" ? `n:${d.numero}` : typeof d.staff === "string" ? `s:${d.staff}` : null;
 
 export type Fase = "preparazione" | "in_corso" | "intervallo" | "conclusa";
 
@@ -43,8 +51,20 @@ export type StatoPartita = {
   loro: number;
   sostituzioni: number;
   usciti: Set<string>; // sostituiti (non possono rientrare se i rientri non sono ammessi)
-  espulsi: Set<string>;
+  espulsi: Map<string, "doppio_giallo" | "diretto">; // restano in campo, sbiaditi
   ammoniti: Map<string, number>;
+  entrati: Set<string>; // entrati dalla panchina
+  gol: Map<string, number>;
+  assist: Map<string, number>;
+  autogol: Map<string, number>;
+  avversario: {
+    modulo: string | null;
+    posti: PostoAvversario[];
+    ammoniti: Map<string, number>; // chiave "n:7" (giocatore) o "s:Allenatore" (staff)
+    espulsi: Map<string, "doppio_giallo" | "diretto">;
+    gol: Map<number, number>; // per numero
+    sostituzioni: number;
+  };
   secondiGiocati: Map<string, number>;
   validi: Evento[]; // eventi non annullati, in ordine
 };
@@ -69,8 +89,13 @@ export function calcolaStato(eventi: Evento[], adessoMs: number): StatoPartita {
     loro: 0,
     sostituzioni: 0,
     usciti: new Set(),
-    espulsi: new Set(),
+    espulsi: new Map(),
     ammoniti: new Map(),
+    entrati: new Set(),
+    gol: new Map(),
+    assist: new Map(),
+    autogol: new Map(),
+    avversario: { modulo: null, posti: [], ammoniti: new Map(), espulsi: new Map(), gol: new Map(), sostituzioni: 0 },
     secondiGiocati: new Map(),
     validi,
   };
@@ -78,8 +103,9 @@ export function calcolaStato(eventi: Evento[], adessoMs: number): StatoPartita {
   const inCorso = () => s.fase === "in_corso";
 
   const entra = (id: string | null, t: number) => {
-    if (id && inCorso()) entrataMs.set(id, t);
+    if (id && inCorso() && !s.espulsi.has(id)) entrataMs.set(id, t);
   };
+  const piu = <K,>(m: Map<K, number>, k: K) => m.set(k, (m.get(k) ?? 0) + 1);
   const esce = (id: string | null, t: number) => {
     if (!id) return;
     const da = entrataMs.get(id);
@@ -88,15 +114,21 @@ export function calcolaStato(eventi: Evento[], adessoMs: number): StatoPartita {
       entrataMs.delete(id);
     }
   };
-  const togliDalCampo = (id: string | null, t: number) => {
-    if (!id) return;
+  // l'espulso smette di giocare ma resta disegnato nel suo posto
+  const espelli = (id: string, t: number, come: "doppio_giallo" | "diretto") => {
     esce(id, t);
-    s.posti = s.posti.map((p) => (p.persona_id === id ? { ...p, persona_id: null } : p));
+    if (!s.espulsi.has(id)) s.espulsi.set(id, come);
   };
 
   for (const e of validi) {
     const t = ms(e.istante);
     switch (e.tipo) {
+      case "formazione_avversario": {
+        const posti = (e.dettagli.posti as PostoAvversario[] | undefined) ?? [];
+        s.avversario.posti = posti.map((p) => ({ ...p }));
+        s.avversario.modulo = (e.dettagli.modulo as string | undefined) ?? null;
+        break;
+      }
       case "formazione": {
         const posti = (e.dettagli.posti as PostoInCampo[] | undefined) ?? [];
         s.posti = posti.map((p) => ({ ...p }));
@@ -123,27 +155,42 @@ export function calcolaStato(eventi: Evento[], adessoMs: number): StatoPartita {
         break;
       case "gol":
         s.noi += 1;
+        if (e.persona_id) piu(s.gol, e.persona_id);
+        if (e.persona2_id) piu(s.assist, e.persona2_id);
         break;
       case "gol_subito":
         s.loro += 1;
+        if (e.persona_id && e.dettagli.autogol) piu(s.autogol, e.persona_id);
+        if (typeof e.dettagli.numero === "number") piu(s.avversario.gol, e.dettagli.numero);
         break;
-      case "cartellino_giallo":
-        if (e.persona_id) {
-          const n = (s.ammoniti.get(e.persona_id) ?? 0) + 1;
-          s.ammoniti.set(e.persona_id, n);
-          if (n >= 2) {
-            s.espulsi.add(e.persona_id);
-            togliDalCampo(e.persona_id, t);
-          }
+      case "cartellino_giallo": {
+        const k = e.persona_id ?? (e.dettagli.avversario ? chiaveAvversario(e.dettagli) : null);
+        if (!k) break;
+        const m = e.persona_id ? s.ammoniti : s.avversario.ammoniti;
+        const n = (m.get(k) ?? 0) + 1;
+        m.set(k, n);
+        if (n >= 2) {
+          if (e.persona_id) espelli(e.persona_id, t, "doppio_giallo");
+          else if (!s.avversario.espulsi.has(k)) s.avversario.espulsi.set(k, "doppio_giallo");
         }
         break;
-      case "cartellino_rosso":
-        if (e.persona_id) {
-          s.espulsi.add(e.persona_id);
-          togliDalCampo(e.persona_id, t);
+      }
+      case "cartellino_rosso": {
+        if (e.persona_id) espelli(e.persona_id, t, "diretto");
+        else {
+          const k = e.dettagli.avversario ? chiaveAvversario(e.dettagli) : null;
+          if (k && !s.avversario.espulsi.has(k)) s.avversario.espulsi.set(k, "diretto");
         }
         break;
+      }
       case "sostituzione": {
+        if (e.dettagli.avversario) {
+          const fuori = Number(e.dettagli.esce);
+          const dentro = Number(e.dettagli.entra);
+          s.avversario.posti = s.avversario.posti.map((p) => (p.numero === fuori ? { ...p, numero: dentro, entrato: true } : p));
+          s.avversario.sostituzioni += 1;
+          break;
+        }
         const fuori = e.persona_id;
         const dentro = e.persona2_id;
         if (!fuori || !dentro) break;
@@ -152,6 +199,8 @@ export function calcolaStato(eventi: Evento[], adessoMs: number): StatoPartita {
         entra(dentro, t);
         s.usciti.add(fuori);
         s.usciti.delete(dentro);
+        s.entrati.add(dentro);
+        s.entrati.delete(fuori);
         s.sostituzioni += 1;
         break;
       }
@@ -183,14 +232,21 @@ export function minutoCorrente(s: StatoPartita): number {
   return Math.floor(s.secondiTempo / 60) + 1;
 }
 
+// Chi sta giocando (gli espulsi restano disegnati ma non giocano)
 export function inCampo(s: StatoPartita): string[] {
-  return s.posti.map((p) => p.persona_id).filter((id): id is string => Boolean(id));
+  return s.posti.map((p) => p.persona_id).filter((id): id is string => Boolean(id) && !s.espulsi.has(id!));
+}
+// Numeri degli avversari che stanno giocando
+export function avversariInCampo(s: StatoPartita): number[] {
+  return s.avversario.posti
+    .map((p) => p.numero)
+    .filter((n): n is number => n !== null && !s.avversario.espulsi.has(`n:${n}`));
 }
 
 // Chi può entrare: convocati non in campo, non espulsi, e se i rientri non sono
 // ammessi, non già sostituiti.
 export function disponibiliPerEntrare(s: StatoPartita, convocati: string[], rientri: boolean): string[] {
-  const campo = new Set(inCampo(s));
+  const campo = new Set(s.posti.map((p) => p.persona_id).filter(Boolean));
   return convocati.filter((id) => !campo.has(id) && !s.espulsi.has(id) && (rientri || !s.usciti.has(id)));
 }
 

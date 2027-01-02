@@ -2,20 +2,47 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Campo, type InfoGiocatore } from "./campo";
+import {
+  ArrowLeftRight,
+  HeartPulse,
+  ListOrdered,
+  NotebookPen,
+  Timer,
+  Undo2,
+  UserRound,
+  Users,
+  Whistle,
+} from "lucide-react";
+import { CampoPartita, type Pedina, type Vista } from "./campo";
 import { BottoneGrande, Foglio } from "./foglio";
+import { IconaAutogol, IconaCambio, IconaCartellino, IconaFreccia, IconaMaglia, IconaPallone, IconaScarpino } from "./icone";
 import { useEventi } from "./usa-eventi";
 import { GRIGLIA_LIBERA, moduliPer, nomeModuloLibero, ricollocaGiocatori, type Posto } from "@/lib/bordocampo/moduli";
 import {
+  avversariInCampo,
   calcolaStato,
   disponibiliPerEntrare,
   formattaCronometro,
   inCampo,
   minutoCorrente,
   type Evento,
+  type PostoAvversario,
   type PostoInCampo,
   type TipoEvento,
 } from "@/lib/bordocampo/stato";
+import {
+  COLORI_MAGLIA,
+  DETTAGLI_GOL,
+  DETTAGLI_INFORTUNIO,
+  MOTIVI_CAMBIO,
+  MOTIVI_GIALLO,
+  MOTIVI_ROSSO,
+  MOTIVI_STAFF,
+  RUOLI_STAFF_AVVERSARIO,
+  testoSu,
+  type Gruppo,
+} from "@/lib/bordocampo/dettagli";
+import type { Misure } from "@/lib/seduta";
 import { clientBrowser } from "@/lib/supabase/browser";
 
 export type Convocato = {
@@ -26,6 +53,7 @@ export type Convocato = {
   ruolo: string | null;
   posizioni: string[];
 };
+export type MembroStaff = { id: string; nome: string; cognome: string; ruolo: string | null };
 
 type Partita = {
   avversario: string;
@@ -37,22 +65,51 @@ type Partita = {
   max_sostituzioni: number | null;
 };
 
+// Cosa si vede sul campo
+type VistaCampo = "noi" | "entrambe" | "loro" | "att" | "cc" | "dif";
+const VISTE: { id: VistaCampo; nome: string }[] = [
+  { id: "noi", nome: "Noi" },
+  { id: "entrambe", nome: "Entrambe" },
+  { id: "loro", nome: "Avversari" },
+  { id: "att", nome: "Nostro attacco" },
+  { id: "cc", nome: "Centrocampo" },
+  { id: "dif", nome: "Nostra difesa" },
+];
+// Reparto di una posizione, dalla sua altezza nella propria metà (100 = propria porta)
+const reparto = (y: number) => (y < 38 ? "att" : y < 64 ? "cc" : "dif");
+
 type Pannello =
   | { tipo: "giocatore"; persona: string }
-  | { tipo: "scegli_posto"; indice: number }
-  | { tipo: "assist"; evento: string; marcatore: string }
-  | { tipo: "dettagli_gol"; evento: string; nostro: boolean }
+  | { tipo: "avversario"; numero: number }
+  | { tipo: "staff"; persona: string }
+  | { tipo: "staff_avversario" }
   | { tipo: "gol_nostro" }
-  | { tipo: "cambio"; esce: string }
+  | { tipo: "assist"; evento: string; marcatore: string }
+  | { tipo: "gol_subito" }
+  | { tipo: "autogol_nostro" }
+  | { tipo: "dettagli"; evento: string; titolo: string; gruppi: Gruppo[]; poi?: Pannello }
+  | { tipo: "motivo"; evento: string; titolo: string; voci: string[]; annulla: string }
+  | { tipo: "cambio"; esce: string; motivo?: string }
   | { tipo: "entra"; entra: string }
+  | { tipo: "cambio_avversario"; esce: number }
+  | { tipo: "numero_avversario"; numero: number }
+  | { tipo: "modulo_avversario" }
+  | { tipo: "maglie" }
   | { tipo: "scambio"; persona: string }
-  | { tipo: "nota"; persona: string | null }
+  | { tipo: "nota"; persona: string | null; dettagli?: Record<string, unknown>; titolo?: string }
   | { tipo: "cronaca" }
   | { tipo: "minuti" }
   | null;
 
-const AZIONI_GOL = ["Azione manovrata", "Contropiede", "Palla inattiva", "Rigore", "Errore avversario"];
-const MODALITA_GOL = ["Destro", "Sinistro", "Testa", "Altro"];
+// Posizioni dell'avversario con un modulo: portiere 1, poi 2, 3, 4…
+function postiAvversario(massimo: number, modulo?: string, numeri: (number | null)[] = []): { modulo: string; posti: PostoAvversario[] } {
+  const moduli = moduliPer(massimo);
+  const m = moduli.find((x) => x.nome === modulo) ?? moduli[0];
+  return {
+    modulo: m.nome,
+    posti: m.posti.map((p, i) => ({ sigla: p.sigla, x: p.x, y: p.y, numero: numeri[i] !== undefined ? numeri[i] : i + 1 })),
+  };
+}
 
 export function Bordocampo({
   attivitaId,
@@ -63,6 +120,9 @@ export function Bordocampo({
   preferiti,
   partita,
   convocati,
+  staff,
+  misure,
+  maglieIniziali,
   eventiIniziali,
   puoModificare,
 }: {
@@ -74,12 +134,17 @@ export function Bordocampo({
   preferiti: Preferito[];
   partita: Partita;
   convocati: Convocato[];
+  staff: MembroStaff[];
+  misure: Misure;
+  maglieIniziali: { noi: string; loro: string };
   eventiIniziali: Evento[];
   puoModificare: boolean;
 }) {
   const { eventi, registra, modifica, inAttesa, errore } = useEventi(attivitaId, societaId, eventiIniziali);
   const [adesso, setAdesso] = useState(() => Date.now());
   const [pannello, setPannello] = useState<Pannello>(null);
+  const [vista, setVista] = useState<VistaCampo>("noi");
+  const [maglie, setMaglie] = useState(maglieIniziali);
   const stato = useMemo(() => calcolaStato(eventi, adesso), [eventi, adesso]);
 
   // Cronometro: aggiorna ogni secondo
@@ -103,13 +168,12 @@ export function Bordocampo({
   }, [stato.fase]);
 
   const perId = useMemo(() => new Map(convocati.map((c) => [c.id, c])), [convocati]);
+  const staffPerId = useMemo(() => new Map(staff.map((c) => [c.id, c])), [staff]);
   const nome = (id: string | null | undefined) => {
     const c = id ? perId.get(id) : undefined;
-    return c ? `${c.numero !== null ? `${c.numero} ` : ""}${c.cognome}` : "—";
-  };
-  const info = (id: string): InfoGiocatore | undefined => {
-    const c = perId.get(id);
-    return c ? { numero: c.numero, cognome: c.cognome, gialli: stato.ammoniti.get(id) ?? 0 } : undefined;
+    if (c) return `${c.numero !== null ? `${c.numero} ` : ""}${c.cognome}`;
+    const s = id ? staffPerId.get(id) : undefined;
+    return s ? `${s.cognome}${s.ruolo ? ` (${s.ruolo.toLowerCase()})` : ""}` : "—";
   };
 
   const base = () => ({
@@ -118,12 +182,14 @@ export function Bordocampo({
     persona_id: null,
     persona2_id: null,
   });
-
-  const evento = (tipo: TipoEvento, campi: Partial<Evento> = {}) =>
-    registra({ ...base(), tipo, ...campi });
+  const evento = (tipo: TipoEvento, campi: Partial<Evento> = {}) => registra({ ...base(), tipo, ...campi });
 
   const aggiornaStatoAttivita = (valore: "in_corso" | "conclusa" | "programmata") => {
     void clientBrowser().from("attivita").update({ stato: valore }).eq("id", attivitaId);
+  };
+  const salvaMaglie = (nuove: { noi: string; loro: string }) => {
+    setMaglie(nuove);
+    void clientBrowser().from("partita").update({ maglia_noi: nuove.noi, maglia_loro: nuove.loro }).eq("attivita_id", attivitaId);
   };
 
   const ospiti = !partita.in_casa;
@@ -132,12 +198,17 @@ export function Bordocampo({
     ? `${partita.avversario} ${stato.loro} – ${stato.noi} ${nomeNoi}`
     : `${nomeNoi} ${stato.noi} – ${stato.loro} ${partita.avversario}`;
 
+  // formazione dell'avversario: quella registrata o, se manca, una di partenza
+  const avv = stato.avversario.posti.length
+    ? { modulo: stato.avversario.modulo ?? "", posti: stato.avversario.posti }
+    : postiAvversario(partita.giocatori_per_parte);
+  const salvaAvversario = (modulo: string, posti: PostoAvversario[]) =>
+    evento("formazione_avversario", { dettagli: { modulo, posti }, minuto: null });
+
   if (!puoModificare) {
     return (
       <Guscio attivitaId={attivitaId} inAttesa={0} errore={null}>
-        <p className="mt-6 text-center text-sm text-slate-600">
-          Non hai i permessi per usare il Bordocampo di questa partita.
-        </p>
+        <p className="mt-6 text-center text-sm text-slate-600">Non hai i permessi per usare il Bordocampo di questa partita.</p>
       </Guscio>
     );
   }
@@ -153,13 +224,19 @@ export function Bordocampo({
           convocati={convocati}
           postiSalvati={stato.posti}
           moduloSalvato={stato.modulo}
-          onInizia={(modulo, posti) => {
+          moduloAvversario={avv.modulo}
+          misure={misure}
+          maglie={maglie}
+          onMaglie={() => setPannello({ tipo: "maglie" })}
+          onInizia={(modulo, posti, moduloAvv) => {
             evento("formazione", { dettagli: { modulo, posti }, minuto: null });
+            const a = postiAvversario(partita.giocatori_per_parte, moduloAvv, avv.posti.map((p) => p.numero));
             // un istante dopo la formazione, così l'ordine è sicuro
+            setTimeout(() => salvaAvversario(a.modulo, a.posti), 10);
             setTimeout(() => {
               registra({ tempo: 1, minuto: 0, persona_id: null, persona2_id: null, tipo: "inizio_tempo" });
               aggiornaStatoAttivita("in_corso");
-            }, 20);
+            }, 25);
           }}
           titolo={titoloPunteggio}
           contesto={contesto}
@@ -167,6 +244,9 @@ export function Bordocampo({
           societaId={societaId}
           squadraId={squadraId}
         />
+        {pannello?.tipo === "maglie" ? (
+          <FoglioMaglie maglie={maglie} avversario={partita.avversario} noi={nomeNoi} onCambia={salvaMaglie} onChiudi={() => setPannello(null)} />
+        ) : null}
       </Guscio>
     );
   }
@@ -218,204 +298,410 @@ export function Bordocampo({
   const recupero = stato.fase === "in_corso" && stato.secondiTempo > durata;
   const ultimoTempo = stato.tempiGiocati >= partita.numero_tempi;
   const campo = inCampo(stato);
+  const numeriAvv = avversariInCampo(stato).length ? avversariInCampo(stato) : avv.posti.map((p) => p.numero).filter((n): n is number => n !== null);
+  const ultimoAnnullabile = [...stato.validi].reverse().find((e) => e.tipo !== "formazione" && e.tipo !== "formazione_avversario");
+  const inCampoSet = new Set(stato.posti.map((p) => p.persona_id).filter(Boolean));
+  const panchina = convocati.filter((c) => !inCampoSet.has(c.id));
 
-  const ultimoAnnullabile = [...stato.validi].reverse().find((e) => e.tipo !== "formazione");
+  // Cartellino da mostrare per un nostro tesserato (giocatore o staff)
+  const cartellinoDi = (id: string): "giallo" | "rosso" | "doppio" | undefined => {
+    const esp = stato.espulsi.get(id);
+    if (esp) return esp === "doppio_giallo" ? "doppio" : "rosso";
+    return (stato.ammoniti.get(id) ?? 0) > 0 ? "giallo" : undefined;
+  };
+  const cartellinoAvv = (k: string): "giallo" | "rosso" | "doppio" | undefined => {
+    const esp = stato.avversario.espulsi.get(k);
+    if (esp) return esp === "doppio_giallo" ? "doppio" : "rosso";
+    return (stato.avversario.ammoniti.get(k) ?? 0) > 0 ? "giallo" : undefined;
+  };
+
+  // --- Pedine sul campo, secondo la vista ---
+  const nostre: (Pedina & { rep: string })[] = stato.posti.map((p, i) => {
+    const id = p.persona_id;
+    const c = id ? perId.get(id) : undefined;
+    const rep = reparto(p.y);
+    if (!id || !c)
+      return { chiave: `n${i}`, rep, x: p.x, y: p.y, colore: maglie.noi, testoColore: testoSu(maglie.noi), testo: p.sigla || "+", vuota: true };
+    return {
+      chiave: `n${i}`,
+      rep,
+      x: p.x,
+      y: p.y,
+      colore: maglie.noi,
+      testoColore: testoSu(maglie.noi),
+      testo: c.numero !== null ? String(c.numero) : c.cognome.slice(0, 2),
+      etichetta: c.cognome.length > 10 ? `${c.cognome.slice(0, 9)}.` : c.cognome,
+      sbiadita: stato.espulsi.has(id),
+      segni: {
+        gol: stato.gol.get(id),
+        assist: stato.assist.get(id),
+        autogol: stato.autogol.get(id),
+        cartellino: cartellinoDi(id),
+        entrato: stato.entrati.has(id),
+      },
+      onTocca: () => setPannello({ tipo: "giocatore", persona: id }),
+    };
+  });
+  const loro: (Pedina & { rep: string })[] = avv.posti.map((p, i) => {
+    const k = p.numero !== null ? `n:${p.numero}` : "";
+    return {
+      chiave: `a${i}`,
+      rep: reparto(p.y),
+      x: 100 - p.x,
+      y: 100 - p.y,
+      colore: maglie.loro,
+      testoColore: testoSu(maglie.loro),
+      testo: p.numero !== null ? String(p.numero) : p.sigla,
+      sbiadita: stato.avversario.espulsi.has(k),
+      segni: {
+        gol: p.numero !== null ? stato.avversario.gol.get(p.numero) : undefined,
+        cartellino: k ? cartellinoAvv(k) : undefined,
+        entrato: p.entrato,
+      },
+      onTocca: p.numero !== null ? () => setPannello({ tipo: "avversario", numero: p.numero! }) : undefined,
+    };
+  });
+  const sceltaPedine: Record<VistaCampo, { pedine: Pedina[]; fascia: Vista }> = {
+    noi: { pedine: nostre, fascia: "intero" },
+    loro: { pedine: loro, fascia: "intero" },
+    entrambe: { pedine: [...loro, ...nostre], fascia: "intero" },
+    att: { pedine: [...loro.filter((p) => p.rep === "dif"), ...nostre.filter((p) => p.rep === "att")], fascia: "alto" },
+    cc: { pedine: [...loro.filter((p) => p.rep === "cc"), ...nostre.filter((p) => p.rep === "cc")], fascia: "centro" },
+    dif: { pedine: [...loro.filter((p) => p.rep === "att"), ...nostre.filter((p) => p.rep === "dif")], fascia: "basso" },
+  };
+  // con due squadre in campo i nomi si tolgono, per pulizia
+  const visti = sceltaPedine[vista];
+  const pedine = vista === "noi" ? visti.pedine : visti.pedine.map((p) => ({ ...p, etichetta: undefined }));
+
+  // Dopo un evento: motivo (cartellini, cambi) o dettagli (gol, infortuni)
+  const chiediMotivo = (e: Evento, titolo: string, voci: string[], annulla: string) =>
+    setPannello({ tipo: "motivo", evento: e.id, titolo, voci, annulla });
+  const cartellino = (tipo: "giallo" | "rosso", campi: Partial<Evento>, chi: string, motivi: string[]) => {
+    const e = evento(tipo === "giallo" ? "cartellino_giallo" : "cartellino_rosso", campi);
+    chiediMotivo(e, `${tipo === "giallo" ? "Giallo" : "Rosso"} a ${chi} · perché?`, motivi, tipo === "giallo" ? "Annulla ammonizione" : "Annulla espulsione");
+  };
+  const dettagliGol = (e: Evento, nostro: boolean) =>
+    setPannello({ tipo: "dettagli", evento: e.id, titolo: nostro ? "Com'è nato il gol?" : "Gol subito · com'è nato?", gruppi: DETTAGLI_GOL });
+  const cambia = (esce: string, entra: string, motivo?: string) => {
+    const e = evento("sostituzione", { persona_id: esce, persona2_id: entra, dettagli: motivo ? { motivo } : {} });
+    if (!motivo) chiediMotivo(e, `Esce ${nome(esce)} · perché?`, MOTIVI_CAMBIO, "Annulla cambio");
+    else setPannello(null);
+  };
 
   return (
     <Guscio attivitaId={attivitaId} inAttesa={inAttesa} errore={errore}>
       {/* Punteggio e cronometro */}
-      <div className="sticky top-0 z-20 -mx-3 mb-3 bg-slate-900 px-3 py-3 text-white">
-        <p className="truncate text-center text-[11px] uppercase tracking-wide text-slate-400">{contesto}</p>
-        <p className="truncate text-center text-sm text-slate-200">{titoloPunteggio.replace(/ \d+ – \d+ /, " – ")}</p>
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-4xl font-black tabular-nums">
+      <div className="sticky top-0 z-20 -mx-3 mb-2 bg-slate-900 px-3 pb-2 pt-1.5 text-white">
+        <div className="flex items-center gap-2">
+          <NomeSquadra nome={ospiti ? partita.avversario : nomeNoi} colore={ospiti ? maglie.loro : maglie.noi} />
+          <p className="shrink-0 text-3xl font-black tabular-nums">
             {ospiti ? stato.loro : stato.noi}
-            <span className="mx-2 text-slate-500">–</span>
+            <span className="mx-1.5 text-slate-500">–</span>
             {ospiti ? stato.noi : stato.loro}
           </p>
-          <div className="text-right">
-            {stato.fase === "in_corso" ? (
-              <>
-                <p className="text-xs uppercase tracking-wide text-slate-400">{stato.tempoCorrente}° tempo</p>
-                <p className={`text-3xl font-black tabular-nums ${recupero ? "text-amber-300" : ""}`}>
-                  {formattaCronometro(stato.secondiTempo)}
-                </p>
-                {recupero ? (
-                  <p className="text-xs font-semibold text-amber-300">
-                    +{Math.floor((stato.secondiTempo - durata) / 60) + 1}&apos; di recupero
-                  </p>
-                ) : null}
-              </>
-            ) : (
-              <p className="text-xl font-bold text-amber-300">
-                {ultimoTempo ? "Tempi terminati" : `Fine ${stato.tempiGiocati}° tempo`}
-              </p>
-            )}
-          </div>
+          <NomeSquadra nome={ospiti ? nomeNoi : partita.avversario} colore={ospiti ? maglie.noi : maglie.loro} destra />
         </div>
-        <div className="mt-2">
+        <div className="mt-1 flex items-center gap-2">
           {stato.fase === "in_corso" ? (
-            <button
-              type="button"
-              onClick={() => {
-                if (confirm(`Terminare il ${stato.tempoCorrente}° tempo?`)) evento("fine_tempo");
-              }}
-              className="w-full rounded-xl bg-white/10 py-2.5 text-sm font-bold"
-            >
-              Fine {stato.tempoCorrente}° tempo
-            </button>
-          ) : (
-            <div className="grid grid-cols-2 gap-2">
-              {!ultimoTempo ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    registra({ tempo: stato.tempiGiocati + 1, minuto: 0, persona_id: null, persona2_id: null, tipo: "inizio_tempo" })
-                  }
-                  className="rounded-xl bg-emerald-500 py-2.5 text-sm font-bold text-slate-900"
-                >
-                  Inizia {stato.tempiGiocati + 1}° tempo
-                </button>
-              ) : null}
+            <>
+              <span className="text-xs font-semibold uppercase text-slate-400">{stato.tempoCorrente}° T</span>
+              <span suppressHydrationWarning className={`text-2xl font-black tabular-nums ${recupero ? "text-amber-300" : ""}`}>{formattaCronometro(stato.secondiTempo)}</span>
+              {recupero ? <span className="text-xs font-bold text-amber-300">+{Math.floor((stato.secondiTempo - durata) / 60) + 1}&apos;</span> : null}
               <button
                 type="button"
                 onClick={() => {
-                  if (confirm("Chiudere la partita?")) {
-                    registra({ tempo: stato.tempiGiocati || 1, minuto: null, persona_id: null, persona2_id: null, tipo: "fine_partita" });
-                    aggiornaStatoAttivita("conclusa");
-                  }
+                  if (confirm(`Terminare il ${stato.tempoCorrente}° tempo?`)) evento("fine_tempo");
                 }}
-                className={`rounded-xl py-2.5 text-sm font-bold ${ultimoTempo ? "col-span-2 bg-emerald-500 text-slate-900" : "bg-white/10"}`}
+                className="ml-auto flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-sm font-bold"
               >
-                Fine partita
+                <Whistle className="h-4 w-4" /> Fine {stato.tempoCorrente}° tempo
               </button>
-            </div>
+            </>
+          ) : (
+            <>
+              <span className="text-sm font-bold text-amber-300">{ultimoTempo ? "Tempi finiti" : `Fine ${stato.tempiGiocati}° tempo`}</span>
+              <div className="ml-auto flex gap-1.5">
+                {!ultimoTempo ? (
+                  <button
+                    type="button"
+                    onClick={() => registra({ tempo: stato.tempiGiocati + 1, minuto: 0, persona_id: null, persona2_id: null, tipo: "inizio_tempo" })}
+                    className="flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-sm font-bold text-slate-900"
+                  >
+                    <Whistle className="h-4 w-4" /> Inizia {stato.tempiGiocati + 1}° tempo
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (confirm("Chiudere la partita?")) {
+                      registra({ tempo: stato.tempiGiocati || 1, minuto: null, persona_id: null, persona2_id: null, tipo: "fine_partita" });
+                      aggiornaStatoAttivita("conclusa");
+                    }
+                  }}
+                  className={`rounded-xl px-3 py-2 text-sm font-bold ${ultimoTempo ? "bg-emerald-500 text-slate-900" : "bg-white/10"}`}
+                >
+                  Fine partita
+                </button>
+              </div>
+            </>
           )}
         </div>
       </div>
 
-      <Campo posti={stato.posti} info={info} onTocca={(i) => {
-        const id = stato.posti[i]?.persona_id;
-        if (id) setPannello({ tipo: "giocatore", persona: id });
-      }} />
+      {/* Cosa vedere */}
+      <div className="-mx-3 mb-2 overflow-x-auto px-3">
+        <div className="flex w-max gap-1.5">
+          {VISTE.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              onClick={() => setVista(v.id)}
+              aria-pressed={vista === v.id}
+              className={`flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold ${vista === v.id ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-700"}`}
+            >
+              <PallinoVista vista={v.id} noi={maglie.noi} loro={maglie.loro} />
+              {v.nome}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <CampoPartita misure={misure} pedine={pedine} vista={visti.fascia} className="mx-auto max-h-[calc(100svh-13.5rem)] w-full rounded-xl" />
 
       {/* Panchina */}
       <div className="mt-3">
         <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
           Panchina · cambi {stato.sostituzioni}
           {partita.max_sostituzioni !== null ? `/${partita.max_sostituzioni}` : ""}
+          {limiteCambi ? <span className="ml-1 text-amber-700">· limite raggiunto</span> : null}
         </p>
-        {disponibili.length === 0 ? (
-          <p className="text-sm text-slate-500">Nessun giocatore disponibile.</p>
+        {panchina.length === 0 ? (
+          <p className="text-sm text-slate-500">Nessuno in panchina.</p>
         ) : (
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {disponibili.map((id) => (
-              <button
-                key={id}
-                type="button"
-                disabled={limiteCambi}
-                onClick={() => setPannello({ tipo: "entra", entra: id })}
-                className="flex shrink-0 items-center gap-2 rounded-full border border-slate-300 bg-white py-1.5 pl-1.5 pr-3 text-sm font-semibold disabled:opacity-40"
-              >
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 text-xs font-bold text-white">
-                  {perId.get(id)?.numero ?? "–"}
-                </span>
-                {perId.get(id)?.cognome}
-              </button>
-            ))}
+          <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1">
+            {panchina.map((c) => {
+              const puo = disponibili.includes(c.id) && !limiteCambi;
+              const car = cartellinoDi(c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => (puo ? setPannello({ tipo: "entra", entra: c.id }) : setPannello({ tipo: "nota", persona: c.id }))}
+                  className={`flex shrink-0 items-center gap-1.5 rounded-full border border-slate-300 bg-white py-1 pl-1 pr-2.5 text-sm font-semibold ${puo ? "" : "opacity-60"}`}
+                >
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-400 text-xs font-black" style={{ backgroundColor: maglie.noi, color: testoSu(maglie.noi) }}>
+                    {c.numero ?? "–"}
+                  </span>
+                  {c.cognome}
+                  {stato.usciti.has(c.id) ? <IconaFreccia verso="esce" className="h-4 w-4" titolo="Uscito" /> : null}
+                  <Segni gol={stato.gol.get(c.id)} assist={stato.assist.get(c.id)} autogol={stato.autogol.get(c.id)} cartellino={car} />
+                </button>
+              );
+            })}
           </div>
         )}
-        {limiteCambi ? (
-          <p className="mt-1 text-xs font-semibold text-amber-700">Limite di sostituzioni raggiunto.</p>
-        ) : null}
+      </div>
+
+      {/* Staff: cartellini anche a mister e dirigenti, nostri e avversari */}
+      <div className="mt-2">
+        <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">Staff in panchina</p>
+        <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1">
+          {staff.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => setPannello({ tipo: "staff", persona: s.id })}
+              className={`flex shrink-0 items-center gap-1.5 rounded-full border border-slate-300 bg-white py-1.5 pl-2 pr-3 text-sm font-semibold ${stato.espulsi.has(s.id) ? "opacity-50" : ""}`}
+            >
+              <UserRound className="h-4 w-4 text-slate-500" />
+              {s.cognome}
+              {s.ruolo ? <span className="text-xs font-normal text-slate-500">{s.ruolo}</span> : null}
+              <Segni cartellino={cartellinoDi(s.id)} />
+            </button>
+          ))}
+          {[...new Set([...stato.avversario.ammoniti.keys(), ...stato.avversario.espulsi.keys()])]
+            .filter((k) => k.startsWith("s:"))
+            .map((k) => (
+              <span key={k} className="flex shrink-0 items-center gap-1.5 rounded-full border border-slate-300 bg-slate-100 py-1.5 pl-2 pr-3 text-sm font-semibold">
+                <IconaMaglia colore={maglie.loro} className="h-4 w-4" />
+                {k.slice(2)} avv.
+                <Segni cartellino={cartellinoAvv(k)} />
+              </span>
+            ))}
+          <button
+            type="button"
+            onClick={() => setPannello({ tipo: "staff_avversario" })}
+            className="flex shrink-0 items-center gap-1.5 rounded-full border border-dashed border-slate-400 bg-white py-1.5 pl-2 pr-3 text-sm font-semibold text-slate-700"
+          >
+            <IconaMaglia colore={maglie.loro} className="h-4 w-4" />
+            Staff avversario
+          </button>
+        </div>
       </div>
 
       {/* Azioni principali */}
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <BottoneGrande tono="verde" onClick={() => setPannello({ tipo: "gol_nostro" })}>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <BottoneIcona tono="verde" icona={<IconaPallone className="h-6 w-6" />} onClick={() => setPannello({ tipo: "gol_nostro" })}>
           Gol nostro
-        </BottoneGrande>
-        <BottoneGrande
-          tono="rosso"
-          onClick={() => {
-            const e = evento("gol_subito");
-            setPannello({ tipo: "dettagli_gol", evento: e.id, nostro: false });
-          }}
-        >
+        </BottoneIcona>
+        <BottoneIcona tono="rosso" icona={<IconaPallone className="h-6 w-6" />} onClick={() => setPannello({ tipo: "gol_subito" })}>
           Gol subito
-        </BottoneGrande>
-        <BottoneGrande onClick={() => setPannello({ tipo: "cronaca" })}>Cronaca</BottoneGrande>
-        <BottoneGrande onClick={() => setPannello({ tipo: "minuti" })}>Minuti</BottoneGrande>
-        <BottoneGrande onClick={() => setPannello({ tipo: "nota", persona: null })}>Nota di squadra</BottoneGrande>
-        <BottoneGrande
+        </BottoneIcona>
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-2">
+        <Tasto icona={<ListOrdered className="h-5 w-5" />} onClick={() => setPannello({ tipo: "cronaca" })}>
+          Cronaca
+        </Tasto>
+        <Tasto icona={<Timer className="h-5 w-5" />} onClick={() => setPannello({ tipo: "minuti" })}>
+          Minuti
+        </Tasto>
+        <Tasto icona={<NotebookPen className="h-5 w-5" />} onClick={() => setPannello({ tipo: "nota", persona: null })}>
+          Nota
+        </Tasto>
+        <Tasto icona={<Users className="h-5 w-5" />} onClick={() => setPannello({ tipo: "modulo_avversario" })}>
+          Modulo avversario
+        </Tasto>
+        <Tasto icona={<IconaMaglia colore={maglie.noi} className="h-5 w-5" />} onClick={() => setPannello({ tipo: "maglie" })}>
+          Maglie
+        </Tasto>
+        <Tasto
+          icona={<Undo2 className="h-5 w-5" />}
           disabled={!ultimoAnnullabile}
           onClick={() => {
-            if (ultimoAnnullabile && confirm(`Annullare: ${descrivi(ultimoAnnullabile, nome)}?`))
-              modifica(ultimoAnnullabile.id, { annullato: true });
+            if (ultimoAnnullabile && confirm(`Annullare: ${descrivi(ultimoAnnullabile, nome)}?`)) modifica(ultimoAnnullabile.id, { annullato: true });
           }}
         >
           Annulla ultimo
-        </BottoneGrande>
+        </Tasto>
       </div>
 
-      {/* Pannelli */}
+      {/* ---------------- Pannelli ---------------- */}
       {pannello?.tipo === "giocatore" ? (
         <Foglio titolo={nome(pannello.persona)} onChiudi={() => setPannello(null)}>
-          <div className="grid grid-cols-2 gap-2">
-            <BottoneGrande
-              tono="verde"
+          {stato.espulsi.has(pannello.persona) ? (
+            <p className="mb-3 flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">
+              <IconaCartellino tipo={stato.espulsi.get(pannello.persona) === "doppio_giallo" ? "doppio" : "rosso"} className="h-5 w-5" />
+              Espulso{stato.espulsi.get(pannello.persona) === "doppio_giallo" ? " per doppia ammonizione" : " (rosso diretto)"}: resta in campo sbiadito.
+            </p>
+          ) : null}
+          <div className="grid grid-cols-3 gap-2">
+            {!stato.espulsi.has(pannello.persona) ? (
+              <>
+                <Azione
+                  icona={<IconaPallone className="h-7 w-7" />}
+                  onClick={() => {
+                    const e = evento("gol", { persona_id: pannello.persona });
+                    setPannello({ tipo: "assist", evento: e.id, marcatore: pannello.persona });
+                  }}
+                >
+                  Gol
+                </Azione>
+                <Azione
+                  icona={<IconaAutogol className="h-7 w-7" />}
+                  onClick={() => {
+                    const e = evento("gol_subito", { persona_id: pannello.persona, dettagli: { autogol: true } });
+                    dettagliGol(e, false);
+                  }}
+                >
+                  Autogol
+                </Azione>
+                <Azione icona={<IconaCambio className="h-7 w-7" />} disabled={limiteCambi || disponibili.length === 0} onClick={() => setPannello({ tipo: "cambio", esce: pannello.persona })}>
+                  Cambio
+                </Azione>
+                <Azione icona={<IconaCartellino tipo="giallo" className="h-7 w-7" />} onClick={() => cartellino("giallo", { persona_id: pannello.persona }, nome(pannello.persona), MOTIVI_GIALLO)}>
+                  Giallo
+                </Azione>
+                <Azione icona={<IconaCartellino tipo="rosso" className="h-7 w-7" />} onClick={() => cartellino("rosso", { persona_id: pannello.persona }, nome(pannello.persona), MOTIVI_ROSSO)}>
+                  Rosso
+                </Azione>
+                <Azione
+                  icona={<HeartPulse className="h-7 w-7 text-rose-600" />}
+                  onClick={() => {
+                    const e = evento("infortunio", { persona_id: pannello.persona });
+                    setPannello({
+                      tipo: "dettagli",
+                      evento: e.id,
+                      titolo: `Infortunio di ${nome(pannello.persona)}`,
+                      gruppi: DETTAGLI_INFORTUNIO,
+                      poi: { tipo: "cambio", esce: pannello.persona, motivo: "Infortunio" },
+                    });
+                  }}
+                >
+                  Infortunio
+                </Azione>
+                <Azione icona={<ArrowLeftRight className="h-7 w-7 text-sky-700" />} onClick={() => setPannello({ tipo: "scambio", persona: pannello.persona })}>
+                  Scambia posto
+                </Azione>
+              </>
+            ) : null}
+            <Azione icona={<NotebookPen className="h-7 w-7 text-slate-600" />} onClick={() => setPannello({ tipo: "nota", persona: pannello.persona })}>
+              Nota
+            </Azione>
+          </div>
+        </Foglio>
+      ) : null}
+
+      {pannello?.tipo === "avversario" ? (
+        <Foglio titolo={`${partita.avversario} · numero ${pannello.numero}`} onChiudi={() => setPannello(null)}>
+          <div className="grid grid-cols-3 gap-2">
+            <Azione
+              icona={<IconaPallone className="h-7 w-7" />}
               onClick={() => {
-                const e = evento("gol", { persona_id: pannello.persona });
-                setPannello({ tipo: "assist", evento: e.id, marcatore: pannello.persona });
+                const e = evento("gol_subito", { dettagli: { numero: pannello.numero } });
+                dettagliGol(e, false);
               }}
             >
               Gol
-            </BottoneGrande>
-            <BottoneGrande
-              tono="blu"
-              disabled={limiteCambi || disponibili.length === 0}
-              onClick={() => setPannello({ tipo: "cambio", esce: pannello.persona })}
+            </Azione>
+            <Azione
+              icona={<IconaCartellino tipo="giallo" className="h-7 w-7" />}
+              onClick={() => cartellino("giallo", { dettagli: { avversario: true, numero: pannello.numero } }, `${pannello.numero} avversario`, MOTIVI_GIALLO)}
             >
+              Giallo
+            </Azione>
+            <Azione
+              icona={<IconaCartellino tipo="rosso" className="h-7 w-7" />}
+              onClick={() => cartellino("rosso", { dettagli: { avversario: true, numero: pannello.numero } }, `${pannello.numero} avversario`, MOTIVI_ROSSO)}
+            >
+              Rosso
+            </Azione>
+            <Azione icona={<IconaCambio className="h-7 w-7" />} onClick={() => setPannello({ tipo: "cambio_avversario", esce: pannello.numero })}>
               Cambio
-            </BottoneGrande>
-            <BottoneGrande
-              tono="giallo"
-              onClick={() => {
-                evento("cartellino_giallo", { persona_id: pannello.persona });
-                setPannello(null);
-              }}
+            </Azione>
+            <Azione icona={<IconaMaglia colore={maglie.loro} className="h-7 w-7" />} onClick={() => setPannello({ tipo: "numero_avversario", numero: pannello.numero })}>
+              Cambia numero
+            </Azione>
+            <Azione
+              icona={<NotebookPen className="h-7 w-7 text-slate-600" />}
+              onClick={() => setPannello({ tipo: "nota", persona: null, dettagli: { avversario: true, numero: pannello.numero }, titolo: `Nota sul ${pannello.numero} avversario` })}
             >
-              Ammonizione
-            </BottoneGrande>
-            <BottoneGrande
-              tono="rosso"
-              onClick={() => {
-                if (confirm(`Espulsione di ${nome(pannello.persona)}?`)) {
-                  evento("cartellino_rosso", { persona_id: pannello.persona });
-                  setPannello(null);
-                }
-              }}
-            >
-              Espulsione
-            </BottoneGrande>
-            <BottoneGrande onClick={() => setPannello({ tipo: "scambio", persona: pannello.persona })}>
-              Scambia posizione
-            </BottoneGrande>
-            <BottoneGrande
-              onClick={() => {
-                evento("infortunio", { persona_id: pannello.persona });
-                setPannello(null);
-              }}
-            >
-              Infortunio
-            </BottoneGrande>
-            <div className="col-span-2">
-              <BottoneGrande onClick={() => setPannello({ tipo: "nota", persona: pannello.persona })}>
-                Nota sul giocatore
-              </BottoneGrande>
-            </div>
+              Nota
+            </Azione>
           </div>
         </Foglio>
+      ) : null}
+
+      {pannello?.tipo === "staff" ? (
+        <Foglio titolo={nome(pannello.persona)} onChiudi={() => setPannello(null)}>
+          <div className="grid grid-cols-3 gap-2">
+            <Azione icona={<IconaCartellino tipo="giallo" className="h-7 w-7" />} onClick={() => cartellino("giallo", { persona_id: pannello.persona, dettagli: { staff: true } }, nome(pannello.persona), MOTIVI_STAFF)}>
+              Giallo
+            </Azione>
+            <Azione icona={<IconaCartellino tipo="rosso" className="h-7 w-7" />} onClick={() => cartellino("rosso", { persona_id: pannello.persona, dettagli: { staff: true } }, nome(pannello.persona), MOTIVI_STAFF)}>
+              Rosso
+            </Azione>
+            <Azione icona={<NotebookPen className="h-7 w-7 text-slate-600" />} onClick={() => setPannello({ tipo: "nota", persona: pannello.persona })}>
+              Nota
+            </Azione>
+          </div>
+        </Foglio>
+      ) : null}
+
+      {pannello?.tipo === "staff_avversario" ? (
+        <FoglioStaffAvversario
+          onChiudi={() => setPannello(null)}
+          onCartellino={(ruolo, tipo) => cartellino(tipo, { dettagli: { avversario: true, staff: ruolo } }, `${ruolo.toLowerCase()} avversario`, MOTIVI_STAFF)}
+        />
       ) : null}
 
       {pannello?.tipo === "gol_nostro" ? (
@@ -431,27 +717,28 @@ export function Bordocampo({
             type="button"
             onClick={() => {
               const e = evento("gol", { dettagli: { autogol_avversario: true } });
-              setPannello({ tipo: "dettagli_gol", evento: e.id, nostro: true });
+              dettagliGol(e, true);
             }}
-            className="mt-3 w-full rounded-xl border border-slate-300 py-3 text-sm font-semibold"
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 py-3 text-sm font-semibold"
           >
-            Autogol dell&apos;avversario
+            <IconaAutogol className="h-5 w-5" /> Autogol dell&apos;avversario
           </button>
         </Foglio>
       ) : null}
 
       {pannello?.tipo === "assist" ? (
-        <Foglio titolo="Gol registrato · assist?" onChiudi={() => setPannello(null)}>
+        <Foglio titolo="Gol! · chi ha fatto l'assist?" onChiudi={() => setPannello(null)}>
           <ElencoScelta
+            icona={<IconaScarpino className="h-5 w-5" />}
             voci={campo.filter((id) => id !== pannello.marcatore).map((id) => ({ id, testo: nome(id) }))}
             onScegli={(id) => {
               modifica(pannello.evento, { persona2_id: id });
-              setPannello({ tipo: "dettagli_gol", evento: pannello.evento, nostro: true });
+              setPannello({ tipo: "dettagli", evento: pannello.evento, titolo: "Com'è nato il gol?", gruppi: DETTAGLI_GOL });
             }}
           />
           <button
             type="button"
-            onClick={() => setPannello({ tipo: "dettagli_gol", evento: pannello.evento, nostro: true })}
+            onClick={() => setPannello({ tipo: "dettagli", evento: pannello.evento, titolo: "Com'è nato il gol?", gruppi: DETTAGLI_GOL })}
             className="mt-3 w-full rounded-xl border border-slate-300 py-3 text-sm font-semibold"
           >
             Nessun assist
@@ -459,40 +746,148 @@ export function Bordocampo({
         </Foglio>
       ) : null}
 
-      {pannello?.tipo === "dettagli_gol" ? (
-        <DettagliGol
-          nostro={pannello.nostro}
+      {pannello?.tipo === "gol_subito" ? (
+        <Foglio titolo="Gol subito · chi ha segnato?" onChiudi={() => setPannello(null)}>
+          <div className="grid grid-cols-4 gap-2">
+            {numeriAvv.map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => dettagliGol(evento("gol_subito", { dettagli: { numero: n } }), false)}
+                className="flex h-14 items-center justify-center rounded-xl border border-slate-300 text-xl font-black"
+                style={{ backgroundColor: maglie.loro, color: testoSu(maglie.loro) }}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => dettagliGol(evento("gol_subito"), false)} className="min-h-12 rounded-xl border border-slate-300 text-sm font-semibold">
+              Non so chi
+            </button>
+            <button
+              type="button"
+              onClick={() => setPannello({ tipo: "autogol_nostro" })}
+              className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-red-300 text-sm font-semibold text-red-800"
+            >
+              <IconaAutogol className="h-5 w-5" /> Autogol nostro
+            </button>
+          </div>
+        </Foglio>
+      ) : null}
+
+      {pannello?.tipo === "autogol_nostro" ? (
+        <Foglio titolo="Autogol · di chi?" onChiudi={() => setPannello(null)}>
+          <ElencoScelta
+            icona={<IconaAutogol className="h-5 w-5" />}
+            voci={campo.map((id) => ({ id, testo: nome(id) }))}
+            onScegli={(id) => dettagliGol(evento("gol_subito", { persona_id: id, dettagli: { autogol: true } }), false)}
+          />
+        </Foglio>
+      ) : null}
+
+      {pannello?.tipo === "dettagli" ? (
+        <FoglioDettagli
+          key={pannello.evento}
+          titolo={pannello.titolo}
+          gruppi={pannello.gruppi}
           onChiudi={() => setPannello(null)}
           onSalva={(dettagli) => {
             const e = eventi.find((x) => x.id === pannello.evento);
             if (e) modifica(e.id, { dettagli: { ...e.dettagli, ...dettagli } });
-            setPannello(null);
+            // infortunio con uscita: si passa subito al cambio
+            if (pannello.poi && dettagli.esito === "Deve uscire" && disponibili.length && !limiteCambi) setPannello(pannello.poi);
+            else setPannello(null);
           }}
         />
       ) : null}
 
+      {pannello?.tipo === "motivo" ? (
+        <Foglio titolo={pannello.titolo} onChiudi={() => setPannello(null)}>
+          <div className="flex flex-wrap gap-2">
+            {pannello.voci.map((v) => (
+              <Chip
+                key={v}
+                attivo={false}
+                onClick={() => {
+                  const e = eventi.find((x) => x.id === pannello.evento);
+                  if (e) modifica(e.id, { dettagli: { ...e.dettagli, motivo: v } });
+                  setPannello(null);
+                }}
+              >
+                {v}
+              </Chip>
+            ))}
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <BottoneGrande onClick={() => setPannello(null)}>Salta</BottoneGrande>
+            <BottoneGrande
+              onClick={() => {
+                modifica(pannello.evento, { annullato: true });
+                setPannello(null);
+              }}
+            >
+              <span className="text-sm text-red-700">{pannello.annulla}</span>
+            </BottoneGrande>
+          </div>
+        </Foglio>
+      ) : null}
+
       {pannello?.tipo === "cambio" ? (
         <Foglio titolo={`Esce ${nome(pannello.esce)} · chi entra?`} onChiudi={() => setPannello(null)}>
-          <ElencoScelta
-            voci={disponibili.map((id) => ({ id, testo: nome(id) }))}
-            onScegli={(id) => {
-              evento("sostituzione", { persona_id: pannello.esce, persona2_id: id });
-              setPannello(null);
-            }}
-          />
+          <ElencoScelta icona={<IconaFreccia verso="entra" className="h-5 w-5" />} voci={disponibili.map((id) => ({ id, testo: nome(id) }))} onScegli={(id) => cambia(pannello.esce, id, pannello.motivo)} />
         </Foglio>
       ) : null}
 
       {pannello?.tipo === "entra" ? (
         <Foglio titolo={`Entra ${nome(pannello.entra)} · chi esce?`} onChiudi={() => setPannello(null)}>
-          <ElencoScelta
-            voci={campo.map((id) => ({ id, testo: nome(id) }))}
-            onScegli={(id) => {
-              evento("sostituzione", { persona_id: id, persona2_id: pannello.entra });
-              setPannello(null);
-            }}
-          />
+          <ElencoScelta icona={<IconaFreccia verso="esce" className="h-5 w-5" />} voci={campo.map((id) => ({ id, testo: nome(id) }))} onScegli={(id) => cambia(id, pannello.entra)} />
         </Foglio>
+      ) : null}
+
+      {pannello?.tipo === "cambio_avversario" || pannello?.tipo === "numero_avversario" ? (
+        <FoglioNumero
+          titolo={pannello.tipo === "cambio_avversario" ? `Esce il ${pannello.esce} · numero di chi entra` : `Nuovo numero per il ${pannello.numero}`}
+          occupati={avv.posti.map((p) => p.numero).filter((n): n is number => n !== null)}
+          onChiudi={() => setPannello(null)}
+          onScegli={(n) => {
+            if (pannello.tipo === "cambio_avversario") {
+              if (!stato.avversario.posti.length) salvaAvversario(avv.modulo, avv.posti);
+              setTimeout(() => evento("sostituzione", { dettagli: { avversario: true, esce: pannello.esce, entra: n } }), 10);
+            } else {
+              salvaAvversario(
+                avv.modulo,
+                avv.posti.map((p) => (p.numero === pannello.numero ? { ...p, numero: n } : p)),
+              );
+            }
+            setPannello(null);
+          }}
+        />
+      ) : null}
+
+      {pannello?.tipo === "modulo_avversario" ? (
+        <Foglio titolo={`Modulo di ${partita.avversario}`} onChiudi={() => setPannello(null)}>
+          <div className="flex flex-wrap gap-1.5">
+            {moduliPer(partita.giocatori_per_parte).map((m) => (
+              <TastoModulo
+                key={m.nome}
+                nome={m.nome}
+                attivo={avv.modulo === m.nome}
+                onClick={() => {
+                  // i numeri restano, nell'ordine dei posti
+                  const a = postiAvversario(partita.giocatori_per_parte, m.nome, avv.posti.map((p) => p.numero));
+                  salvaAvversario(a.modulo, a.posti.map((p, i) => ({ ...p, entrato: avv.posti[i]?.entrato })));
+                  setPannello(null);
+                }}
+              />
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-slate-500">Tocca un avversario sul campo per cambiargli il numero, segnare un gol, un cartellino o un cambio.</p>
+        </Foglio>
+      ) : null}
+
+      {pannello?.tipo === "maglie" ? (
+        <FoglioMaglie maglie={maglie} avversario={partita.avversario} noi={nomeNoi} onCambia={salvaMaglie} onChiudi={() => setPannello(null)} />
       ) : null}
 
       {pannello?.tipo === "scambio" ? (
@@ -509,10 +904,10 @@ export function Bordocampo({
 
       {pannello?.tipo === "nota" ? (
         <Nota
-          titolo={pannello.persona ? `Nota su ${nome(pannello.persona)}` : "Nota di squadra"}
+          titolo={pannello.titolo ?? (pannello.persona ? `Nota su ${nome(pannello.persona)}` : "Nota di squadra")}
           onChiudi={() => setPannello(null)}
           onSalva={(testo) => {
-            evento("nota", { persona_id: pannello.persona, dettagli: { testo } });
+            evento("nota", { persona_id: pannello.persona, dettagli: { ...(pannello.dettagli ?? {}), testo } });
             setPannello(null);
           }}
         />
@@ -546,9 +941,218 @@ export function Bordocampo({
       ) : null}
     </Guscio>
   );
-
 }
 
+// ---------------------------------------------------------------------
+// Pezzi della schermata di gioco
+// ---------------------------------------------------------------------
+
+function NomeSquadra({ nome, colore, destra = false }: { nome: string; colore: string; destra?: boolean }) {
+  return (
+    <p className={`flex min-w-0 flex-1 items-center gap-1.5 text-sm font-bold leading-tight ${destra ? "flex-row-reverse text-right" : ""}`}>
+      <IconaMaglia colore={colore} className="h-5 w-5" />
+      <span className="line-clamp-2">{nome}</span>
+    </p>
+  );
+}
+
+function PallinoVista({ vista, noi, loro }: { vista: VistaCampo; noi: string; loro: string }) {
+  const p = (c: string) => <span className="h-3 w-3 rounded-full border border-slate-400" style={{ backgroundColor: c }} />;
+  if (vista === "noi") return p(noi);
+  if (vista === "loro") return p(loro);
+  return (
+    <span className="flex -space-x-1">
+      {p(noi)}
+      {p(loro)}
+    </span>
+  );
+}
+
+function Segni({ gol, assist, autogol, cartellino }: { gol?: number; assist?: number; autogol?: number; cartellino?: "giallo" | "rosso" | "doppio" }) {
+  const rip = (n: number | undefined, f: (k: number) => React.ReactNode) => Array.from({ length: Math.min(n ?? 0, 4) }, (_, k) => f(k));
+  return (
+    <>
+      {rip(gol, (k) => <IconaPallone key={`g${k}`} className="h-4 w-4" titolo="Gol" />)}
+      {rip(assist, (k) => <IconaScarpino key={`a${k}`} className="h-4 w-4" titolo="Assist" />)}
+      {rip(autogol, (k) => <IconaAutogol key={`u${k}`} className="h-4 w-4" titolo="Autogol" />)}
+      {cartellino ? <IconaCartellino tipo={cartellino} className="h-4 w-4" titolo={cartellino === "giallo" ? "Ammonito" : "Espulso"} /> : null}
+    </>
+  );
+}
+
+function BottoneIcona({ icona, tono, onClick, children }: { icona: React.ReactNode; tono: "verde" | "rosso"; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex min-h-14 items-center justify-center gap-2 rounded-2xl px-3 text-base font-bold text-white active:scale-[0.98] ${tono === "verde" ? "bg-emerald-700" : "bg-red-600"}`}
+    >
+      <span className="rounded-full bg-white/90 p-0.5">{icona}</span>
+      {children}
+    </button>
+  );
+}
+
+function Tasto({ icona, onClick, disabled, children }: { icona: React.ReactNode; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl border border-slate-300 bg-white px-1 text-xs font-bold leading-tight text-slate-800 active:bg-slate-100 disabled:opacity-40"
+    >
+      {icona}
+      {children}
+    </button>
+  );
+}
+
+// Tasto grande di un'azione su un giocatore, con l'icona sopra
+function Azione({ icona, onClick, disabled, children }: { icona: React.ReactNode; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-300 bg-white px-1 text-sm font-bold text-slate-900 active:scale-[0.97] active:bg-slate-100 disabled:opacity-40"
+    >
+      {icona}
+      {children}
+    </button>
+  );
+}
+
+function FoglioDettagli({
+  titolo,
+  gruppi,
+  onChiudi,
+  onSalva,
+}: {
+  titolo: string;
+  gruppi: Gruppo[];
+  onChiudi: () => void;
+  onSalva: (d: Record<string, string | null>) => void;
+}) {
+  const [scelte, setScelte] = useState<Record<string, string | null>>({});
+  return (
+    <Foglio titolo={`${titolo} (facoltativo)`} onChiudi={onChiudi}>
+      {gruppi.map((g) => (
+        <div key={g.chiave} className="mb-3">
+          <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">{g.titolo}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {g.voci.map((v) => (
+              <Chip key={v} attivo={scelte[g.chiave] === v} onClick={() => setScelte({ ...scelte, [g.chiave]: scelte[g.chiave] === v ? null : v })}>
+                {v}
+              </Chip>
+            ))}
+          </div>
+        </div>
+      ))}
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <BottoneGrande onClick={onChiudi}>Salta</BottoneGrande>
+        <BottoneGrande tono="verde" onClick={() => onSalva(scelte)}>
+          Salva
+        </BottoneGrande>
+      </div>
+    </Foglio>
+  );
+}
+
+function FoglioStaffAvversario({ onChiudi, onCartellino }: { onChiudi: () => void; onCartellino: (ruolo: string, tipo: "giallo" | "rosso") => void }) {
+  const [ruolo, setRuolo] = useState(RUOLI_STAFF_AVVERSARIO[0]);
+  return (
+    <Foglio titolo="Staff avversario" onChiudi={onChiudi}>
+      <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">Chi</p>
+      <div className="mb-4 flex flex-wrap gap-1.5">
+        {RUOLI_STAFF_AVVERSARIO.map((r) => (
+          <Chip key={r} attivo={ruolo === r} onClick={() => setRuolo(r)}>
+            {r}
+          </Chip>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Azione icona={<IconaCartellino tipo="giallo" className="h-7 w-7" />} onClick={() => onCartellino(ruolo, "giallo")}>
+          Giallo
+        </Azione>
+        <Azione icona={<IconaCartellino tipo="rosso" className="h-7 w-7" />} onClick={() => onCartellino(ruolo, "rosso")}>
+          Rosso
+        </Azione>
+      </div>
+    </Foglio>
+  );
+}
+
+// Tastierino per il numero di maglia di un avversario
+function FoglioNumero({ titolo, occupati, onChiudi, onScegli }: { titolo: string; occupati: number[]; onChiudi: () => void; onScegli: (n: number) => void }) {
+  const [testo, setTesto] = useState("");
+  const n = Number(testo);
+  const valido = testo !== "" && Number.isInteger(n) && n >= 0 && n <= 99 && !occupati.includes(n);
+  return (
+    <Foglio titolo={titolo} onChiudi={onChiudi}>
+      <p className="mb-3 text-center text-5xl font-black tabular-nums">{testo || "–"}</p>
+      {testo !== "" && occupati.includes(n) ? <p className="mb-2 text-center text-xs font-semibold text-amber-700">Numero già in campo.</p> : null}
+      <div className="grid grid-cols-3 gap-2">
+        {["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK"].map((t) => (
+          <button
+            key={t}
+            type="button"
+            disabled={t === "OK" && !valido}
+            onClick={() => {
+              if (t === "⌫") setTesto(testo.slice(0, -1));
+              else if (t === "OK") onScegli(n);
+              else if (testo.length < 2) setTesto(testo === "0" ? t : testo + t);
+            }}
+            className={`min-h-14 rounded-2xl text-xl font-black disabled:opacity-40 ${t === "OK" ? "bg-emerald-700 text-white" : "border border-slate-300 bg-white"}`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+    </Foglio>
+  );
+}
+
+function FoglioMaglie({
+  maglie,
+  noi,
+  avversario,
+  onCambia,
+  onChiudi,
+}: {
+  maglie: { noi: string; loro: string };
+  noi: string;
+  avversario: string;
+  onCambia: (m: { noi: string; loro: string }) => void;
+  onChiudi: () => void;
+}) {
+  const riga = (chi: "noi" | "loro", titolo: string) => (
+    <div className="mb-4">
+      <p className="mb-2 flex items-center gap-2 text-sm font-bold">
+        <IconaMaglia colore={maglie[chi]} className="h-6 w-6" />
+        {titolo}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {COLORI_MAGLIA.map((c) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => onCambia({ ...maglie, [chi]: c })}
+            aria-label={`Colore ${c}`}
+            aria-pressed={maglie[chi] === c}
+            className={`h-10 w-10 rounded-full border-2 border-slate-300 ${maglie[chi] === c ? "ring-2 ring-slate-900 ring-offset-2" : ""}`}
+            style={{ backgroundColor: c }}
+          />
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <Foglio titolo="Colore delle maglie" onChiudi={onChiudi}>
+      {riga("noi", noi)}
+      {riga("loro", avversario)}
+    </Foglio>
+  );
+}
 // ---------------------------------------------------------------------
 // Componenti di supporto
 // ---------------------------------------------------------------------
@@ -581,7 +1185,7 @@ function Guscio({
   );
 }
 
-function ElencoScelta({ voci, onScegli }: { voci: { id: string; testo: string }[]; onScegli: (id: string) => void }) {
+function ElencoScelta({ voci, onScegli, icona }: { voci: { id: string; testo: string }[]; onScegli: (id: string) => void; icona?: React.ReactNode }) {
   if (voci.length === 0) return <p className="text-sm text-slate-500">Nessun giocatore disponibile.</p>;
   return (
     <div className="grid grid-cols-2 gap-2">
@@ -590,51 +1194,13 @@ function ElencoScelta({ voci, onScegli }: { voci: { id: string; testo: string }[
           key={v.id}
           type="button"
           onClick={() => onScegli(v.id)}
-          className="min-h-12 rounded-xl border border-slate-300 bg-white px-3 text-left text-sm font-semibold active:bg-slate-100"
+          className="flex min-h-12 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-left text-sm font-semibold active:bg-slate-100"
         >
+          {icona}
           {v.testo}
         </button>
       ))}
     </div>
-  );
-}
-
-function DettagliGol({
-  nostro,
-  onChiudi,
-  onSalva,
-}: {
-  nostro: boolean;
-  onChiudi: () => void;
-  onSalva: (d: Record<string, unknown>) => void;
-}) {
-  const [azione, setAzione] = useState<string | null>(null);
-  const [modalita, setModalita] = useState<string | null>(null);
-  return (
-    <Foglio titolo={nostro ? "Com'è nato il gol? (facoltativo)" : "Gol subito · com'è nato? (facoltativo)"} onChiudi={onChiudi}>
-      <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">Azione</p>
-      <div className="mb-4 flex flex-wrap gap-2">
-        {AZIONI_GOL.map((a) => (
-          <Chip key={a} attivo={azione === a} onClick={() => setAzione(azione === a ? null : a)}>
-            {a}
-          </Chip>
-        ))}
-      </div>
-      <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">Realizzazione</p>
-      <div className="mb-5 flex flex-wrap gap-2">
-        {MODALITA_GOL.map((m) => (
-          <Chip key={m} attivo={modalita === m} onClick={() => setModalita(modalita === m ? null : m)}>
-            {m}
-          </Chip>
-        ))}
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <BottoneGrande onClick={onChiudi}>Salta</BottoneGrande>
-        <BottoneGrande tono="verde" onClick={() => onSalva({ azione, modalita })}>
-          Salva
-        </BottoneGrande>
-      </div>
-    </Foglio>
   );
 }
 
@@ -674,9 +1240,11 @@ function Nota({ titolo, onChiudi, onSalva }: { titolo: string; onChiudi: () => v
 }
 
 function descrivi(e: Evento, nome: (id: string | null) => string): string {
-  const d = e.dettagli as Record<string, string | boolean | null | undefined>;
-  const come = [d.azione, d.modalita].filter((v) => typeof v === "string" && v).join(", ");
+  const d = e.dettagli as Record<string, string | number | boolean | null | undefined>;
+  const come = [d.azione, d.conclusione, d.tiro, d.zona].filter((v) => typeof v === "string" && v).join(", ");
   const extra = come ? ` (${come})` : "";
+  const perche = typeof d.motivo === "string" && d.motivo ? ` · ${d.motivo}` : "";
+  const chiAvv = typeof d.numero === "number" ? `il ${d.numero} avversario` : typeof d.staff === "string" ? `${d.staff.toLowerCase()} avversario` : "avversario";
   switch (e.tipo) {
     case "inizio_tempo":
       return `Inizio ${e.tempo}° tempo`;
@@ -689,21 +1257,52 @@ function descrivi(e: Evento, nome: (id: string | null) => string): string {
         ? `Gol (autogol avversario)${extra}`
         : `Gol di ${nome(e.persona_id)}${e.persona2_id ? `, assist ${nome(e.persona2_id)}` : ""}${extra}`;
     case "gol_subito":
-      return `Gol subito${extra}`;
+      if (d.autogol) return `Autogol di ${nome(e.persona_id)}${extra}`;
+      return `Gol subito${typeof d.numero === "number" ? ` (segna il ${d.numero})` : ""}${extra}`;
     case "cartellino_giallo":
-      return `Ammonizione a ${nome(e.persona_id)}`;
+      return `Ammonizione a ${e.persona_id ? nome(e.persona_id) : chiAvv}${perche}`;
     case "cartellino_rosso":
-      return `Espulsione di ${nome(e.persona_id)}`;
+      return `Espulsione di ${e.persona_id ? nome(e.persona_id) : chiAvv}${perche}`;
     case "sostituzione":
-      return `Esce ${nome(e.persona_id)}, entra ${nome(e.persona2_id)}`;
+      if (d.avversario) return `Cambio avversario: esce il ${d.esce}, entra il ${d.entra}`;
+      return `Esce ${nome(e.persona_id)}, entra ${nome(e.persona2_id)}${perche}`;
     case "scambio":
       return `Scambio di posizione: ${nome(e.persona_id)} e ${nome(e.persona2_id)}`;
     case "infortunio":
-      return `Infortunio di ${nome(e.persona_id)}`;
+      return `Infortunio di ${nome(e.persona_id)}${[d.zona, d.esito].filter(Boolean).length ? ` (${[d.zona, d.esito].filter(Boolean).join(", ")})` : ""}`;
     case "nota":
-      return `Nota${e.persona_id ? ` su ${nome(e.persona_id)}` : ""}: ${d.testo ?? ""}`;
+      return `Nota${e.persona_id ? ` su ${nome(e.persona_id)}` : d.avversario ? ` sul ${d.numero} avversario` : ""}: ${d.testo ?? ""}`;
     case "formazione":
       return `Formazione (${d.modulo ?? ""})`;
+    case "formazione_avversario":
+      return `Modulo avversario (${d.modulo ?? ""})`;
+  }
+}
+
+// Icona di un evento nella cronaca
+function IconaEvento({ e }: { e: Evento }) {
+  const c = "h-5 w-5";
+  switch (e.tipo) {
+    case "gol":
+      return <IconaPallone className={c} />;
+    case "gol_subito":
+      return e.dettagli.autogol ? <IconaAutogol className={c} /> : <IconaPallone className={`${c} rounded-full ring-2 ring-red-500`} />;
+    case "cartellino_giallo":
+      return <IconaCartellino tipo="giallo" className={c} />;
+    case "cartellino_rosso":
+      return <IconaCartellino tipo="rosso" className={c} />;
+    case "sostituzione":
+      return <IconaCambio className={c} />;
+    case "infortunio":
+      return <HeartPulse className={`${c} text-rose-600`} />;
+    case "nota":
+      return <NotebookPen className={`${c} text-slate-500`} />;
+    case "scambio":
+      return <ArrowLeftRight className={`${c} text-sky-700`} />;
+    case "formazione_avversario":
+      return <Users className={`${c} text-slate-500`} />;
+    default:
+      return <Whistle className={`${c} text-slate-500`} />;
   }
 }
 
@@ -726,6 +1325,7 @@ function Cronaca({
             {e.minuto !== null ? `${e.minuto}'` : ""}
             <span className="block text-[10px] font-normal">{e.tempo}°T</span>
           </span>
+          <IconaEvento e={e} />
           <span className="min-w-0 flex-1 text-sm">{descrivi(e, nome)}</span>
           {onAnnulla ? (
             <button type="button" onClick={() => onAnnulla(e)} className="text-xs font-semibold text-red-700">
@@ -804,6 +1404,10 @@ function Preparazione({
   convocati,
   postiSalvati,
   moduloSalvato,
+  moduloAvversario,
+  misure,
+  maglie,
+  onMaglie,
   onInizia,
   titolo,
   contesto,
@@ -815,7 +1419,11 @@ function Preparazione({
   convocati: Convocato[];
   postiSalvati: PostoInCampo[];
   moduloSalvato: string | null;
-  onInizia: (modulo: string, posti: PostoInCampo[]) => void;
+  moduloAvversario: string;
+  misure: Misure;
+  maglie: { noi: string; loro: string };
+  onMaglie: () => void;
+  onInizia: (modulo: string, posti: PostoInCampo[], moduloAvversario: string) => void;
   titolo: string;
   contesto: string;
   preferitiIniziali: Preferito[];
@@ -845,6 +1453,7 @@ function Preparazione({
     return modulo.posti.map((p, i) => ({ ...p, persona_id: postiSalvati[i]?.persona_id ?? null }));
   });
   const [scelto, setScelto] = useState<number | null>(null);
+  const [modAvv, setModAvv] = useState(moduloAvversario);
   const [avviso, setAvviso] = useState<string | null>(null);
   const perId = new Map(convocati.map((c) => [c.id, c]));
   const libero = scelta === LIBERO;
@@ -911,10 +1520,6 @@ function Preparazione({
     setPosti(nuovi);
   };
 
-  const info = (id: string) => {
-    const c = perId.get(id);
-    return c ? { numero: c.numero, cognome: c.cognome, gialli: 0 } : undefined;
-  };
   const postoScelto = scelto !== null ? posti[scelto] : null;
   const inCampoOra = new Set(posti.map((p) => p.persona_id).filter(Boolean) as string[]);
   const suggeriti = postoScelto
@@ -1014,12 +1619,27 @@ function Preparazione({
         ))}
       </div>
 
-      <Campo
-        posti={postiVisibili}
-        info={info}
-        selezionato={scelto}
-        compatto={libero}
-        onTocca={(i) => setScelto(i)}
+      <CampoPartita
+        misure={misure}
+        className="mx-auto max-h-[calc(100svh-10rem)] w-full rounded-xl"
+        pedine={postiVisibili.flatMap((p, i) => {
+          if (!p) return [];
+          const c = p.persona_id ? perId.get(p.persona_id) : undefined;
+          return [
+            {
+              chiave: `p${i}`,
+              x: p.x,
+              y: p.y,
+              colore: maglie.noi,
+              testoColore: testoSu(maglie.noi),
+              testo: c ? (c.numero !== null ? String(c.numero) : c.cognome.slice(0, 2)) : p.sigla || "+",
+              etichetta: c ? (c.cognome.length > 10 ? `${c.cognome.slice(0, 9)}.` : c.cognome) : undefined,
+              vuota: !c,
+              selezionata: scelto === i,
+              onTocca: () => setScelto(i),
+            } satisfies Pedina,
+          ];
+        })}
       />
       <p className="mt-2 text-center text-xs text-slate-500">
         {libero
@@ -1050,6 +1670,21 @@ function Preparazione({
       ) : null}
       {avviso ? <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-center text-xs text-amber-900">{avviso}</p> : null}
 
+      {/* Avversario e maglie */}
+      <div className="mt-3 space-y-1.5 rounded-2xl border border-slate-200 bg-white p-2.5">
+        <RigaModuli titolo="Avversario">
+          {moduliPer(massimo).map((m) => (
+            <TastoModulo key={m.nome} nome={m.nome} attivo={modAvv === m.nome} onClick={() => setModAvv(m.nome)} />
+          ))}
+        </RigaModuli>
+        <button type="button" onClick={onMaglie} className="flex w-full items-center gap-2 rounded-xl px-1 py-1 text-sm font-semibold text-slate-700">
+          <IconaMaglia colore={maglie.noi} className="h-6 w-6" />
+          <IconaMaglia colore={maglie.loro} className="h-6 w-6" />
+          Colore delle maglie
+          <span className="ml-auto text-emerald-700">Cambia</span>
+        </button>
+      </div>
+
       <div className="mt-3 grid grid-cols-2 gap-2">
         <BottoneGrande onClick={compila}>Compila da sola</BottoneGrande>
         <BottoneGrande onClick={() => setPosti((attuali) => attuali.map((p) => ({ ...p, persona_id: null })))}>
@@ -1064,7 +1699,7 @@ function Preparazione({
             const mancano = massimo - pieni;
             if (mancano > 0 && !confirm(`Mancano ${mancano} giocatori in campo. Iniziare comunque?`)) return;
             // nel modulo libero si salvano solo le posizioni occupate
-            onInizia(nomeModulo, libero ? posti.filter((p) => p.persona_id) : posti);
+            onInizia(nomeModulo, libero ? posti.filter((p) => p.persona_id) : posti, modAvv);
           }}
         >
           Inizia 1° tempo ({pieni}/{massimo})

@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Bordocampo, type Convocato, type Preferito } from "@/components/bordocampo/bordocampo";
+import { Bordocampo, type Convocato, type MembroStaff, type Preferito } from "@/components/bordocampo/bordocampo";
+import { leggiConfigurazione } from "@/lib/configurazioni";
+import { caricaCampi } from "@/lib/luoghi";
+import { misureCampo, misureDefault, type Misure } from "@/lib/seduta";
 import { richiediSocieta } from "@/lib/contesto";
 import type { Evento } from "@/lib/bordocampo/stato";
 import { uno } from "@/lib/dati";
@@ -14,7 +17,7 @@ export default async function PaginaBordocampo({ params }: PageProps<"/bordocamp
   const { data: att } = await ctx.supabase
     .from("attivita")
     .select(
-      "id, data, squadra (id, nome, squadra_stagione (stagione_id, livello, categoria (nome))), partita (avversario, in_casa, giocatori_per_parte, numero_tempi, durata_tempo_min, rientri_ammessi, max_sostituzioni, competizione (nome, tipo))",
+      "id, data, campo_id, configurazione_id, parte, squadra (id, nome, squadra_stagione (stagione_id, livello, categoria (nome))), partita (avversario, in_casa, giocatori_per_parte, numero_tempi, durata_tempo_min, rientri_ammessi, max_sostituzioni, maglia_noi, maglia_loro, competizione (nome, tipo))",
     )
     .eq("id", id)
     .eq("tipo", "partita")
@@ -22,7 +25,7 @@ export default async function PaginaBordocampo({ params }: PageProps<"/bordocamp
     .maybeSingle();
   if (!att) notFound();
 
-  const [{ data: partecipazioni }, { data: eventi }] = await Promise.all([
+  const [{ data: partecipazioni }, { data: eventi }, campi, { data: righeStaff }] = await Promise.all([
     ctx.supabase
       .from("partecipazione")
       .select("numero_maglia, persona (id, nome, cognome, profilo_giocatore (ruolo, posizioni))")
@@ -33,6 +36,15 @@ export default async function PaginaBordocampo({ params }: PageProps<"/bordocamp
       .select("id, tipo, tempo, minuto, istante, persona_id, persona2_id, dettagli, annullato")
       .eq("attivita_id", id)
       .order("istante"),
+    caricaCampi(ctx.supabase),
+    ctx.supabase
+      .from("appartenenza")
+      .select("persona (id, nome, cognome), ruolo_staff (nome, ordine)")
+      .eq("squadra_id", (att.squadra as unknown as { id: string }).id)
+      .eq("tipo", "staff")
+      .is("archiviato_il", null)
+      .lte("data_inizio", att.data as string)
+      .or(`data_fine.is.null,data_fine.gte.${att.data as string}`),
   ]);
 
   type Riga = {
@@ -64,8 +76,39 @@ export default async function PaginaBordocampo({ params }: PageProps<"/bordocamp
     durata_tempo_min: number;
     rientri_ammessi: boolean;
     max_sostituzioni: number | null;
+    maglia_noi: string | null;
+    maglia_loro: string | null;
     competizione: { nome: string; tipo: string } | null;
   };
+
+  // Campo della partita: la parte della configurazione scelta, altrimenti il
+  // campo intero; senza campo, le misure tipiche del formato
+  const campo = campi.find((c) => c.id === att.campo_id) ?? null;
+  let misure: Misure = misureDefault(partita.giocatori_per_parte);
+  if (campo) {
+    const m = misureCampo(campo);
+    const confRiga = campo.configurazione_campo?.find((x) => x.id === att.configurazione_id) ?? null;
+    const parte = confRiga && att.parte !== null ? (leggiConfigurazione(confRiga, m).parti[att.parte as number] ?? null) : null;
+    misure = parte
+      ? {
+          lunghezza: Math.max(parte.area.w, parte.area.h),
+          larghezza: Math.min(parte.area.w, parte.area.h),
+          formato: parte.formato ?? partita.giocatori_per_parte,
+          fondo: m.fondo,
+          aspetto: m.aspetto,
+          colore: m.colore,
+        }
+      : { ...m, confini: null, zone: undefined, configurazioni: undefined };
+  }
+  if (!misure.formato) misure = { ...misure, formato: partita.giocatori_per_parte };
+
+  type RigaStaff = { persona: { id: string; nome: string; cognome: string } | null; ruolo_staff: { nome: string; ordine: number } | null };
+  const visti = new Set<string>();
+  const staff: MembroStaff[] = ((righeStaff ?? []) as unknown as RigaStaff[])
+    .filter((r) => r.persona && !visti.has(r.persona.id) && visti.add(r.persona.id))
+    .sort((a, b) => (uno(a.ruolo_staff)?.ordine ?? 99) - (uno(b.ruolo_staff)?.ordine ?? 99))
+    .map((r) => ({ id: r.persona!.id, nome: r.persona!.nome, cognome: r.persona!.cognome, ruolo: uno(r.ruolo_staff)?.nome ?? null }));
+
   const squadra = att.squadra as unknown as {
     id: string;
     nome: string;
@@ -118,6 +161,9 @@ export default async function PaginaBordocampo({ params }: PageProps<"/bordocamp
       contesto={contesto}
       partita={partita}
       convocati={convocati}
+      staff={staff}
+      misure={misure}
+      maglieIniziali={{ noi: partita.maglia_noi ?? "#2563eb", loro: partita.maglia_loro ?? "#dc2626" }}
       eventiIniziali={(eventi ?? []) as unknown as Evento[]}
       puoModificare={ctx.puoGestire}
     />
