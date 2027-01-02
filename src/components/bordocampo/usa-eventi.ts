@@ -133,7 +133,7 @@ export function useEventi(attivitaId: string, societaId: string, iniziali: Event
   );
 
   const modifica = useCallback(
-    (id: string, cambi: Partial<Pick<Evento, "dettagli" | "annullato" | "persona2_id">>) => {
+    (id: string, cambi: Partial<Pick<Evento, "dettagli" | "annullato" | "persona2_id" | "istante" | "minuto" | "tempo">>) => {
       const attuale = eventi.find((e) => e.id === id);
       if (attuale) metti({ ...attuale, ...cambi });
     },

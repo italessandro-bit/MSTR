@@ -118,13 +118,23 @@ export function DistintaAvversaria({
     vuota: numeri[i] === null || numeri[i] === undefined,
     etichetta: cognomeDi(numeri[i] ?? null).slice(0, 11) || undefined,
     selezionata: scelto === i,
-    onTocca: () => setScelto(scelto === i ? null : i),
+    // due posizioni toccate di fila si scambiano i numeri
+    onTocca: () => {
+      if (scelto === null) return setScelto(i);
+      if (scelto !== i)
+        setNumeri((attuali) => {
+          const nuovi = [...attuali];
+          [nuovi[scelto], nuovi[i]] = [nuovi[i] ?? null, nuovi[scelto] ?? null];
+          return nuovi;
+        });
+      setScelto(null);
+    },
   }));
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-slate-50">
       <div className="flex items-center justify-between border-b border-slate-200 bg-white px-3 py-2.5">
-        <p className="font-bold">Distinta di {avversario}</p>
+        <p className="font-bold">Formazione di {avversario}</p>
         <button type="button" onClick={onChiudi} className="text-sm font-semibold text-slate-500">
           Chiudi
         </button>
@@ -172,7 +182,9 @@ export function DistintaAvversaria({
         </div>
         <CampoPartita misure={misure} pedine={pedine} className="mx-auto mt-2 max-h-[55svh] w-full rounded-xl" />
         <p className="mt-1.5 text-center text-xs text-slate-500">
-          {scelto !== null ? "Ora tocca il giocatore da mettere in questa posizione." : "Tocca una posizione, poi il giocatore che ci gioca."}
+          {scelto !== null
+            ? "Ora tocca un giocatore dell'elenco, oppure un'altra posizione per scambiarli."
+            : "Tocca una posizione, poi il giocatore che ci gioca (o un'altra posizione per scambiarli)."}
         </p>
 
         {/* Titolari e riserve */}

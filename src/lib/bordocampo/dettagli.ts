@@ -7,7 +7,7 @@ export const DETTAGLI_GOL: Gruppo[] = [
   {
     chiave: "azione",
     titolo: "Tipo di azione",
-    voci: ["Azione manovrata", "Contropiede", "Recupero alto", "Calcio d'angolo", "Punizione", "Rigore", "Rimessa laterale", "Errore avversario", "Mischia"],
+    voci: ["Azione manovrata", "Contropiede", "Recupero alto", "Calcio d'angolo", "Punizione", "Rigore", "Respinta su rigore", "Rimessa laterale", "Errore avversario", "Mischia"],
   },
   { chiave: "conclusione", titolo: "Conclusione", voci: ["Destro", "Sinistro", "Testa", "Altro"] },
   { chiave: "tiro", titolo: "Come", voci: ["Di prima", "Dopo controllo", "Dopo dribbling", "Pallonetto", "Tap-in", "Ribattuta", "Tiro da fermo"] },
@@ -66,3 +66,6 @@ export function testoSu(hex: string) {
   const l = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
   return l > 150 ? "#0f172a" : "#ffffff";
 }
+
+// Come è finito un rigore non segnato
+export const ESITI_RIGORE = ["Parato", "Fuori", "Palo o traversa"];

@@ -2,7 +2,7 @@
 
 import { CampoMetri } from "@/components/campo-metri";
 import type { Misure } from "@/lib/seduta";
-import { DisegnoCartellino, DisegnoFreccia, DisegnoGuanto, DisegnoPallone, DisegnoScarpino } from "./icone";
+import { DisegnoCartellino, DisegnoFreccia, DisegnoGuanto, DisegnoPallone, DisegnoRigoreSbagliato, DisegnoScarpino } from "./icone";
 
 // Una pedina sul campo. x e y in percentuale del campo, con la nostra porta in basso.
 export type Pedina = {
@@ -18,7 +18,7 @@ export type Pedina = {
   vuota?: boolean; // posizione libera (tratteggiata)
   sbiadita?: boolean; // espulso
   selezionata?: boolean;
-  segni?: { gol?: number; assist?: number; autogol?: number; cartellino?: "giallo" | "rosso" | "doppio"; entrato?: boolean };
+  segni?: { gol?: number; assist?: number; autogol?: number; rigoriSbagliati?: number; rigoriParati?: number; cartellino?: "giallo" | "rosso" | "doppio"; entrato?: boolean };
   onTocca?: () => void;
 };
 
@@ -88,7 +88,9 @@ function Pedina1({ p, x, y, r }: { p: Pedina; x: number; y: number; r: number })
   };
   metti(p.segni?.gol, () => <DisegnoPallone />, "g");
   metti(p.segni?.assist, () => <DisegnoScarpino />, "a");
-  metti(p.segni?.autogol, () => <DisegnoGuanto />, "ag");
+  metti(p.segni?.autogol, () => <DisegnoPallone rosso />, "ag");
+  metti(p.segni?.rigoriSbagliati, () => <DisegnoRigoreSbagliato />, "rs");
+  metti(p.segni?.rigoriParati, () => <DisegnoGuanto />, "rp");
   const larghe = icone.length * s * 0.92;
   return (
     <g onClick={p.onTocca} style={{ cursor: p.onTocca ? "pointer" : undefined }}>

@@ -12,6 +12,8 @@ import { misureCampo, misureDefault, type Misure } from "@/lib/seduta";
 import { richiediSocieta } from "@/lib/contesto";
 import type { Evento } from "@/lib/bordocampo/stato";
 import { uno } from "@/lib/dati";
+import { caricaSchedaAvversario } from "@/lib/avversari";
+import { moduliPer } from "@/lib/bordocampo/moduli";
 
 export const metadata = { title: "Bordocampo · MSTR" };
 
@@ -165,6 +167,10 @@ export default async function PaginaBordocampo({
     coppa: "Coppa",
     amichevole: "Amichevole",
   };
+  // Il modulo dell'avversario parte da quello scritto nel piano gara
+  const scheda = await caricaSchedaAvversario(ctx.supabase, squadra.id, partita.avversario);
+  const moduloPianoGara = moduliPer(partita.giocatori_per_parte).some((m) => m.nome === scheda.modulo) ? scheda.modulo : null;
+
   const { data: preferiti } = await ctx.supabase
     .from("modulo_preferito")
     .select("id, nome, posti")
@@ -212,6 +218,7 @@ export default async function PaginaBordocampo({
     <Bordocampo
       attivitaId={id}
       societaId={ctx.societa.id}
+      moduloPianoGara={moduloPianoGara}
       societa={ctx.societa.nome}
       squadraId={squadra.id}
       preferiti={(preferiti ?? []) as unknown as Preferito[]}

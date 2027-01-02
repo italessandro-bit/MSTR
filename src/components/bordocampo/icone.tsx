@@ -1,7 +1,8 @@
 import { useId } from "react";
 
 // Icone della partita in stile fantacalcio: pallone (gol), scarpino
-// (assist), guantone rosso (autogol), cartellini, frecce di entrata e uscita.
+// (assist), pallone rosso (autogol), pallone con crocetta (rigore
+// sbagliato), guantone (rigore parato), cartellini, frecce di entrata e uscita.
 // Disegnate su una griglia 24×24: si usano sia nelle pagine (Icona…) sia
 // dentro il campo SVG (Segno…, già posizionate e scalate).
 
@@ -17,7 +18,9 @@ function Svg({ className = "h-5 w-5", titolo, children }: P & { children: React.
 }
 
 // Pallone classico a pentagoni neri, come nelle pagelle del fantacalcio
-export function DisegnoPallone({ colore = "#111827" }: { colore?: string }) {
+export function DisegnoPallone({ rosso = false }: { rosso?: boolean }) {
+  // autogol: pallone rosso
+  const colore = rosso ? "#7f1d1d" : "#111827";
   const id = useId();
   const punto = (cx: number, cy: number, r: number, gradi: number) => {
     const a = (gradi * Math.PI) / 180;
@@ -31,8 +34,8 @@ export function DisegnoPallone({ colore = "#111827" }: { colore?: string }) {
           <circle cx="12" cy="12" r="10.6" />
         </clipPath>
         <radialGradient id={`${id}l`} cx="0.35" cy="0.3" r="0.8">
-          <stop offset="0" stopColor="#ffffff" />
-          <stop offset="1" stopColor="#d1d5db" />
+          <stop offset="0" stopColor={rosso ? "#f87171" : "#ffffff"} />
+          <stop offset="1" stopColor={rosso ? "#dc2626" : "#d1d5db"} />
         </radialGradient>
       </defs>
       <circle cx="12" cy="12" r="10.6" fill={`url(#${id}l)`} />
@@ -81,20 +84,33 @@ export function DisegnoScarpino({ colore = "#1e3a8a" }: { colore?: string }) {
 }
 
 // Guantone rosso (autogol)
-export function DisegnoGuanto({ colore = "#dc2626" }: { colore?: string }) {
+export function DisegnoGuanto({ colore = "#16a34a" }: { colore?: string }) {
   return (
     <g>
       <path
         d="M6.6 13.6V7.4a1.75 1.75 0 0 1 3.5 0V5.9a1.75 1.75 0 0 1 3.5 0v.7a1.75 1.75 0 0 1 3.5 0v1.9a1.6 1.6 0 0 1 3.2 0v5.5a5.2 5.2 0 0 1-5.2 5.2h-3.5a4.5 4.5 0 0 1-3.4-1.5l-4.6-5.2a1.7 1.7 0 0 1 2.5-2.3l.5.6"
         fill={colore}
-        stroke="#7f1d1d"
+        stroke="#14532d"
         strokeWidth="1.1"
         strokeLinejoin="round"
       />
-      <path d="M10.1 7.4v4.2M13.6 6.6v5M17.1 8.5v3.6" stroke="#7f1d1d" strokeWidth="0.9" strokeLinecap="round" opacity="0.7" />
+      <path d="M10.1 7.4v4.2M13.6 6.6v5M17.1 8.5v3.6" stroke="#14532d" strokeWidth="0.9" strokeLinecap="round" opacity="0.7" />
       <path d="M8.2 11.2h12" stroke="white" strokeWidth="1.2" opacity="0.55" />
       <rect x="9.2" y="19" width="10" height="3.6" rx="1.2" fill="#111827" />
       <path d="M11 20.8h6.4" stroke="white" strokeWidth="0.9" opacity="0.7" />
+    </g>
+  );
+}
+
+// Rigore sbagliato: pallone con la crocetta rossa
+export function DisegnoRigoreSbagliato() {
+  return (
+    <g>
+      <g transform="translate(0 0) scale(0.86)">
+        <DisegnoPallone />
+      </g>
+      <circle cx="17.6" cy="17.6" r="5.6" fill="#dc2626" stroke="white" strokeWidth="1.4" />
+      <path d="M15.4 15.4l4.4 4.4M19.8 15.4l-4.4 4.4" stroke="white" strokeWidth="1.8" strokeLinecap="round" />
     </g>
   );
 }
@@ -137,6 +153,16 @@ export const IconaScarpino = (p: P) => (
   </Svg>
 );
 export const IconaAutogol = (p: P) => (
+  <Svg {...p}>
+    <DisegnoPallone rosso />
+  </Svg>
+);
+export const IconaRigoreSbagliato = (p: P) => (
+  <Svg {...p}>
+    <DisegnoRigoreSbagliato />
+  </Svg>
+);
+export const IconaRigoreParato = (p: P) => (
   <Svg {...p}>
     <DisegnoGuanto />
   </Svg>

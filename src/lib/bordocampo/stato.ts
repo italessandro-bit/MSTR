@@ -14,7 +14,9 @@ export type TipoEvento =
   | "scambio"
   | "infortunio"
   | "nota"
-  | "fine_partita";
+  | "fine_partita"
+  | "rigore_sbagliato"
+  | "rigore_parato";
 
 export type Evento = {
   id: string;
@@ -59,12 +61,15 @@ export type StatoPartita = {
   gol: Map<string, number>;
   assist: Map<string, number>;
   autogol: Map<string, number>;
+  rigoriSbagliati: Map<string, number>;
+  rigoriParati: Map<string, number>; // dal nostro portiere
   avversario: {
     modulo: string | null;
     posti: PostoAvversario[];
     ammoniti: Map<string, number>; // chiave "n:7" (giocatore) o "s:Allenatore" (staff)
     espulsi: Map<string, "doppio_giallo" | "diretto">;
     gol: Map<number, number>; // per numero
+    rigoriSbagliati: Map<number, number>;
     sostituzioni: number;
     distinta: VoceDistinta[];
   };
@@ -98,7 +103,9 @@ export function calcolaStato(eventi: Evento[], adessoMs: number): StatoPartita {
     gol: new Map(),
     assist: new Map(),
     autogol: new Map(),
-    avversario: { modulo: null, posti: [], ammoniti: new Map(), espulsi: new Map(), gol: new Map(), sostituzioni: 0, distinta: [] },
+    rigoriSbagliati: new Map(),
+    rigoriParati: new Map(),
+    avversario: { modulo: null, posti: [], ammoniti: new Map(), espulsi: new Map(), gol: new Map(), rigoriSbagliati: new Map(), sostituzioni: 0, distinta: [] },
     secondiGiocati: new Map(),
     validi,
   };
@@ -166,6 +173,16 @@ export function calcolaStato(eventi: Evento[], adessoMs: number): StatoPartita {
         s.loro += 1;
         if (e.persona_id && e.dettagli.autogol) piu(s.autogol, e.persona_id);
         if (typeof e.dettagli.numero === "number") piu(s.avversario.gol, e.dettagli.numero);
+        break;
+      // rigore non segnato: nostro (persona_id) o dell'avversario (dettagli.numero)
+      case "rigore_sbagliato":
+        if (e.persona_id) piu(s.rigoriSbagliati, e.persona_id);
+        else if (typeof e.dettagli.numero === "number") piu(s.avversario.rigoriSbagliati, e.dettagli.numero);
+        break;
+      // rigore avversario parato dal nostro portiere (persona_id)
+      case "rigore_parato":
+        if (e.persona_id) piu(s.rigoriParati, e.persona_id);
+        if (typeof e.dettagli.numero === "number") piu(s.avversario.rigoriSbagliati, e.dettagli.numero);
         break;
       case "cartellino_giallo": {
         const k = e.persona_id ?? (e.dettagli.avversario ? chiaveAvversario(e.dettagli) : null);
