@@ -12,6 +12,7 @@ import {
   UserRound,
   Users,
   Whistle,
+  Shirt,
 } from "lucide-react";
 import { CampoPartita, type Pedina } from "./campo";
 import { BottoneGrande, Foglio } from "./foglio";
@@ -87,7 +88,12 @@ type Pannello =
   | { tipo: "nota"; persona: string | null; dettagli?: Record<string, unknown>; titolo?: string }
   | { tipo: "cronaca" }
   | { tipo: "minuti" }
+  | { tipo: "numeri" }
+  | { tipo: "numero_nostro"; persona: string; poi?: Pannello }
   | null;
+
+// Cosa si vede sul campo
+type VistaSquadre = "noi" | "entrambe" | "loro";
 
 // Posizioni dell'avversario con un modulo; i numeri di maglia si inseriscono
 // quando si vuole (di solito nei primi minuti)
@@ -108,7 +114,7 @@ export function Bordocampo({
   squadraId,
   preferiti,
   partita,
-  convocati,
+  convocati: convocatiIniziali,
   staff,
   misure,
   maglieIniziali,
@@ -133,6 +139,21 @@ export function Bordocampo({
   const [adesso, setAdesso] = useState(() => Date.now());
   const [pannello, setPannello] = useState<Pannello>(null);
   const [maglie, setMaglie] = useState(maglieIniziali);
+  const [vista, setVista] = useState<VistaSquadre>("entrambe");
+  // numeri di maglia scritti qui (si salvano nella convocazione della partita)
+  const [numeri, setNumeri] = useState<Map<string, number | null>>(new Map());
+  const convocati = useMemo(
+    () => convocatiIniziali.map((c) => (numeri.has(c.id) ? { ...c, numero: numeri.get(c.id) ?? null } : c)),
+    [convocatiIniziali, numeri],
+  );
+  const salvaNumero = (persona: string, numero: number | null) => {
+    setNumeri((m) => new Map(m).set(persona, numero));
+    void clientBrowser()
+      .from("partecipazione")
+      .update({ numero_maglia: numero })
+      .eq("attivita_id", attivitaId)
+      .eq("persona_id", persona);
+  };
   const stato = useMemo(() => calcolaStato(eventi, adesso), [eventi, adesso]);
 
   // Cronometro: aggiorna ogni secondo
@@ -193,6 +214,45 @@ export function Bordocampo({
   const salvaAvversario = (modulo: string, posti: PostoAvversario[]) =>
     evento("formazione_avversario", { dettagli: { modulo, posti }, minuto: null });
 
+  // Numeri di maglia dei nostri: elenco e tastierino (in preparazione e in partita)
+  const foglioNumeri =
+    pannello?.tipo === "numeri" ? (
+      <Foglio titolo="Numeri di maglia" onChiudi={() => setPannello(null)}>
+        <p className="mb-2 text-xs text-slate-500">Tocca un giocatore per scrivere o cambiare il numero. Vale per questa partita.</p>
+        <div className="grid grid-cols-2 gap-2">
+          {[...convocati]
+            .sort((a, b) => (a.numero ?? 999) - (b.numero ?? 999) || a.cognome.localeCompare(b.cognome))
+            .map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setPannello({ tipo: "numero_nostro", persona: c.id, poi: { tipo: "numeri" } })}
+                className="flex min-h-12 items-center gap-2 rounded-xl border border-slate-300 bg-white px-2 text-left text-sm font-semibold"
+              >
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-400 text-sm font-black"
+                  style={c.numero !== null ? { backgroundColor: maglie.noi, color: testoSu(maglie.noi) } : undefined}
+                >
+                  {c.numero ?? "?"}
+                </span>
+                <span className="truncate">{c.cognome}</span>
+              </button>
+            ))}
+        </div>
+      </Foglio>
+    ) : pannello?.tipo === "numero_nostro" ? (
+      <FoglioNumero
+        titolo={`Numero di maglia di ${convocati.find((c) => c.id === pannello.persona)?.cognome ?? ""}`}
+        avviso="Numero già usato da un compagno."
+        occupati={convocati.filter((c) => c.id !== pannello.persona).map((c) => c.numero).filter((n): n is number => n !== null)}
+        onChiudi={() => setPannello(pannello.poi ?? null)}
+        onScegli={(n) => {
+          salvaNumero(pannello.persona, n);
+          setPannello(pannello.poi ?? null);
+        }}
+      />
+    ) : null;
+
   if (!puoModificare) {
     return (
       <Guscio attivitaId={attivitaId} inAttesa={0} errore={null}>
@@ -216,6 +276,8 @@ export function Bordocampo({
           misure={misure}
           maglie={maglie}
           onMaglie={() => setPannello({ tipo: "maglie" })}
+          onNumeri={() => setPannello({ tipo: "numeri" })}
+          onNumero={(id) => setPannello({ tipo: "numero_nostro", persona: id })}
           onInizia={(modulo, posti, moduloAvv) => {
             evento("formazione", { dettagli: { modulo, posti }, minuto: null });
             const a = postiAvversario(partita.giocatori_per_parte, moduloAvv, avv.posti.map((p) => p.numero));
@@ -235,6 +297,7 @@ export function Bordocampo({
         {pannello?.tipo === "maglie" ? (
           <FoglioMaglie maglie={maglie} avversario={partita.avversario} noi={nomeNoi} onCambia={salvaMaglie} onChiudi={() => setPannello(null)} />
         ) : null}
+        {foglioNumeri}
       </Guscio>
     );
   }
@@ -303,7 +366,7 @@ export function Bordocampo({
     return (stato.avversario.ammoniti.get(k) ?? 0) > 0 ? "giallo" : undefined;
   };
 
-  // --- Pedine sul campo: sempre le due squadre insieme, ognuno sul suo avversario ---
+  // --- Pedine sul campo: posizioni dei moduli; una squadra alla volta o entrambe ---
   const nostre: Pedina[] = stato.posti.map((p, i) => {
     const id = p.persona_id;
     const c = id ? perId.get(id) : undefined;
@@ -316,7 +379,8 @@ export function Bordocampo({
       y: p.y,
       colore: maglie.noi,
       testoColore: testoSu(maglie.noi),
-      testo: c.numero !== null ? String(c.numero) : c.cognome.slice(0, 2),
+      testo: c.numero !== null ? String(c.numero) : "?",
+      etichetta: vista === "noi" ? c.cognome : undefined,
       sbiadita: stato.espulsi.has(id),
       segni: {
         gol: stato.gol.get(id),
@@ -426,8 +490,19 @@ export function Bordocampo({
         </div>
       </div>
 
-      <CampoPartita misure={misure} pedine={[...loro, ...nostre]} className="mx-auto max-h-[calc(100svh-10.5rem)] w-full rounded-xl" />
-      {senzaNumero > 0 ? (
+      <SceltaVista vista={vista} onVista={setVista} maglie={maglie} />
+      <CampoPartita
+        misure={misure}
+        pedine={vista === "noi" ? nostre : vista === "loro" ? loro : [...loro, ...nostre]}
+        sfalsa={vista === "entrambe"}
+        className="mx-auto max-h-[calc(100svh-13rem)] w-full rounded-xl"
+      />
+      {nostre.some((p) => p.testo === "?") ? (
+        <button type="button" onClick={() => setPannello({ tipo: "numeri" })} className="mt-1.5 block w-full text-center text-xs font-semibold text-emerald-800">
+          Alcuni giocatori non hanno il numero di maglia: tocca qui per scriverlo.
+        </button>
+      ) : null}
+      {vista !== "noi" && senzaNumero > 0 ? (
         <p className="mt-1.5 text-center text-xs text-slate-500">
           Tocca un avversario per scrivere il suo numero di maglia ({avv.posti.length - senzaNumero}/{avv.posti.length}).
         </p>
@@ -599,6 +674,12 @@ export function Bordocampo({
                 </Azione>
               </>
             ) : null}
+            <Azione
+              icona={<IconaMaglia colore={maglie.noi} className="h-7 w-7" />}
+              onClick={() => setPannello({ tipo: "numero_nostro", persona: pannello.persona, poi: { tipo: "giocatore", persona: pannello.persona } })}
+            >
+              Numero
+            </Azione>
             <Azione icona={<NotebookPen className="h-7 w-7 text-slate-600" />} onClick={() => setPannello({ tipo: "nota", persona: pannello.persona })}>
               Nota
             </Azione>
@@ -916,6 +997,7 @@ export function Bordocampo({
           />
         </Foglio>
       ) : null}
+      {foglioNumeri}
     </Guscio>
   );
 }
@@ -923,6 +1005,34 @@ export function Bordocampo({
 // ---------------------------------------------------------------------
 // Pezzi della schermata di gioco
 // ---------------------------------------------------------------------
+
+function SceltaVista({ vista, onVista, maglie }: { vista: VistaSquadre; onVista: (v: VistaSquadre) => void; maglie: { noi: string; loro: string } }) {
+  const voci: { v: VistaSquadre; testo: string; colori: string[] }[] = [
+    { v: "noi", testo: "Noi", colori: [maglie.noi] },
+    { v: "entrambe", testo: "Entrambe", colori: [maglie.noi, maglie.loro] },
+    { v: "loro", testo: "Avversari", colori: [maglie.loro] },
+  ];
+  return (
+    <div className="mb-2 grid grid-cols-3 gap-1 rounded-xl bg-slate-200 p-1">
+      {voci.map((x) => (
+        <button
+          key={x.v}
+          type="button"
+          aria-pressed={vista === x.v}
+          onClick={() => onVista(x.v)}
+          className={`flex min-h-9 items-center justify-center gap-1.5 rounded-lg text-sm font-bold ${vista === x.v ? "bg-white text-slate-900 shadow" : "text-slate-600"}`}
+        >
+          <span className="flex">
+            {x.colori.map((c, i) => (
+              <span key={i} className={`h-3 w-3 rounded-full border border-slate-400 ${i ? "-ml-1" : ""}`} style={{ backgroundColor: c }} />
+            ))}
+          </span>
+          {x.testo}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function NomeSquadra({ nome, colore, destra = false }: { nome: string; colore: string; destra?: boolean }) {
   return (
@@ -1049,14 +1159,26 @@ function FoglioStaffAvversario({ onChiudi, onCartellino }: { onChiudi: () => voi
 }
 
 // Tastierino per il numero di maglia di un avversario
-function FoglioNumero({ titolo, occupati, onChiudi, onScegli }: { titolo: string; occupati: number[]; onChiudi: () => void; onScegli: (n: number) => void }) {
+function FoglioNumero({
+  titolo,
+  occupati,
+  onChiudi,
+  onScegli,
+  avviso = "Numero già in campo.",
+}: {
+  titolo: string;
+  occupati: number[];
+  onChiudi: () => void;
+  onScegli: (n: number) => void;
+  avviso?: string;
+}) {
   const [testo, setTesto] = useState("");
   const n = Number(testo);
   const valido = testo !== "" && Number.isInteger(n) && n >= 0 && n <= 99 && !occupati.includes(n);
   return (
     <Foglio titolo={titolo} onChiudi={onChiudi}>
       <p className="mb-3 text-center text-5xl font-black tabular-nums">{testo || "–"}</p>
-      {testo !== "" && occupati.includes(n) ? <p className="mb-2 text-center text-xs font-semibold text-amber-700">Numero già in campo.</p> : null}
+      {testo !== "" && occupati.includes(n) ? <p className="mb-2 text-center text-xs font-semibold text-amber-700">{avviso}</p> : null}
       <div className="grid grid-cols-3 gap-2">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK"].map((t) => (
           <button
@@ -1374,6 +1496,8 @@ function Preparazione({
   misure,
   maglie,
   onMaglie,
+  onNumeri,
+  onNumero,
   onInizia,
   titolo,
   contesto,
@@ -1389,6 +1513,8 @@ function Preparazione({
   misure: Misure;
   maglie: { noi: string; loro: string };
   onMaglie: () => void;
+  onNumeri: () => void;
+  onNumero: (persona: string) => void;
   onInizia: (modulo: string, posti: PostoInCampo[], moduloAvversario: string) => void;
   titolo: string;
   contesto: string;
@@ -1419,6 +1545,7 @@ function Preparazione({
     return modulo.posti.map((p, i) => ({ ...p, persona_id: postiSalvati[i]?.persona_id ?? null }));
   });
   const [scelto, setScelto] = useState<number | null>(null);
+  const [vista, setVista] = useState<VistaSquadre>("noi");
   const [modAvv, setModAvv] = useState(moduloAvversario);
   const [avviso, setAvviso] = useState<string | null>(null);
   const perId = new Map(convocati.map((c) => [c.id, c]));
@@ -1459,6 +1586,8 @@ function Preparazione({
       }),
     );
     setScelto(null);
+    // chi non ha ancora il numero di maglia: lo si scrive subito
+    if (persona && perId.get(persona)?.numero === null) onNumero(persona);
   };
 
   const compila = () => {
@@ -1585,12 +1714,14 @@ function Preparazione({
         ))}
       </div>
 
+      <SceltaVista vista={vista} onVista={setVista} maglie={maglie} />
       <CampoPartita
         misure={misure}
+        sfalsa={vista === "entrambe"}
         className="mx-auto max-h-[calc(100svh-10rem)] w-full rounded-xl"
         pedine={[
-          // l'avversario, col modulo scelto (non nel modulo libero, per pulizia)
-          ...(libero
+          // l'avversario, col modulo scelto
+          ...(vista === "noi"
             ? []
             : postiAvversario(massimo, modAvv).posti.map(
                 (p, i) =>
@@ -1605,7 +1736,7 @@ function Preparazione({
                     testo: "",
                   }) satisfies Pedina,
               )),
-          ...postiVisibili.flatMap((p, i) => {
+          ...(vista === "loro" ? [] : postiVisibili).flatMap((p, i) => {
           if (!p) return [];
           const c = p.persona_id ? perId.get(p.persona_id) : undefined;
           return [
@@ -1617,8 +1748,8 @@ function Preparazione({
               y: p.y,
               colore: maglie.noi,
               testoColore: testoSu(maglie.noi),
-              testo: c ? (c.numero !== null ? String(c.numero) : c.cognome.slice(0, 2)) : "+",
-              etichetta: c ? (c.cognome.length > 10 ? `${c.cognome.slice(0, 9)}.` : c.cognome) : undefined,
+              testo: c ? (c.numero !== null ? String(c.numero) : "?") : "+",
+              etichetta: c && vista === "noi" ? (c.cognome.length > 10 ? `${c.cognome.slice(0, 9)}.` : c.cognome) : undefined,
               vuota: !c,
               selezionata: scelto === i,
               onTocca: () => setScelto(i),
@@ -1668,6 +1799,14 @@ function Preparazione({
           <IconaMaglia colore={maglie.loro} className="h-6 w-6" />
           Colore delle maglie
           <span className="ml-auto text-emerald-700">Cambia</span>
+        </button>
+        <button type="button" onClick={onNumeri} className="flex w-full items-center gap-2 rounded-xl px-1 py-1 text-sm font-semibold text-slate-700">
+          <Shirt className="h-6 w-6 text-slate-500" />
+          Numeri di maglia
+          {convocati.some((c) => c.numero === null) ? (
+            <span className="text-xs font-normal text-amber-700">· {convocati.filter((c) => c.numero === null).length} senza numero</span>
+          ) : null}
+          <span className="ml-auto text-emerald-700">Scrivi</span>
         </button>
       </div>
 

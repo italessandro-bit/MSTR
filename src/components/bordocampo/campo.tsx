@@ -22,27 +22,29 @@ export type Pedina = {
   onTocca?: () => void;
 };
 
-export type Vista = "intero" | "alto" | "centro" | "basso";
-
-// Campo della partita disegnato con le sue misure (se inserite), per intero
-// o in una sua fascia (attacco, centrocampo, difesa).
-export function CampoPartita({ misure, pedine, vista = "intero", className = "" }: { misure: Misure; pedine: Pedina[]; vista?: Vista; className?: string }) {
+// Campo della partita disegnato con le sue misure (se inserite), per intero.
+// Le posizioni sono quelle dei moduli. Con le due squadre insieme ("sfalsa")
+// le linee si spostano un po' in verticale per non sovrapporsi: i nostri
+// reparti scendono, i loro salgono, così i nostri attaccanti stanno appena
+// davanti ai loro difensori, i centrocampisti si affrontano sfalsati e i loro
+// attaccanti stanno davanti ai nostri difensori. I portieri restano in porta.
+export function CampoPartita({ misure, pedine, sfalsa = false, className = "" }: { misure: Misure; pedine: Pedina[]; sfalsa?: boolean; className?: string }) {
   const W = misure.larghezza;
   const L = misure.lunghezza;
-  const fascia = { intero: [0, 1], alto: [0, 0.54], centro: [0.24, 0.76], basso: [0.46, 1] }[vista];
-  const v = { x: 0, y: L * fascia[0], w: W, h: L * (fascia[1] - fascia[0]) };
   // grandezza delle pedine: segue la larghezza del campo, così restano uguali sullo schermo
   const r = W * (pedine.length > 14 ? 0.047 : 0.054);
+  const d = sfalsa ? Math.max(r * 1.25, L * 0.045) : 0;
   const posizioni = distanzia(
-    marcature(
-      pedine.map((p) => ({ x: (p.x / 100) * W, y: (p.y / 100) * L, squadra: p.squadra, portiere: p.portiere })),
-      r,
-    ),
+    pedine.map((p) => {
+      const y = (p.y / 100) * L;
+      const sposta = !sfalsa || p.portiere ? 0 : p.squadra === "noi" ? d : p.squadra === "loro" ? -d : 0;
+      return { x: (p.x / 100) * W, y: Math.min(L - r, Math.max(r, y + sposta)) };
+    }),
     r,
     W,
   );
   return (
-    <CampoMetri misure={misure} vista={vista === "intero" ? null : v} className={className} style={{ touchAction: "manipulation" }}>
+    <CampoMetri misure={misure} vista={null} className={className} style={{ touchAction: "manipulation" }}>
       {pedine.map((p, i) => (
         <Pedina1 key={p.chiave} p={p} x={posizioni[i].x} y={posizioni[i].y} r={r} />
       ))}
@@ -50,60 +52,10 @@ export function CampoPartita({ misure, pedine, vista = "intero", className = "" 
   );
 }
 
-// Ogni giocatore va addosso al suo diretto avversario: attaccanti sui
-// difensori, trequartista sul mediano, esterni sui terzini… Le coppie si
-// formano dal più vicino; chi marca sta tra l'avversario e la propria porta
-// (noi giochiamo verso l'alto: la nostra porta è in basso).
-type Punto = { x: number; y: number; squadra?: "noi" | "loro"; portiere?: boolean };
-function marcature(punti: Punto[], r: number): { x: number; y: number }[] {
-  const out = punti.map((p) => ({ x: p.x, y: p.y }));
-  const noi = punti.flatMap((p, i) => (p.squadra === "noi" && !p.portiere ? [i] : []));
-  const loro = punti.flatMap((p, i) => (p.squadra === "loro" && !p.portiere ? [i] : []));
-  if (!noi.length || !loro.length) return out;
-  // abbinamento che minimizza la somma delle distanze al quadrato: così un
-  // terzino va sull'esterno avversario e non resta scoperto
-  const costo = (a: number, b: number) => (punti[a].x - punti[b].x) ** 2 + ((punti[a].y - punti[b].y) * 0.9) ** 2;
-  const [pochi, tanti, invertito] = noi.length <= loro.length ? [noi, loro, false] : [loro, noi, true];
-  const part = pochi.map((_, i) => i); // pochi[i] ↔ tanti[part[i]]
-  const liberi = tanti.map((_, j) => j).filter((j) => !part.includes(j));
-  for (let giro = 0; giro < 50; giro++) {
-    let meglio = false;
-    for (let i = 0; i < pochi.length; i++) {
-      for (let k = i + 1; k < pochi.length; k++) {
-        const ora = costo(pochi[i], tanti[part[i]]) + costo(pochi[k], tanti[part[k]]);
-        const scambio = costo(pochi[i], tanti[part[k]]) + costo(pochi[k], tanti[part[i]]);
-        if (scambio < ora - 1e-6) {
-          [part[i], part[k]] = [part[k], part[i]];
-          meglio = true;
-        }
-      }
-      for (let l = 0; l < liberi.length; l++) {
-        if (costo(pochi[i], tanti[liberi[l]]) < costo(pochi[i], tanti[part[i]]) - 1e-6) {
-          [part[i], liberi[l]] = [liberi[l], part[i]];
-          meglio = true;
-        }
-      }
-    }
-    if (!meglio) break;
-  }
-  const lontano = (r * 9) ** 2; // oltre questa distanza non è una marcatura
-  pochi.forEach((x, i) => {
-    const y = tanti[part[i]];
-    if (costo(x, y) > lontano) return;
-    const [a, b] = invertito ? [y, x] : [x, y];
-    const cx = (punti[a].x + punti[b].x) / 2;
-    const cy = (punti[a].y + punti[b].y) / 2;
-    // chi marca sta tra l'avversario e la propria porta, un po' di lato
-    out[a] = { x: cx + r * 0.45, y: cy + r * 0.95 };
-    out[b] = { x: cx - r * 0.45, y: cy - r * 0.95 };
-  });
-  return out;
-}
-
 // Allontana le pedine che si sovrappongono (le coppie si toccano appena e restano)
 function distanzia(punti: { x: number; y: number }[], r: number, W: number) {
   const p = punti.map((q) => ({ ...q }));
-  const minimo = r * 2.02;
+  const minimo = r * 1.9;
   for (let giro = 0; giro < 20; giro++) {
     let mosso = false;
     for (let i = 0; i < p.length; i++)
@@ -161,20 +113,20 @@ function Pedina1({ p, x, y, r }: { p: Pedina; x: number; y: number; r: number })
         </>
       )}
       {p.etichetta ? (
-        <g>
-          <rect
-            x={x - (p.etichetta.length * r * 0.34 + r * 0.35)}
-            y={y + r * 1.12}
-            width={p.etichetta.length * r * 0.68 + r * 0.7}
-            height={r * 0.9}
-            rx={r * 0.25}
-            fill="#0f172a"
-            fillOpacity={0.72}
-          />
-          <text x={x} y={y + r * 1.8} textAnchor="middle" fontSize={r * 0.62} fontWeight={700} fill="white">
-            {p.etichetta}
-          </text>
-        </g>
+        <text
+          x={x}
+          y={y + r * 1.75}
+          textAnchor="middle"
+          fontSize={r * 0.6}
+          fontWeight={700}
+          fill="white"
+          stroke="rgba(15,23,42,0.55)"
+          strokeWidth={r * 0.14}
+          strokeLinejoin="round"
+          paintOrder="stroke"
+        >
+          {p.etichetta}
+        </text>
       ) : null}
       </g>
       {/* gol, assist e autogol sopra la pedina */}
