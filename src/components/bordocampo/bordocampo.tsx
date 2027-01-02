@@ -13,7 +13,7 @@ import {
   Users,
   Whistle,
 } from "lucide-react";
-import { CampoPartita, type Pedina, type Vista } from "./campo";
+import { CampoPartita, type Pedina } from "./campo";
 import { BottoneGrande, Foglio } from "./foglio";
 import { IconaAutogol, IconaCambio, IconaCartellino, IconaFreccia, IconaMaglia, IconaPallone, IconaScarpino } from "./icone";
 import { useEventi } from "./usa-eventi";
@@ -65,18 +65,6 @@ type Partita = {
   max_sostituzioni: number | null;
 };
 
-// Cosa si vede sul campo
-type VistaCampo = "noi" | "entrambe" | "loro" | "att" | "cc" | "dif";
-const VISTE: { id: VistaCampo; nome: string }[] = [
-  { id: "noi", nome: "Noi" },
-  { id: "entrambe", nome: "Entrambe" },
-  { id: "loro", nome: "Avversari" },
-  { id: "att", nome: "Nostro attacco" },
-  { id: "cc", nome: "Centrocampo" },
-  { id: "dif", nome: "Nostra difesa" },
-];
-// Reparto di una posizione, dalla sua altezza nella propria metà (100 = propria porta)
-const reparto = (y: number) => (y < 38 ? "att" : y < 64 ? "cc" : "dif");
 
 type Pannello =
   | { tipo: "giocatore"; persona: string }
@@ -92,7 +80,7 @@ type Pannello =
   | { tipo: "cambio"; esce: string; motivo?: string }
   | { tipo: "entra"; entra: string }
   | { tipo: "cambio_avversario"; esce: number }
-  | { tipo: "numero_avversario"; numero: number }
+  | { tipo: "numero_avversario"; indice: number }
   | { tipo: "modulo_avversario" }
   | { tipo: "maglie" }
   | { tipo: "scambio"; persona: string }
@@ -101,13 +89,14 @@ type Pannello =
   | { tipo: "minuti" }
   | null;
 
-// Posizioni dell'avversario con un modulo: portiere 1, poi 2, 3, 4…
+// Posizioni dell'avversario con un modulo; i numeri di maglia si inseriscono
+// quando si vuole (di solito nei primi minuti)
 function postiAvversario(massimo: number, modulo?: string, numeri: (number | null)[] = []): { modulo: string; posti: PostoAvversario[] } {
   const moduli = moduliPer(massimo);
   const m = moduli.find((x) => x.nome === modulo) ?? moduli[0];
   return {
     modulo: m.nome,
-    posti: m.posti.map((p, i) => ({ sigla: p.sigla, x: p.x, y: p.y, numero: numeri[i] !== undefined ? numeri[i] : i + 1 })),
+    posti: m.posti.map((p, i) => ({ sigla: p.sigla, x: p.x, y: p.y, numero: numeri[i] ?? null })),
   };
 }
 
@@ -143,7 +132,6 @@ export function Bordocampo({
   const { eventi, registra, modifica, inAttesa, errore } = useEventi(attivitaId, societaId, eventiIniziali);
   const [adesso, setAdesso] = useState(() => Date.now());
   const [pannello, setPannello] = useState<Pannello>(null);
-  const [vista, setVista] = useState<VistaCampo>("noi");
   const [maglie, setMaglie] = useState(maglieIniziali);
   const stato = useMemo(() => calcolaStato(eventi, adesso), [eventi, adesso]);
 
@@ -315,22 +303,20 @@ export function Bordocampo({
     return (stato.avversario.ammoniti.get(k) ?? 0) > 0 ? "giallo" : undefined;
   };
 
-  // --- Pedine sul campo, secondo la vista ---
-  const nostre: (Pedina & { rep: string })[] = stato.posti.map((p, i) => {
+  // --- Pedine sul campo: sempre le due squadre insieme, ognuno sul suo avversario ---
+  const nostre: Pedina[] = stato.posti.map((p, i) => {
     const id = p.persona_id;
     const c = id ? perId.get(id) : undefined;
-    const rep = reparto(p.y);
-    if (!id || !c)
-      return { chiave: `n${i}`, rep, x: p.x, y: p.y, colore: maglie.noi, testoColore: testoSu(maglie.noi), testo: p.sigla || "+", vuota: true };
+    if (!id || !c) return { chiave: `n${i}`, x: p.x, y: p.y, colore: maglie.noi, testoColore: testoSu(maglie.noi), testo: "", vuota: true };
     return {
       chiave: `n${i}`,
-      rep,
+      squadra: "noi",
+      portiere: p.sigla === "POR",
       x: p.x,
       y: p.y,
       colore: maglie.noi,
       testoColore: testoSu(maglie.noi),
       testo: c.numero !== null ? String(c.numero) : c.cognome.slice(0, 2),
-      etichetta: c.cognome.length > 10 ? `${c.cognome.slice(0, 9)}.` : c.cognome,
       sbiadita: stato.espulsi.has(id),
       segni: {
         gol: stato.gol.get(id),
@@ -342,36 +328,28 @@ export function Bordocampo({
       onTocca: () => setPannello({ tipo: "giocatore", persona: id }),
     };
   });
-  const loro: (Pedina & { rep: string })[] = avv.posti.map((p, i) => {
+  const loro: Pedina[] = avv.posti.map((p, i) => {
     const k = p.numero !== null ? `n:${p.numero}` : "";
     return {
       chiave: `a${i}`,
-      rep: reparto(p.y),
+      squadra: "loro",
+      portiere: p.sigla === "POR",
       x: 100 - p.x,
       y: 100 - p.y,
       colore: maglie.loro,
       testoColore: testoSu(maglie.loro),
-      testo: p.numero !== null ? String(p.numero) : p.sigla,
+      testo: p.numero !== null ? String(p.numero) : "",
       sbiadita: stato.avversario.espulsi.has(k),
       segni: {
         gol: p.numero !== null ? stato.avversario.gol.get(p.numero) : undefined,
         cartellino: k ? cartellinoAvv(k) : undefined,
         entrato: p.entrato,
       },
-      onTocca: p.numero !== null ? () => setPannello({ tipo: "avversario", numero: p.numero! }) : undefined,
+      // senza numero, il primo tocco serve a scriverlo
+      onTocca: () => setPannello(p.numero !== null ? { tipo: "avversario", numero: p.numero } : { tipo: "numero_avversario", indice: i }),
     };
   });
-  const sceltaPedine: Record<VistaCampo, { pedine: Pedina[]; fascia: Vista }> = {
-    noi: { pedine: nostre, fascia: "intero" },
-    loro: { pedine: loro, fascia: "intero" },
-    entrambe: { pedine: [...loro, ...nostre], fascia: "intero" },
-    att: { pedine: [...loro.filter((p) => p.rep === "dif"), ...nostre.filter((p) => p.rep === "att")], fascia: "alto" },
-    cc: { pedine: [...loro.filter((p) => p.rep === "cc"), ...nostre.filter((p) => p.rep === "cc")], fascia: "centro" },
-    dif: { pedine: [...loro.filter((p) => p.rep === "att"), ...nostre.filter((p) => p.rep === "dif")], fascia: "basso" },
-  };
-  // con due squadre in campo i nomi si tolgono, per pulizia
-  const visti = sceltaPedine[vista];
-  const pedine = vista === "noi" ? visti.pedine : visti.pedine.map((p) => ({ ...p, etichetta: undefined }));
+  const senzaNumero = avv.posti.filter((p) => p.numero === null).length;
 
   // Dopo un evento: motivo (cartellini, cambi) o dettagli (gol, infortuni)
   const chiediMotivo = (e: Evento, titolo: string, voci: string[], annulla: string) =>
@@ -448,25 +426,12 @@ export function Bordocampo({
         </div>
       </div>
 
-      {/* Cosa vedere */}
-      <div className="-mx-3 mb-2 overflow-x-auto px-3">
-        <div className="flex w-max gap-1.5">
-          {VISTE.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              onClick={() => setVista(v.id)}
-              aria-pressed={vista === v.id}
-              className={`flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold ${vista === v.id ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-700"}`}
-            >
-              <PallinoVista vista={v.id} noi={maglie.noi} loro={maglie.loro} />
-              {v.nome}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <CampoPartita misure={misure} pedine={pedine} vista={visti.fascia} className="mx-auto max-h-[calc(100svh-13.5rem)] w-full rounded-xl" />
+      <CampoPartita misure={misure} pedine={[...loro, ...nostre]} className="mx-auto max-h-[calc(100svh-10.5rem)] w-full rounded-xl" />
+      {senzaNumero > 0 ? (
+        <p className="mt-1.5 text-center text-xs text-slate-500">
+          Tocca un avversario per scrivere il suo numero di maglia ({avv.posti.length - senzaNumero}/{avv.posti.length}).
+        </p>
+      ) : null}
 
       {/* Panchina */}
       <div className="mt-3">
@@ -668,7 +633,10 @@ export function Bordocampo({
             <Azione icona={<IconaCambio className="h-7 w-7" />} onClick={() => setPannello({ tipo: "cambio_avversario", esce: pannello.numero })}>
               Cambio
             </Azione>
-            <Azione icona={<IconaMaglia colore={maglie.loro} className="h-7 w-7" />} onClick={() => setPannello({ tipo: "numero_avversario", numero: pannello.numero })}>
+            <Azione
+              icona={<IconaMaglia colore={maglie.loro} className="h-7 w-7" />}
+              onClick={() => setPannello({ tipo: "numero_avversario", indice: avv.posti.findIndex((p) => p.numero === pannello.numero) })}
+            >
               Cambia numero
             </Azione>
             <Azione
@@ -847,8 +815,17 @@ export function Bordocampo({
 
       {pannello?.tipo === "cambio_avversario" || pannello?.tipo === "numero_avversario" ? (
         <FoglioNumero
-          titolo={pannello.tipo === "cambio_avversario" ? `Esce il ${pannello.esce} · numero di chi entra` : `Nuovo numero per il ${pannello.numero}`}
-          occupati={avv.posti.map((p) => p.numero).filter((n): n is number => n !== null)}
+          titolo={
+            pannello.tipo === "cambio_avversario"
+              ? `Esce il ${pannello.esce} · numero di chi entra`
+              : avv.posti[pannello.indice]?.numero != null
+                ? `Nuovo numero per il ${avv.posti[pannello.indice].numero}`
+                : "Numero di maglia dell'avversario"
+          }
+          occupati={avv.posti
+            .filter((_, i) => pannello.tipo !== "numero_avversario" || i !== pannello.indice)
+            .map((p) => p.numero)
+            .filter((n): n is number => n !== null)}
           onChiudi={() => setPannello(null)}
           onScegli={(n) => {
             if (pannello.tipo === "cambio_avversario") {
@@ -857,7 +834,7 @@ export function Bordocampo({
             } else {
               salvaAvversario(
                 avv.modulo,
-                avv.posti.map((p) => (p.numero === pannello.numero ? { ...p, numero: n } : p)),
+                avv.posti.map((p, i) => (i === pannello.indice ? { ...p, numero: n } : p)),
               );
             }
             setPannello(null);
@@ -882,7 +859,7 @@ export function Bordocampo({
               />
             ))}
           </div>
-          <p className="mt-3 text-xs text-slate-500">Tocca un avversario sul campo per cambiargli il numero, segnare un gol, un cartellino o un cambio.</p>
+          <p className="mt-3 text-xs text-slate-500">Tocca un avversario sul campo per scrivere il suo numero, segnare un gol, un cartellino o un cambio.</p>
         </Foglio>
       ) : null}
 
@@ -956,17 +933,6 @@ function NomeSquadra({ nome, colore, destra = false }: { nome: string; colore: s
   );
 }
 
-function PallinoVista({ vista, noi, loro }: { vista: VistaCampo; noi: string; loro: string }) {
-  const p = (c: string) => <span className="h-3 w-3 rounded-full border border-slate-400" style={{ backgroundColor: c }} />;
-  if (vista === "noi") return p(noi);
-  if (vista === "loro") return p(loro);
-  return (
-    <span className="flex -space-x-1">
-      {p(noi)}
-      {p(loro)}
-    </span>
-  );
-}
 
 function Segni({ gol, assist, autogol, cartellino }: { gol?: number; assist?: number; autogol?: number; cartellino?: "giallo" | "rosso" | "doppio" }) {
   const rip = (n: number | undefined, f: (k: number) => React.ReactNode) => Array.from({ length: Math.min(n ?? 0, 4) }, (_, k) => f(k));
@@ -1622,24 +1588,44 @@ function Preparazione({
       <CampoPartita
         misure={misure}
         className="mx-auto max-h-[calc(100svh-10rem)] w-full rounded-xl"
-        pedine={postiVisibili.flatMap((p, i) => {
+        pedine={[
+          // l'avversario, col modulo scelto (non nel modulo libero, per pulizia)
+          ...(libero
+            ? []
+            : postiAvversario(massimo, modAvv).posti.map(
+                (p, i) =>
+                  ({
+                    chiave: `a${i}`,
+                    squadra: "loro",
+                    portiere: p.sigla === "POR",
+                    x: 100 - p.x,
+                    y: 100 - p.y,
+                    colore: maglie.loro,
+                    testoColore: testoSu(maglie.loro),
+                    testo: "",
+                  }) satisfies Pedina,
+              )),
+          ...postiVisibili.flatMap((p, i) => {
           if (!p) return [];
           const c = p.persona_id ? perId.get(p.persona_id) : undefined;
           return [
             {
               chiave: `p${i}`,
+              squadra: c ? ("noi" as const) : undefined,
+              portiere: p.sigla === "POR",
               x: p.x,
               y: p.y,
               colore: maglie.noi,
               testoColore: testoSu(maglie.noi),
-              testo: c ? (c.numero !== null ? String(c.numero) : c.cognome.slice(0, 2)) : p.sigla || "+",
+              testo: c ? (c.numero !== null ? String(c.numero) : c.cognome.slice(0, 2)) : "+",
               etichetta: c ? (c.cognome.length > 10 ? `${c.cognome.slice(0, 9)}.` : c.cognome) : undefined,
               vuota: !c,
               selezionata: scelto === i,
               onTocca: () => setScelto(i),
             } satisfies Pedina,
           ];
-        })}
+        }),
+        ]}
       />
       <p className="mt-2 text-center text-xs text-slate-500">
         {libero
