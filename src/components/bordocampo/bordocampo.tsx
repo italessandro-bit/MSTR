@@ -13,8 +13,10 @@ import {
   Users,
   Whistle,
   Shirt,
+  Camera,
 } from "lucide-react";
 import { CampoPartita, type Pedina } from "./campo";
+import { DistintaAvversaria } from "./distinta-avversaria";
 import { BottoneGrande, Foglio } from "./foglio";
 import { IconaAutogol, IconaCambio, IconaCartellino, IconaFreccia, IconaMaglia, IconaPallone, IconaScarpino } from "./icone";
 import { useEventi } from "./usa-eventi";
@@ -28,6 +30,7 @@ import {
   minutoCorrente,
   type Evento,
   type PostoAvversario,
+  type VoceDistinta,
   type PostoInCampo,
   type TipoEvento,
 } from "@/lib/bordocampo/stato";
@@ -89,6 +92,7 @@ type Pannello =
   | { tipo: "cronaca" }
   | { tipo: "minuti" }
   | { tipo: "numeri" }
+  | { tipo: "distinta" }
   | { tipo: "numero_nostro"; persona: string; poi?: Pannello }
   | null;
 
@@ -211,8 +215,29 @@ export function Bordocampo({
   const avv = stato.avversario.posti.length
     ? { modulo: stato.avversario.modulo ?? "", posti: stato.avversario.posti }
     : postiAvversario(partita.giocatori_per_parte);
-  const salvaAvversario = (modulo: string, posti: PostoAvversario[]) =>
-    evento("formazione_avversario", { dettagli: { modulo, posti }, minuto: null });
+  const salvaAvversario = (modulo: string, posti: PostoAvversario[], distinta?: VoceDistinta[]) =>
+    evento("formazione_avversario", { dettagli: distinta ? { modulo, posti, distinta } : { modulo, posti }, minuto: null });
+  // cognome dell'avversario dalla distinta (se c'è)
+  const cognomeAvv = (n: number | null | undefined) => (n == null ? "" : (stato.avversario.distinta.find((d) => d.numero === n)?.cognome ?? ""));
+
+  const foglioDistinta =
+    pannello?.tipo === "distinta" ? (
+      <DistintaAvversaria
+        avversario={partita.avversario}
+        formato={partita.giocatori_per_parte}
+        modulo={avv.modulo}
+        posti={avv.posti}
+        distinta={stato.avversario.distinta}
+        misure={misure}
+        colore={maglie.loro}
+        onChiudi={() => setPannello(null)}
+        onSalva={(modulo, posti, distinta) => {
+          // chi era entrato resta segnato come entrato
+          salvaAvversario(modulo, posti.map((p, i) => ({ ...p, entrato: avv.posti[i]?.entrato })), distinta);
+          setPannello(null);
+        }}
+      />
+    ) : null;
 
   // Numeri di maglia dei nostri: elenco e tastierino (in preparazione e in partita)
   const foglioNumeri =
@@ -273,16 +298,22 @@ export function Bordocampo({
           postiSalvati={stato.posti}
           moduloSalvato={stato.modulo}
           moduloAvversario={avv.modulo}
+          onModuloAvversario={(m) => {
+            const a = postiAvversario(partita.giocatori_per_parte, m, avv.posti.map((p) => p.numero));
+            salvaAvversario(a.modulo, a.posti);
+          }}
+          onDistinta={() => setPannello({ tipo: "distinta" })}
+          distintaLetta={stato.avversario.distinta.length}
           misure={misure}
           maglie={maglie}
           onMaglie={() => setPannello({ tipo: "maglie" })}
           onNumeri={() => setPannello({ tipo: "numeri" })}
           onNumero={(id) => setPannello({ tipo: "numero_nostro", persona: id })}
-          onInizia={(modulo, posti, moduloAvv) => {
+          onInizia={(modulo, posti) => {
             evento("formazione", { dettagli: { modulo, posti }, minuto: null });
-            const a = postiAvversario(partita.giocatori_per_parte, moduloAvv, avv.posti.map((p) => p.numero));
-            // un istante dopo la formazione, così l'ordine è sicuro
-            setTimeout(() => salvaAvversario(a.modulo, a.posti), 10);
+            // l'avversario: se non è mai stato indicato, il modulo di partenza
+            // (un istante dopo la formazione, così l'ordine è sicuro)
+            if (!stato.avversario.posti.length) setTimeout(() => salvaAvversario(avv.modulo, avv.posti), 10);
             setTimeout(() => {
               registra({ tempo: 1, minuto: 0, persona_id: null, persona2_id: null, tipo: "inizio_tempo" });
               aggiornaStatoAttivita("in_corso");
@@ -298,6 +329,7 @@ export function Bordocampo({
           <FoglioMaglie maglie={maglie} avversario={partita.avversario} noi={nomeNoi} onCambia={salvaMaglie} onChiudi={() => setPannello(null)} />
         ) : null}
         {foglioNumeri}
+        {foglioDistinta}
       </Guscio>
     );
   }
@@ -403,6 +435,7 @@ export function Bordocampo({
       colore: maglie.loro,
       testoColore: testoSu(maglie.loro),
       testo: p.numero !== null ? String(p.numero) : "",
+      etichetta: vista === "loro" ? cognomeAvv(p.numero) || undefined : undefined,
       sbiadita: stato.avversario.espulsi.has(k),
       segni: {
         gol: p.numero !== null ? stato.avversario.gol.get(p.numero) : undefined,
@@ -688,7 +721,7 @@ export function Bordocampo({
       ) : null}
 
       {pannello?.tipo === "avversario" ? (
-        <Foglio titolo={`${partita.avversario} · numero ${pannello.numero}`} onChiudi={() => setPannello(null)}>
+        <Foglio titolo={`${partita.avversario} · ${pannello.numero}${cognomeAvv(pannello.numero) ? ` ${cognomeAvv(pannello.numero)}` : ""}`} onChiudi={() => setPannello(null)}>
           <div className="grid grid-cols-3 gap-2">
             <Azione
               icona={<IconaPallone className="h-7 w-7" />}
@@ -903,6 +936,9 @@ export function Bordocampo({
                 ? `Nuovo numero per il ${avv.posti[pannello.indice].numero}`
                 : "Numero di maglia dell'avversario"
           }
+          scelte={stato.avversario.distinta
+            .filter((d) => !avv.posti.some((p) => p.numero === d.numero))
+            .map((d) => ({ numero: d.numero, testo: d.cognome }))}
           occupati={avv.posti
             .filter((_, i) => pannello.tipo !== "numero_avversario" || i !== pannello.indice)
             .map((p) => p.numero)
@@ -925,6 +961,13 @@ export function Bordocampo({
 
       {pannello?.tipo === "modulo_avversario" ? (
         <Foglio titolo={`Modulo di ${partita.avversario}`} onChiudi={() => setPannello(null)}>
+          <button
+            type="button"
+            onClick={() => setPannello({ tipo: "distinta" })}
+            className="mb-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 text-sm font-bold text-white"
+          >
+            <Camera className="h-5 w-5" /> {stato.avversario.distinta.length ? "Distinta avversaria" : "Fotografa la distinta"}
+          </button>
           <div className="flex flex-wrap gap-1.5">
             {moduliPer(partita.giocatori_per_parte).map((m) => (
               <TastoModulo
@@ -998,6 +1041,7 @@ export function Bordocampo({
         </Foglio>
       ) : null}
       {foglioNumeri}
+      {foglioDistinta}
     </Guscio>
   );
 }
@@ -1165,18 +1209,29 @@ function FoglioNumero({
   onChiudi,
   onScegli,
   avviso = "Numero già in campo.",
+  scelte = [],
 }: {
   titolo: string;
   occupati: number[];
   onChiudi: () => void;
   onScegli: (n: number) => void;
   avviso?: string;
+  scelte?: { numero: number; testo: string }[];
 }) {
   const [testo, setTesto] = useState("");
   const n = Number(testo);
   const valido = testo !== "" && Number.isInteger(n) && n >= 0 && n <= 99 && !occupati.includes(n);
   return (
     <Foglio titolo={titolo} onChiudi={onChiudi}>
+      {scelte.length ? (
+        <div className="mb-3 flex flex-wrap gap-1.5">
+          {scelte.map((c) => (
+            <button key={c.numero} type="button" onClick={() => onScegli(c.numero)} className="min-h-10 rounded-full border border-slate-300 bg-white px-3 text-sm font-semibold">
+              <b>{c.numero}</b> {c.testo}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <p className="mb-3 text-center text-5xl font-black tabular-nums">{testo || "–"}</p>
       {testo !== "" && occupati.includes(n) ? <p className="mb-2 text-center text-xs font-semibold text-amber-700">{avviso}</p> : null}
       <div className="grid grid-cols-3 gap-2">
@@ -1493,6 +1548,9 @@ function Preparazione({
   postiSalvati,
   moduloSalvato,
   moduloAvversario,
+  onModuloAvversario,
+  onDistinta,
+  distintaLetta,
   misure,
   maglie,
   onMaglie,
@@ -1510,12 +1568,15 @@ function Preparazione({
   postiSalvati: PostoInCampo[];
   moduloSalvato: string | null;
   moduloAvversario: string;
+  onModuloAvversario: (modulo: string) => void;
+  onDistinta: () => void;
+  distintaLetta: number;
   misure: Misure;
   maglie: { noi: string; loro: string };
   onMaglie: () => void;
   onNumeri: () => void;
   onNumero: (persona: string) => void;
-  onInizia: (modulo: string, posti: PostoInCampo[], moduloAvversario: string) => void;
+  onInizia: (modulo: string, posti: PostoInCampo[]) => void;
   titolo: string;
   contesto: string;
   preferitiIniziali: Preferito[];
@@ -1546,7 +1607,7 @@ function Preparazione({
   });
   const [scelto, setScelto] = useState<number | null>(null);
   const [vista, setVista] = useState<VistaSquadre>("noi");
-  const [modAvv, setModAvv] = useState(moduloAvversario);
+  const modAvv = moduloAvversario;
   const [avviso, setAvviso] = useState<string | null>(null);
   const perId = new Map(convocati.map((c) => [c.id, c]));
   const libero = scelta === LIBERO;
@@ -1791,9 +1852,15 @@ function Preparazione({
       <div className="mt-3 space-y-1.5 rounded-2xl border border-slate-200 bg-white p-2.5">
         <RigaModuli titolo="Avversario">
           {moduliPer(massimo).map((m) => (
-            <TastoModulo key={m.nome} nome={m.nome} attivo={modAvv === m.nome} onClick={() => setModAvv(m.nome)} />
+            <TastoModulo key={m.nome} nome={m.nome} attivo={modAvv === m.nome} onClick={() => onModuloAvversario(m.nome)} />
           ))}
         </RigaModuli>
+        <button type="button" onClick={onDistinta} className="flex w-full items-center gap-2 rounded-xl px-1 py-1 text-sm font-semibold text-slate-700">
+          <Camera className="h-6 w-6 text-slate-500" />
+          Distinta avversaria
+          <span className="text-xs font-normal text-slate-500">{distintaLetta ? `· ${distintaLetta} giocatori` : "· fotografala"}</span>
+          <span className="ml-auto text-emerald-700">{distintaLetta ? "Apri" : "Foto"}</span>
+        </button>
         <button type="button" onClick={onMaglie} className="flex w-full items-center gap-2 rounded-xl px-1 py-1 text-sm font-semibold text-slate-700">
           <IconaMaglia colore={maglie.noi} className="h-6 w-6" />
           <IconaMaglia colore={maglie.loro} className="h-6 w-6" />
@@ -1824,7 +1891,7 @@ function Preparazione({
             const mancano = massimo - pieni;
             if (mancano > 0 && !confirm(`Mancano ${mancano} giocatori in campo. Iniziare comunque?`)) return;
             // nel modulo libero si salvano solo le posizioni occupate
-            onInizia(nomeModulo, libero ? posti.filter((p) => p.persona_id) : posti, modAvv);
+            onInizia(nomeModulo, libero ? posti.filter((p) => p.persona_id) : posti);
           }}
         >
           Inizia 1° tempo ({pieni}/{massimo})

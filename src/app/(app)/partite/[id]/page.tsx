@@ -132,10 +132,20 @@ export default async function SchedaPartita({ params }: PageProps<"/partite/[id]
         </Link>
         <Link
           href={`/partite/${id}/piano-gara`}
-          className="flex flex-col gap-1 rounded-2xl border border-dashed border-slate-300 bg-white p-4 active:scale-[0.99]"
+          className="flex flex-col gap-1 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm active:scale-[0.99]"
         >
           <span className="text-base font-bold">Piano gara</span>
-          <span className="text-sm text-slate-500">In arrivo</span>
+          <span className="text-sm text-slate-500">Avversario e come giochiamo</span>
+        </Link>
+        <Link
+          href={`/distinta/${id}`}
+          className="col-span-2 flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm active:scale-[0.99]"
+        >
+          <span>
+            <span className="block text-base font-bold">Distinta di gara</span>
+            <span className="block text-sm text-slate-600">Titolari, riserve, numeri e staff: da stampare</span>
+          </span>
+          <span className="text-emerald-700">→</span>
         </Link>
       </div>
 

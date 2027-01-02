@@ -31,6 +31,8 @@ export type Evento = {
 export type PostoInCampo = { sigla: string; x: number; y: number; persona_id: string | null };
 // Posto dell'avversario: numero di maglia al posto della persona
 export type PostoAvversario = { sigla: string; x: number; y: number; numero: number | null; entrato?: boolean };
+// Giocatore della distinta avversaria (letta dalla foto o scritta a mano)
+export type VoceDistinta = { numero: number; cognome: string; titolare: boolean };
 
 // Chi riceve un cartellino: un nostro giocatore o dello staff (persona_id),
 // oppure dell'avversario: un giocatore (numero) o un membro dello staff (ruolo)
@@ -64,6 +66,7 @@ export type StatoPartita = {
     espulsi: Map<string, "doppio_giallo" | "diretto">;
     gol: Map<number, number>; // per numero
     sostituzioni: number;
+    distinta: VoceDistinta[];
   };
   secondiGiocati: Map<string, number>;
   validi: Evento[]; // eventi non annullati, in ordine
@@ -95,7 +98,7 @@ export function calcolaStato(eventi: Evento[], adessoMs: number): StatoPartita {
     gol: new Map(),
     assist: new Map(),
     autogol: new Map(),
-    avversario: { modulo: null, posti: [], ammoniti: new Map(), espulsi: new Map(), gol: new Map(), sostituzioni: 0 },
+    avversario: { modulo: null, posti: [], ammoniti: new Map(), espulsi: new Map(), gol: new Map(), sostituzioni: 0, distinta: [] },
     secondiGiocati: new Map(),
     validi,
   };
@@ -127,6 +130,7 @@ export function calcolaStato(eventi: Evento[], adessoMs: number): StatoPartita {
         const posti = (e.dettagli.posti as PostoAvversario[] | undefined) ?? [];
         s.avversario.posti = posti.map((p) => ({ ...p }));
         s.avversario.modulo = (e.dettagli.modulo as string | undefined) ?? null;
+        if (Array.isArray(e.dettagli.distinta)) s.avversario.distinta = e.dettagli.distinta as VoceDistinta[];
         break;
       }
       case "formazione": {

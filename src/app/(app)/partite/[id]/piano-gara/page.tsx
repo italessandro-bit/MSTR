@@ -105,6 +105,13 @@ export default async function PianoGara({ params, searchParams }: PageProps<"/pa
 
       {sezione === "noi" ? (
         <section className="space-y-4">
+          <Link
+            href={`/distinta/${id}`}
+            className="flex items-center justify-between rounded-2xl bg-slate-900 p-3 text-sm font-bold text-white"
+          >
+            Genera la distinta di gara
+            <span aria-hidden="true">→</span>
+          </Link>
           {/* Promemoria dell'avversario e dei suoi "SE" */}
           <div className="rounded-2xl border border-slate-200 bg-white p-3">
             <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">L&apos;avversario</p>
